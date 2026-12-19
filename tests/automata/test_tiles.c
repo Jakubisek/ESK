@@ -1,0 +1,100 @@
+/*
+    Tests for automata/tiles: the table in tiles.c must match the table agreed in the
+    rules, written out here a second time in a different form, so that changing a tag
+    takes a deliberate edit in both places. Letters must be unique and read back.
+*/
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "automata/tiles.h"
+
+static size_t failures = 0;
+static size_t checks = 0;
+
+
+static void check(bool ok, const char *what)
+{
+    checks++;
+    if (ok) return;
+    failures++;
+    if (failures <= 10) fprintf(stderr, "FAILED: %s\n", what);
+}
+
+
+/*
+    The standard ruleset. Tags are written as letters:
+    f fusible, b bondable, m movable, w warpable, c corrodible, a active
+*/
+typedef struct {
+    tile_t tile;
+    char letter;
+    weight_t weight;
+    const char *tags;
+} expected_t;
+
+static const expected_t EXPECTED[] = {
+    { T_EMPTY,  '.', WEIGHT_NONE,  "" },
+    { T_POS,    'P', WEIGHT_HEAVY, "fbmwca" },
+    { T_NEG,    'N', WEIGHT_LIGHT, "fbmwca" },
+    { T_MATTER, 'M', WEIGHT_LIGHT, "fbmwc" },
+    { T_BOND,   'B', WEIGHT_LIGHT, "fbmwc" },
+    { T_GEN,    'G', WEIGHT_LIGHT, "fbmw" },
+    { T_CORR,   'C', WEIGHT_LIGHT, "fmwa" },
+    { T_WARP,   'W', WEIGHT_LIGHT, "fm" },
+    { T_FUSION, 'F', WEIGHT_HEAVY, "bm" },
+    { T_SCORE,  'S', WEIGHT_HEAVY, "f" },
+    { T_BORDER, '#', WEIGHT_NONE, "" },
+    { T_PLAYER, '@', WEIGHT_NONE,  "mwa" },
+};
+
+static const struct { char letter; tag_t tag; } TAG_LETTERS[] = {
+    { 'f', TAG_FUSIBLE }, { 'b', TAG_BONDABLE }, { 'm', TAG_MOVABLE },
+    { 'w', TAG_WARPABLE }, { 'c', TAG_CORRODIBLE }, { 'a', TAG_ACTIVE },
+};
+
+
+static void test_table(void)
+{
+    char what[100];
+    check(sizeof EXPECTED / sizeof EXPECTED[0] == T_COUNT, "every tile is in the expected table");
+
+    for (size_t i = 0; i < sizeof EXPECTED / sizeof EXPECTED[0]; i++) {
+        const expected_t *e = &EXPECTED[i];
+        snprintf(what, sizeof what, "%c: letter", e->letter);
+        check(tile_letter(e->tile) == e->letter, what);
+        snprintf(what, sizeof what, "%c: weight", e->letter);
+        check(tile_weight(e->tile) == e->weight, what);
+        for (size_t k = 0; k < sizeof TAG_LETTERS / sizeof TAG_LETTERS[0]; k++) {
+            bool expected = strchr(e->tags, TAG_LETTERS[k].letter) != nullptr;
+            snprintf(what, sizeof what, "%c: tag '%c'", e->letter, TAG_LETTERS[k].letter);
+            check(tile_is(e->tile, TAG_LETTERS[k].tag) == expected, what);
+        }
+    }
+}
+
+
+static void test_letters(void)
+{
+    bool round_trip = true;
+    for (tile_t t = 0; t < T_COUNT; t++) {
+        if (tile_letter(t) == '\0' || tile_from_letter(tile_letter(t)) != t) round_trip = false;
+    }
+    check(round_trip, "every tile has a letter that reads back as that tile");
+    check(tile_from_letter('x') == T_COUNT && tile_from_letter('\0') == T_COUNT,
+          "an unknown letter is no tile");
+}
+
+
+int main(void)
+{
+    test_table();
+    test_letters();
+
+    if (failures > 0) {
+        fprintf(stderr, "tiles: %zu of %zu checks FAILED\n", failures, checks);
+        return EXIT_FAILURE;
+    }
+    printf("tiles: all %zu checks passed\n", checks);
+    return EXIT_SUCCESS;
+}
