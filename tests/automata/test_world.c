@@ -1,0 +1,251 @@
+/*
+    Tests for automata/world: random writes are applied both to the world and to a
+    reference (a plain hash map of every cell ever written), and the two must agree on
+    every cell, on the totals and on the chunks. Writes cluster around the middle of the
+    world and around the seam, where coordinates wrap and the border band lies, so most
+    of them land next to a chunk boundary, the seam, or both.
+
+    Built with CHUNK_BITS=2 (make test CHUNK_BITS=2), nearly every write is next to a
+    chunk boundary.
+*/
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "automata/world.h"
+
+constexpr size_t STEPS = 200000;
+constexpr coord_t SPREAD = 40;      // writes land within this distance of a hot spot
+
+static size_t failures = 0;
+static size_t checks = 0;
+
+
+static void check(bool ok, const char *what)
+{
+    checks++;
+    if (ok) return;
+    failures++;
+    if (failures <= 10) fprintf(stderr, "FAILED: %s\n", what);
+}
+
+
+static uint64_t rng_state = 99;
+
+static uint64_t rng_next(void)
+{
+    uint64_t z = (rng_state += 0x9e3779b97f4a7c15);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
+    return z ^ (z >> 31);
+}
+
+
+static uint64_t pos_key(pos_t pos)
+{
+    return ((uint64_t)pos.y << 32) | pos.x;
+}
+
+
+static pos_t key_pos(uint64_t key)
+{
+    return (pos_t){ (coord_t)key, (coord_t)(key >> 32) };
+}
+
+
+// a position near the middle, near the seam (both sides), or anywhere
+static pos_t random_pos(const world_t *world)
+{
+    uint64_t r = rng_next();
+    coord_t dx = (coord_t)(rng_next() % (2 * SPREAD)) - SPREAD;
+    coord_t dy = (coord_t)(rng_next() % (2 * SPREAD)) - SPREAD;
+    pos_t pos;
+    if (r % 3 == 0) pos = (pos_t){ world->mask / 2 + dx, world->mask / 2 + dy };
+    else if (r % 3 == 1) pos = (pos_t){ dx, dy };
+    else pos = (pos_t){ (coord_t)rng_next(), (coord_t)rng_next() };
+    return world_wrap(world, pos);
+}
+
+
+// the tile the reference expects at `pos`
+static tile_t ref_get(const world_t *world, const hmap_t *ref, pos_t pos)
+{
+    uint64_t value;
+    if (hmap_get(ref, pos_key(world_wrap(world, pos)), &value)) return (tile_t)value;
+    return world_background(world, pos);
+}
+
+
+// the totals the reference expects: the untouched totals, adjusted for every written cell
+static bool totals_match(const world_t *world, const hmap_t *ref, const uint64_t *untouched)
+{
+    uint64_t expected[T_COUNT];
+    for (size_t t = 0; t < T_COUNT; t++) expected[t] = untouched[t];
+    for (size_t i = hmap_next(ref, 0); i < ref->cap; i = hmap_next(ref, i + 1)) {
+        pos_t pos = key_pos(ref->keys[i]);
+        expected[world_background(world, pos)]--;
+        expected[ref->values[i]]++;
+    }
+    for (size_t t = 0; t < T_COUNT; t++) {
+        if (world_total(world, t) != expected[t]) return false;
+    }
+    return true;
+}
+
+
+// every written cell and its neighbours must read as the reference says
+static bool cells_match(const world_t *world, const hmap_t *ref)
+{
+    for (size_t i = hmap_next(ref, 0); i < ref->cap; i = hmap_next(ref, i + 1)) {
+        pos_t pos = key_pos(ref->keys[i]);
+        for (coord_t dy = -1; dy != 2; dy++) {
+            for (coord_t dx = -1; dx != 2; dx++) {
+                pos_t p = { pos.x + dx, pos.y + dy };
+                if (world_get(world, p) != ref_get(world, ref, p)) return false;
+            }
+        }
+    }
+    return true;
+}
+
+
+static void test_setup(setup_t setup, const char *name)
+{
+    char what[200];
+    world_t world;
+    bool ok = world_init(&world, setup);
+    snprintf(what, sizeof what, "%s: init", name);
+    check(ok, what);
+    if (!ok) return;
+
+    uint64_t untouched[T_COUNT];
+    for (size_t t = 0; t < T_COUNT; t++) untouched[t] = world_total(&world, t);
+
+    // the band: the first and last `border` rows and columns
+    coord_t b = setup.border;
+    bool band_ok = world_get(&world, (pos_t){ world.mask / 2, world.mask / 2 }) == setup.background;
+    if (b > 0) {
+        band_ok = band_ok && world_get(&world, (pos_t){ 0, world.mask / 2 }) == T_BORDER
+                          && world_get(&world, (pos_t){ world.mask / 2, b - 1 }) == T_BORDER
+                          && world_get(&world, (pos_t){ world.mask - (b - 1), world.mask / 2 }) == T_BORDER
+                          && world_get(&world, (pos_t){ b, b }) == setup.background
+                          && world_get(&world, (pos_t){ world.mask - b, world.mask - b }) == setup.background;
+    }
+    snprintf(what, sizeof what, "%s: the untouched world holds the border band and the background", name);
+    check(band_ok, what);
+
+    // random writes
+    hmap_t ref = { 0 };
+    bool consistent = true;
+    bool band_refused = true;
+    pos_t last_player = world.player;
+    for (size_t step = 0; step < STEPS; step++) {
+        pos_t pos = random_pos(&world);
+        tile_t tile = rng_next() % 3 == 0 ? world_background(&world, pos) : (tile_t)(rng_next() % T_COUNT);
+        if (world_in_band(&world, pos)) {
+            uint64_t hash = world.hash;
+            size_t chunks = world_chunk_count(&world);
+            if (world_set(&world, pos, tile) || world.hash != hash || world_chunk_count(&world) != chunks) {
+                band_refused = false;
+            }
+            continue;
+        }
+        if (!world_set(&world, pos, tile)) consistent = false;
+        hmap_put(&ref, pos_key(pos), tile);
+        if (tile == T_PLAYER) last_player = pos;
+        if (world_get(&world, pos) != tile) consistent = false;
+    }
+    snprintf(what, sizeof what, "%s: every write reads back", name);
+    check(consistent, what);
+    snprintf(what, sizeof what, "%s: writes into the border band are refused and change nothing", name);
+    check(band_refused, what);
+    snprintf(what, sizeof what, "%s: cells and their neighbours agree with the reference", name);
+    check(cells_match(&world, &ref), what);
+    snprintf(what, sizeof what, "%s: totals agree with the reference", name);
+    check(totals_match(&world, &ref, untouched), what);
+    snprintf(what, sizeof what, "%s: the player is where it was last written", name);
+    check(world.player.x == last_player.x && world.player.y == last_player.y, what);
+
+    // positions beyond the side wrap around (only possible below 32 bits)
+    if (setup.side_bits < 32) {
+        pos_t inside = { world.mask / 2 + 3, world.mask / 2 - 5 };
+        pos_t beyond = { inside.x + world.mask + 1, inside.y - 3 * (world.mask + 1) };
+        snprintf(what, sizeof what, "%s: positions wrap around the side", name);
+        check(world_get(&world, beyond) == world_get(&world, inside), what);
+    }
+
+    // the same contents written in another order give the same hash
+    world_t again;
+    world_init(&again, setup);
+    for (size_t i = ref.cap; i-- > 0;) {
+        if (ref.used[i]) world_set(&again, key_pos(ref.keys[i]), (tile_t)ref.values[i]);
+    }
+    snprintf(what, sizeof what, "%s: the hash depends on the contents, not the order of writes", name);
+    check(again.hash == world.hash && world_chunk_count(&again) == world_chunk_count(&world), what);
+
+    // a single different cell changes the hash
+    pos_t probe = { world.mask / 2, world.mask / 2 };
+    tile_t was = world_get(&again, probe);
+    world_set(&again, probe, was == T_SCORE ? T_CORR : T_SCORE);
+    snprintf(what, sizeof what, "%s: changing one cell changes the hash", name);
+    check(again.hash != world.hash, what);
+    world_free(&again);
+
+    // undoing every write leaves an untouched world: no chunks, untouched totals, hash 0
+    for (size_t i = hmap_next(&ref, 0); i < ref.cap; i = hmap_next(&ref, i + 1)) {
+        pos_t pos = key_pos(ref.keys[i]);
+        world_set(&world, pos, world_background(&world, pos));
+    }
+    bool clean = world_chunk_count(&world) == 0 && world.hash == 0;
+    for (size_t t = 0; t < T_COUNT; t++) clean = clean && world_total(&world, t) == untouched[t];
+    snprintf(what, sizeof what, "%s: undoing every write frees every chunk and restores totals and hash", name);
+    check(clean, what);
+
+    hmap_free(&ref);
+    world_free(&world);
+}
+
+
+static void test_rejected_setups(void)
+{
+    world_t world;
+    check(!world_init(&world, (setup_t){ .side_bits = CHUNK_BITS - 1, .background = T_EMPTY }),
+          "a side smaller than a chunk is refused");
+    check(!world_init(&world, (setup_t){ .side_bits = 33, .background = T_EMPTY }),
+          "a side above 32 bits is refused");
+    check(!world_init(&world, (setup_t){ .side_bits = 16, .border = 1u << 15, .background = T_EMPTY }),
+          "a border of half the side is refused");
+    check(!world_init(&world, (setup_t){ .side_bits = 16, .background = T_POS }),
+          "a background other than empty or matter is refused");
+}
+
+
+// the totals of a 2^32 world without a border become exact once a player is in
+static void test_totals_wrap(void)
+{
+    world_t world;
+    world_init(&world, (setup_t){ .side_bits = 32, .background = T_EMPTY });
+    check(world_total(&world, T_EMPTY) == 0, "an untouched 2^32 world stores 2^64 empty cells as 0");
+    world_set(&world, (pos_t){ 5, 5 }, T_PLAYER);
+    world_set(&world, (pos_t){ 6, 5 }, T_MATTER);
+    check(world_total(&world, T_EMPTY) == UINT64_MAX - 1 && world_total(&world, T_PLAYER) == 1
+          && world_total(&world, T_MATTER) == 1, "with a player and a block, every total is exact");
+    world_free(&world);
+}
+
+
+int main(void)
+{
+    test_rejected_setups();
+    test_totals_wrap();
+    test_setup((setup_t){ .side_bits = 16, .border = 8, .background = T_MATTER }, "2^16, border 8, matter");
+    test_setup((setup_t){ .side_bits = 32, .border = 0, .background = T_EMPTY }, "2^32, no border, empty");
+    test_setup((setup_t){ .side_bits = 32, .border = 3, .background = T_EMPTY }, "2^32, border 3, empty");
+    test_setup((setup_t){ .side_bits = CHUNK_BITS + 1, .border = 1, .background = T_EMPTY }, "two chunks wide, border 1");
+
+    if (failures > 0) {
+        fprintf(stderr, "world: %zu of %zu checks FAILED\n", failures, checks);
+        return EXIT_FAILURE;
+    }
+    printf("world (CHUNK_BITS %d): all %zu checks passed\n", CHUNK_BITS, checks);
+    return EXIT_SUCCESS;
+}
