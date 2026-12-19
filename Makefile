@@ -1,0 +1,75 @@
+# ESK build
+#
+#   make            build everything (for now: the automata library and the tests)
+#   make test       build and run all tests
+#   make DEBUG=1    the same with sanitizers and debug info, in build/debug
+#   make clean      remove build/
+#   make compile_commands.json (for clangd)
+#
+# Layout: every library directory (src/automata, later src/engines/common and
+# src/render) becomes a static archive, every test file tests/<lib>/test_*.c an
+# executable linked against its library. Everything built goes under build/.
+
+# older GCC (13) knows it only as c2x
+STD     := $(shell $(CC) -std=c23 -E -x c /dev/null >/dev/null 2>&1 && echo c23 || echo c2x)
+CFLAGS  := -std=$(STD) -Wall -Wextra -Wpedantic -Isrc -MMD -MP
+
+
+ifeq ($(DEBUG),1)
+BUILD   := build/debug
+CFLAGS  += -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
+LDFLAGS += -fsanitize=address,undefined
+else
+BUILD   := build/release
+CFLAGS  += -O2
+endif
+
+# ---- the automata library ----------------------------------------------------
+
+AUTOMATA_SRC := $(wildcard src/automata/*.c)
+AUTOMATA_OBJ := $(AUTOMATA_SRC:src/%.c=$(BUILD)/%.o)
+AUTOMATA_LIB := $(BUILD)/libautomata.a
+
+$(AUTOMATA_LIB): $(AUTOMATA_OBJ)
+	@mkdir -p $(@D)
+	$(AR) rcs $@ $^
+
+# ---- tests -------------------------------------------------------------------
+
+AUTOMATA_TESTS := $(patsubst tests/%.c,$(BUILD)/tests/%,$(wildcard tests/automata/test_*.c))
+
+$(BUILD)/tests/automata/%: tests/automata/%.c $(AUTOMATA_LIB)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -o $@ $< $(AUTOMATA_LIB) $(LDFLAGS)
+
+# ---- common rules ------------------------------------------------------------
+
+$(BUILD)/%.o: src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+.PHONY: all test clean compile_commands.json
+.DEFAULT_GOAL := all
+
+all: $(AUTOMATA_LIB) $(AUTOMATA_TESTS)
+
+test: $(AUTOMATA_TESTS)
+	@for t in $^; do $$t || exit 1; done
+
+clean:
+	rm -rf build
+
+# one entry per source file, with the flags of the release build
+# clangd also uses them for the headers next to those files (so headers are read as C23)
+ALL_SRC := $(wildcard src/*/*.c src/*/*/*.c tests/*/*.c)
+
+compile_commands.json:
+	@{ echo '['; sep=''; \
+	   for f in $(ALL_SRC); do \
+	     printf '%b  {"directory": "%s", "file": "%s", "command": "%s %s -O2 -c %s"}' \
+	       "$$sep" "$(CURDIR)" "$$f" "$(CC)" "-std=$(STD) -Wall -Wextra -Wpedantic -Isrc" "$$f"; \
+	     sep=',\n'; \
+	   done; printf '\n]\n'; } > $@
+	@echo "wrote $@ ($(words $(ALL_SRC)) files)"
+
+-include $(AUTOMATA_OBJ:.o=.d) $(AUTOMATA_TESTS:=.d)

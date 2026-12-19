@@ -53,3 +53,10 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+.clangd
+
+# ESK build output
+build/
+# editor setup, generated per machine (make compile_commands.json)
+compile_commands.json
