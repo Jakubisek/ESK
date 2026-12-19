@@ -60,3 +60,5 @@ dkms.conf
 build/
 # editor setup, generated per machine (make compile_commands.json)
 compile_commands.json
+# clangd index
+.cache/

@@ -3,6 +3,9 @@
 #   make            build everything (for now: the automata library and the tests)
 #   make test       build and run all tests
 #   make DEBUG=1    the same with sanitizers and debug info, in build/debug
+#   make test CHUNK_BITS=2
+#                   the tests with tiny chunks (2^2 x 2^2 cells), so nearly every
+#                   cell is next to a chunk boundary
 #   make clean      remove build/
 #   make compile_commands.json (for clangd)
 #
@@ -22,6 +25,12 @@ LDFLAGS += -fsanitize=address,undefined
 else
 BUILD   := build/release
 CFLAGS  += -O2
+endif
+
+# a different chunk size is a different build, kept apart from the default one
+ifdef CHUNK_BITS
+BUILD   := $(BUILD)-chunk$(CHUNK_BITS)
+CFLAGS  += -DCHUNK_BITS=$(CHUNK_BITS)
 endif
 
 # ---- the automata library ----------------------------------------------------
