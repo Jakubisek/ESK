@@ -28,12 +28,10 @@
 typedef enum weight : uint8_t {
     /*
         No weight means different things for different tiles. In the standard ruleset the
-        player has none so that it never tips a cost: carried along in a pushed row, it adds nothing,
-        and a machine decides the same way with or without it, and this choice matters,
-        though it can still block by taking up a cell.
-        For empty cells and the border, which are never part of anything that moves, it
-        instead means "does not apply" the actual set value is arbitrary,
-        since it should never be read.
+        player has none so that it never tips a cost: carried along in a pushed row, it adds
+        nothing, and a machine decides the same way with or without it. It can still block
+        by taking up a cell. For empty cells and the border, which are never part of anything
+        that moves, it means "does not apply": the value is arbitrary and never read.
     */
     WEIGHT_NONE,
     WEIGHT_LIGHT,
@@ -56,9 +54,9 @@ typedef struct {
 } tile_info_t;
 
 /*
-    The automata is free to alter the tags for each tile in tiles.c. But not every combination
-    of tags is justified in context of other interactions. Also the properties of a block extend
-    beyond just its tags. 
+    The automata is free to define the tags for each tile in tiles.c. But not every combination
+    of tags can be justified in context of other interactions. Also the properties of a tile
+    extend beyond just its tags. 
 
     This declaration also enables the functions below to be inlined.
 */
