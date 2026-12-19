@@ -9,9 +9,9 @@ constexpr size_t HMAP_MIN_CAP = 8;
 
 // splitmix64 without state increment
 static uint64_t mix(uint64_t key) {
-	key = (key ^ (key >> 30)) * 0xbf58476d1ce4e5b9;
-	key = (key ^ (key >> 27)) * 0x94d049bb133111eb;
-	return key ^ (key >> 31);
+    key = (key ^ (key >> 30)) * 0xbf58476d1ce4e5b9;
+    key = (key ^ (key >> 27)) * 0x94d049bb133111eb;
+    return key ^ (key >> 31);
 }
 
 
