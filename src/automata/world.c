@@ -147,13 +147,14 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
     tile_t *cell = &chunk->cells[cell_index(pos)];
     tile_t old = *cell;
 
-    //a cell contributes only while it differs from its background
+    // no actual change in the chunk
     if (old == tile) return true;
 
     if (old == background) chunk->changed++;
     if (tile == background) chunk->changed--;
 
-    // repeated XOR reverts hash 
+    // a cell contributes only while it differs from its background
+    // then repeated XOR reverts hash to its previous state
     if (old != background) world->hash ^= cell_hash(pos, old);
     if (tile != background) world->hash ^= cell_hash(pos, tile);
 

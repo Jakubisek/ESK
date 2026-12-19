@@ -10,7 +10,9 @@
  *
  * @param key the number to mix
  * @return the mixed number
- * @note this is the finalizer of splitmix64 (splitmix64 without its state increment)
+ * @note this is the finalizer of
+ * [Splitmix64](https://rosettacode.org/wiki/Pseudo-random_numbers/Splitmix64#C)
+ * without its the state increment
  */
 static inline uint64_t mix(uint64_t key)
 {
