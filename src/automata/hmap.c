@@ -141,7 +141,7 @@ bool hmap_remove(hmap_t *map, uint64_t key)
     size_t hole = find_slot(map, key);
     if (!map->used[hole]) return false;
 
-    // keep filling the hole with a later entry whose search passes it;
+    // keep filling the hole with a later entry whose search passes it
     // that entry's old slot becomes the new hole
     size_t next = hole;
     while (true) {

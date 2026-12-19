@@ -1,0 +1,146 @@
+#ifndef WORLD_H
+#define WORLD_H
+
+#include "automata/automata.h"
+#include "automata/hmap.h"
+
+/*
+    world_t
+    The storage of the automata: which tile is in which cell. Private to the automata.
+
+    The world is a torus of 2^side_bits cells on each side. Every position is taken
+    modulo the side (the mask), so stepping off one edge lands on the opposite one.
+
+    Only cells that differ from what an untouched cell holds are stored, in chunks of
+    CHUNK_SIDE x CHUNK_SIDE cells kept in a hash map. What an untouched cell holds is
+    computed, never stored, the border inside the border band, the setup's background
+    tile everywhere else. A chunk exists only while at least one of its cells differs
+    from that, and is freed the moment none does.
+
+    Chunks are invisible outside this file: everything else reads and writes cells
+    by world position through world_get() and world_set(). world_set() is the only
+    function that ever writes a cell, and it keeps everything derived from the cells
+    up to date: the tile totals, the player's position and the hash.
+
+    CHUNK_BITS is open to change for the needs of scenarios and different machines 
+*/
+
+// build switch: make test CHUNK_BITS=2
+#ifndef CHUNK_BITS
+#define CHUNK_BITS 5
+#endif
+
+constexpr unsigned CHUNK_SIDE = 1u << CHUNK_BITS;
+constexpr unsigned CHUNK_CELLS = CHUNK_SIDE * CHUNK_SIDE;
+static_assert(CHUNK_BITS >= 1 && CHUNK_BITS <= 8);
+
+typedef struct {
+    uint32_t changed;               // cells that differ from world_background()
+    tile_t cells[CHUNK_CELLS];      // row by row
+} chunk_t;
+
+typedef struct {
+    setup_t setup;
+    coord_t mask;                   // 2^side_bits - 1: positions are taken & mask
+    hmap_t chunks;                  // chunk key -> chunk_t * (stored as a number)
+    uint64_t totals[T_COUNT];       // how many cells hold each tile (see world_init())
+    pos_t player;                   // where T_PLAYER was last written
+    uint64_t hash;                  // see world_set()
+} world_t;
+
+
+/**
+ * Prepares an untouched world: every cell holds what world_background() says.
+ *
+ * @param world the world to initialize
+ * @param setup side_bits from CHUNK_BITS to 32, a border narrower than half the side,
+ *              and T_EMPTY or T_MATTER as the background
+ * @return true on success, false if the setup is not supported or memory ran out
+ * @note the totals of an untouched 2^32 world without a border overflow: its
+ *       background count is 2^64, stored as 0. They become exact as soon as the world
+ *       holds a player, which every valid world does (see world_init() in world.c).
+ */
+bool world_init(world_t *world, setup_t setup);
+
+
+/**
+ * Releases all memory of the world.
+ *
+ * @param world an initialized world
+ */
+void world_free(world_t *world);
+
+
+/**
+ * Takes a position modulo the side of the world.
+ *
+ * @param world the world
+ * @param pos any position
+ * @return the same cell, with both coordinates below 2^side_bits
+ */
+pos_t world_wrap(const world_t *world, pos_t pos);
+
+
+/**
+ * Says whether a cell lies in the border band: the cells within `border` of the seam,
+ * where coordinates wrap around. These cells always hold the border and are never written.
+ *
+ * @param world the world
+ * @param pos any position
+ * @return true inside the band
+ */
+bool world_in_band(const world_t *world, pos_t pos);
+
+
+/**
+ * What a cell holds while it is untouched: the border inside the band, the setup's
+ * background tile everywhere else.
+ *
+ * @param world the world
+ * @param pos any position
+ * @return the tile of an untouched cell at `pos`
+ */
+tile_t world_background(const world_t *world, pos_t pos);
+
+
+/**
+ * Reads a cell of a world.
+ *
+ * @param world the world
+ * @param pos any position
+ * @return the tile in that cell
+ */
+tile_t world_get(const world_t *world, pos_t pos);
+
+
+/**
+ * Writes a cell: the only way a cell ever changes.
+ *
+ * @param world the world
+ * @param pos any position
+ * @param tile the tile to put there
+ * @return true on success (writing the tile a cell already holds included), false if
+ *         the cell lies in the border band or memory ran out (the world is then unchanged)
+ */
+bool world_set(world_t *world, pos_t pos, tile_t tile);
+
+
+/**
+ * How many cells hold a tile.
+ *
+ * @param world the world
+ * @param tile the tile to count
+ * @return the number of cells (exact in any world that holds a player)
+ */
+uint64_t world_total(const world_t *world, tile_t tile);
+
+
+/**
+ * How many chunks are stored.
+ *
+ * @param world the world
+ * @return the number of chunks, 0 for an untouched world
+ */
+size_t world_chunk_count(const world_t *world);
+
+#endif // WORLD_H

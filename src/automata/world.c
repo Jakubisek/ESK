@@ -1,0 +1,183 @@
+#include "automata/world.h"
+#include "automata/mix.h"
+
+#include <stddef.h>
+#include <stdlib.h>
+
+
+static uint64_t chunk_key(pos_t pos)
+{
+    return ((uint64_t)(pos.y >> CHUNK_BITS) << 32) | (pos.x >> CHUNK_BITS);
+}
+
+
+static size_t cell_index(pos_t pos)
+{
+    return ((size_t)(pos.y & (CHUNK_SIDE - 1)) << CHUNK_BITS) | (pos.x & (CHUNK_SIDE - 1));
+}
+
+
+// the chunk holding `pos`, or nullptr if that chunk is untouched
+static chunk_t *find_chunk(const world_t *world, pos_t pos)
+{
+    uint64_t value;
+    if (!hmap_get(&world->chunks, chunk_key(pos), &value)) return nullptr;
+    return (chunk_t *)(uintptr_t)value;
+}
+
+
+// pos will be in the new chunk
+static chunk_t *create_chunk(world_t *world, pos_t pos)
+{
+    chunk_t *chunk = malloc(sizeof *chunk);
+    if (chunk == nullptr) return nullptr;
+
+    pos_t corner = { pos.x & ~(CHUNK_SIDE - 1), pos.y & ~(CHUNK_SIDE - 1) };
+    for (unsigned dy = 0; dy < CHUNK_SIDE; dy++) {
+        for (unsigned dx = 0; dx < CHUNK_SIDE; dx++) {
+            pos_t cell = { corner.x + dx, corner.y + dy };
+            // new chunks do not have to be uniform: a chunk might contain border
+            chunk->cells[cell_index(cell)] = world_background(world, cell);
+        }
+    }
+    chunk->changed = 0;
+
+    // hmap stores numbers so double typecast to avoid warning on systems where ptr is not 64b
+    if (!hmap_put(&world->chunks, chunk_key(pos), (uint64_t)(uintptr_t)chunk)) {
+        free(chunk);
+        return nullptr;
+    }
+    return chunk;
+}
+
+
+/*
+    The hash of the world is the XOR of one pseudo-random number for every cell that
+    differs from its background, and this is that number for `tile` at `pos`.
+*/
+static uint64_t cell_hash(pos_t pos, tile_t tile)
+{
+    uint64_t key = ((uint64_t)pos.y << 32) | pos.x;
+    return mix(mix(key) + tile);
+}
+
+
+/*
+    A full borderless world has 2^64 tiles, but will contain exactly one player tile,
+    meaning a world can have at most 2^64 - 1 tiles (of one type) which fits uint64.
+*/
+bool world_init(world_t *world, setup_t setup)
+{
+    *world = (world_t){ .setup = setup };
+
+    // refuse to create when any precondition is not met
+    if (setup.side_bits < CHUNK_BITS || setup.side_bits > 32) return false;
+    if (setup.border >= (coord_t)1 << (setup.side_bits - 1)) return false;
+
+    // TODO: maybe refuse based on the active tag, G, S, or F are all valid background
+    if (setup.background != T_EMPTY && setup.background != T_MATTER) return false;
+
+    world->mask = setup.side_bits == 32 ? UINT32_MAX : ((coord_t)1 << setup.side_bits) - 1;
+
+    // direct calculation of border count
+    uint64_t side = (uint64_t)world->mask + 1;
+    uint64_t inner = side - 2 * (uint64_t)setup.border;
+    world->totals[setup.background] = inner * inner;
+    world->totals[T_BORDER] = side * side - inner * inner;
+    return true;
+}
+
+
+void world_free(world_t *world)
+{
+    const hmap_t *chunks = &world->chunks;
+    const size_t start = hmap_next(chunks, 0); 
+    for (size_t i = start; i < chunks->cap; i = hmap_next(chunks, i + 1)) {
+        free((chunk_t *)(uintptr_t)chunks->values[i]);
+    }
+    hmap_free(&world->chunks);
+    *world = (world_t){ 0 };
+}
+
+
+pos_t world_wrap(const world_t *world, pos_t pos)
+{
+    return (pos_t){ pos.x & world->mask, pos.y & world->mask };
+}
+
+
+// the band is the first `border` and the last `border` rows and columns
+bool world_in_band(const world_t *world, pos_t pos)
+{
+    pos = world_wrap(world, pos);
+    coord_t border = world->setup.border;
+    coord_t last = world->mask - border;     // the last coordinate outside the band
+    return pos.x < border || pos.x > last || pos.y < border || pos.y > last;
+}
+
+
+tile_t world_background(const world_t *world, pos_t pos)
+{
+    return world_in_band(world, pos) ? T_BORDER : world->setup.background;
+}
+
+
+tile_t world_get(const world_t *world, pos_t pos)
+{
+    pos = world_wrap(world, pos);
+    const chunk_t *chunk = find_chunk(world, pos);
+    if (chunk == nullptr) return world_background(world, pos);
+    return chunk->cells[cell_index(pos)];
+}
+
+
+bool world_set(world_t *world, pos_t pos, tile_t tile)
+{
+    pos = world_wrap(world, pos);
+    if (world_in_band(world, pos)) return false;
+
+    tile_t background = world_background(world, pos);
+    chunk_t *chunk = find_chunk(world, pos);
+    if (chunk == nullptr) {
+        if (tile == background) return true;   // stays untouched
+        chunk = create_chunk(world, pos);
+        if (chunk == nullptr) return false;
+    }
+
+    tile_t *cell = &chunk->cells[cell_index(pos)];
+    tile_t old = *cell;
+
+    //a cell contributes only while it differs from its background
+    if (old == tile) return true;
+
+    if (old == background) chunk->changed++;
+    if (tile == background) chunk->changed--;
+
+    // repeated XOR reverts hash 
+    if (old != background) world->hash ^= cell_hash(pos, old);
+    if (tile != background) world->hash ^= cell_hash(pos, tile);
+
+    world->totals[old]--;
+    world->totals[tile]++;
+    if (tile == T_PLAYER) world->player = pos;
+    *cell = tile;
+
+    // a chunk returned to its initial state: drop it from hmap
+    if (chunk->changed == 0) {
+        hmap_remove(&world->chunks, chunk_key(pos));
+        free(chunk);
+    }
+    return true;
+}
+
+
+uint64_t world_total(const world_t *world, tile_t tile)
+{
+    return world->totals[tile];
+}
+
+
+size_t world_chunk_count(const world_t *world)
+{
+    return world->chunks.count;
+}
