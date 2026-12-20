@@ -25,7 +25,7 @@ static bool bonded(const world_t *world, pos_t a, tile_t ta, pos_t b, tile_t tb,
         tb = t;
     }
     // the ability to create bonds inherently comes from the bonding block the other simply needs to be bondable
-    // but two bondable bocks do not bond while touching
+    // but two bondable blocks do not bond while touching
     if (ta != T_BOND || !tile_is(tb, TAG_BONDABLE)) return false;
     // a bond can only be cut when the bondable tile is a fusion block
     if (cut != nullptr && tb == T_FUSION) {
@@ -72,12 +72,8 @@ static bool add_member(bodies_t *bodies, size_t *total, pos_t pos, size_t body)
     Neighbours are read with world_get(), so a bonding block next to untouched background
     matter bonds to it like to any other matter.
 */
-bool find_bodies(automata_t *a)
+bool bodies_build(const world_t *world, const dir_t *cut, bodies_t *bodies)
 {
-    bodies_t *bodies = &a->bodies;
-    world_t *world = &a->world;
-    dir_t *cut = nullptr; // no cut initially, only after this fails
-
     hmap_clear(&bodies->index);
     bodies->count = 0;
     size_t total = 0;
@@ -121,6 +117,12 @@ bool find_bodies(automata_t *a)
         first[0] = 0;
     }
     return true;
+}
+
+
+bool find_bodies(automata_t *a)
+{
+    return bodies_build(&a->world, nullptr, &a->bodies);
 }
 
 
