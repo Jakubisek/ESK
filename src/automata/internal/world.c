@@ -201,6 +201,39 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
 }
 
 
+/*
+    The walk goes chunk by chunk in the order of the chunk map's slots, and cell by cell
+    within a chunk. A chunk's key holds its chunk coordinates, the cell's world position
+    times CHUNK_SIDE, so the chunk's corner is the key's two halves shifted back up. Cells
+    equal to their background are skipped: a stored chunk still holds untouched cells, and
+    those must look exactly like the cells of chunks that are not stored.
+*/
+bool world_next(const world_t *world, world_cursor_t *cursor, pos_t *pos, tile_t *tile)
+{
+    const hmap_t *chunks = &world->chunks;
+    while (true) {
+        cursor->slot = hmap_next(chunks, cursor->slot);
+        if (cursor->slot >= chunks->cap) return false;
+
+        uint64_t key = chunks->keys[cursor->slot];
+        const chunk_t *chunk = (const chunk_t *)(uintptr_t)chunks->values[cursor->slot];
+        pos_t corner = { (coord_t)key << CHUNK_BITS, (coord_t)(key >> 32) << CHUNK_BITS };
+
+        while (cursor->cell < CHUNK_CELLS) {
+            unsigned i = cursor->cell++;
+            pos_t cell = { corner.x + (i & (CHUNK_SIDE - 1)), corner.y + (i >> CHUNK_BITS) };
+            if (chunk->cells[i] != world_background(world, cell)) {
+                *pos = cell;
+                *tile = chunk->cells[i];
+                return true;
+            }
+        }
+        cursor->cell = 0;
+        cursor->slot++;
+    }
+}
+
+
 uint64_t world_total(const world_t *world, tile_t tile)
 {
     return world->totals[tile];

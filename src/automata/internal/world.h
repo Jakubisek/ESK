@@ -164,6 +164,40 @@ bool world_set(world_t *world, pos_t pos, tile_t tile);
 uint64_t world_total(const world_t *world, tile_t tile);
 
 
+/*
+    world_cursor_t
+    Where a walk over the stored cells has got to, see world_next().
+*/
+typedef struct {
+    size_t slot;        // the chunk map's slot being walked
+    unsigned cell;      // the next cell within that chunk
+} world_cursor_t;
+
+
+/**
+ * Walks over every cell that differs from its background, each exactly once:
+ *
+ *     world_cursor_t cursor = { 0 };
+ *     pos_t pos;
+ *     tile_t tile;
+ *     while (world_next(world, &cursor, &pos, &tile)) { ... }
+ *
+ * Cells that hold their background are never visited, whether or not a chunk is stored
+ * for them: an empty cell in an empty world, a matter cell in a matter world, the band.
+ *
+ * @param world the world
+ * @param cursor where the walk has got to, updated
+ * @param pos receives the next cell
+ * @param tile receives its tile
+ * @return true if there was a next cell, false once every cell has been visited
+ * @warning the world must not change during the walk: writing a cell can create or free a
+ *          chunk, which moves the entries of the chunk map
+ * @note the order follows the chunk map, so it is fixed for one history of writes but
+ *       otherwise arbitrary: nothing may depend on it
+ */
+bool world_next(const world_t *world, world_cursor_t *cursor, pos_t *pos, tile_t *tile);
+
+
 /**
  * How many chunks are stored.
  *

@@ -190,6 +190,25 @@ static void test_setup(setup_t setup, const char *name)
     check(again.hash != world.hash, what);
     world_free(&again);
 
+    // the walk visits exactly the cells that differ from their background, each once
+    size_t expected = 0;
+    for (size_t i = hmap_next(&ref, 0); i < ref.cap; i = hmap_next(&ref, i + 1)) {
+        expected += ref.values[i] != world_background(&world, key_pos(ref.keys[i]));
+    }
+    hmap_t seen = { 0 };
+    bool walk_ok = true;
+    world_cursor_t cursor = { 0 };
+    pos_t pos;
+    tile_t tile;
+    while (world_next(&world, &cursor, &pos, &tile)) {
+        if (hmap_get(&seen, pos_key(pos), nullptr)) walk_ok = false;                // twice
+        if (tile == world_background(&world, pos) || tile != ref_get(&world, &ref, pos)) walk_ok = false;
+        hmap_put(&seen, pos_key(pos), tile);
+    }
+    snprintf(what, sizeof what, "%s: the walk visits every changed cell once and nothing else", name);
+    check(walk_ok && seen.count == expected, what);
+    hmap_free(&seen);
+
     // undoing every write leaves an untouched world: no chunks, untouched totals, hash 0
     for (size_t i = hmap_next(&ref, 0); i < ref.cap; i = hmap_next(&ref, i + 1)) {
         pos_t pos = key_pos(ref.keys[i]);
@@ -199,6 +218,9 @@ static void test_setup(setup_t setup, const char *name)
     for (size_t t = 0; t < T_COUNT; t++) clean = clean && world_total(&world, t) == untouched[t];
     snprintf(what, sizeof what, "%s: undoing every write frees every chunk and restores totals and hash", name);
     check(clean, what);
+    cursor = (world_cursor_t){ 0 };
+    snprintf(what, sizeof what, "%s: the walk over an untouched world visits nothing", name);
+    check(!world_next(&world, &cursor, &pos, &tile), what);
 
     hmap_free(&ref);
     world_free(&world);
