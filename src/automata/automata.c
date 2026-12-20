@@ -1,19 +1,10 @@
 #include "automata/automata.h"
 #include "automata/internal/mix.h"
+#include "automata/internal/state.h"
 #include "automata/tiles.h"
 #include "automata/internal/world.h"
 
 #include <stdlib.h>
-
-/*
-    The whole state of an automata: the world, and the player's grab, which belongs to the
-    player rather than to the world. Everything the rules need between two steps is here.
-*/
-struct automata {
-    world_t world;
-    bool grabbing;      // the player holds a tile
-    pos_t grab;         // where that tile is
-};
 
 
 static bool check_start(const world_t *world, size_t w, size_t h, const tile_t *start, size_t *player)

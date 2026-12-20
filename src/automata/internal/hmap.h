@@ -5,7 +5,6 @@
 #include <stdint.h>
 
 /*
-    hmap_t
     A hash map from uint64_t keys to uint64_t values, private to the automata.
 
     Open addressing with linear probing: the map is three parallel arrays of `cap`

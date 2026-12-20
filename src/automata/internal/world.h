@@ -4,8 +4,21 @@
 #include "automata/automata.h"
 #include "automata/internal/hmap.h"
 
+// build switch: make test CHUNK_BITS=2
+#ifndef CHUNK_BITS
+#define CHUNK_BITS 5
+#endif
+
+constexpr unsigned CHUNK_SIDE = 1u << CHUNK_BITS;
+constexpr unsigned CHUNK_CELLS = CHUNK_SIDE * CHUNK_SIDE;
+static_assert(CHUNK_BITS >= 1 && CHUNK_BITS <= 8);
+
+typedef struct {
+    uint32_t changed;               // cells that differ from world_background()
+    tile_t cells[CHUNK_CELLS];      // row by row
+} chunk_t;
+
 /*
-    world_t
     The storage of the automata: which tile is in which cell. Private to the automata.
 
     The world is a torus of 2^side_bits cells on each side. Every position is taken
@@ -24,21 +37,6 @@
 
     CHUNK_BITS is open to change for the needs of scenarios and different machines 
 */
-
-// build switch: make test CHUNK_BITS=2
-#ifndef CHUNK_BITS
-#define CHUNK_BITS 5
-#endif
-
-constexpr unsigned CHUNK_SIDE = 1u << CHUNK_BITS;
-constexpr unsigned CHUNK_CELLS = CHUNK_SIDE * CHUNK_SIDE;
-static_assert(CHUNK_BITS >= 1 && CHUNK_BITS <= 8);
-
-typedef struct {
-    uint32_t changed;               // cells that differ from world_background()
-    tile_t cells[CHUNK_CELLS];      // row by row
-} chunk_t;
-
 typedef struct {
     setup_t setup;
     coord_t mask;                   // 2^side_bits - 1: positions are taken & mask
