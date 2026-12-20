@@ -2,6 +2,7 @@
 #define STATE_H
 
 #include "automata/automata.h"
+#include "automata/internal/bodies.h"
 #include "automata/internal/interact.h"
 #include "automata/internal/world.h"
 
@@ -22,9 +23,10 @@ struct automata {
     // ---- the state ----
     world_t world;
     bool grabbing;      ///< the player holds a tile
-    pos_t grab;         ///< where that tile is
+    pos_t grab;         ///< where that tile is, undefined if grabbing is false
 
     // ---- working memory ----
+    bodies_t bodies;                ///< find_bodies(): the bonded structures of this tick
     interactions_t interactions;    ///< find_interactions(): the force pairs of this tick
 };
 

@@ -1,0 +1,286 @@
+/*
+    Tests for automata/internal/bodies: hand-made cases for the bonding rules, and random
+    worlds compared with a second, deliberately simple implementation (a flood fill over a
+    small grid), with and without cut bonds, across the seam.
+*/
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "automata/tiles.h"
+#include "automata/internal/bodies.h"
+#include "automata/internal/state.h"
+
+static size_t failures = 0;
+static size_t checks = 0;
+
+
+static void check(bool ok, const char *what)
+{
+    checks++;
+    if (ok) return;
+    failures++;
+    if (failures <= 10) fprintf(stderr, "FAILED: %s\n", what);
+}
+
+
+static uint64_t rng_state = 2024;
+
+static uint64_t rng_next(void)
+{
+    uint64_t z = (rng_state += 0x9e3779b97f4a7c15);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
+    return z ^ (z >> 31);
+}
+
+
+// writes text into the world with its top left corner at `corner`; '.' leaves a cell as it is
+static void put(world_t *world, pos_t corner, const char *text)
+{
+    pos_t pos = corner;
+    for (const char *c = text; *c != '\0'; c++) {
+        if (*c == '\n') {
+            pos.x = corner.x;
+            pos.y++;
+            continue;
+        }
+        if (*c != '.') world_set(world, pos, tile_from_letter(*c));
+        pos.x++;
+    }
+}
+
+
+static pos_t at(pos_t corner, coord_t x, coord_t y)
+{
+    return (pos_t){ corner.x + x, corner.y + y };
+}
+
+
+// builds the bodies of a text world and returns how many there are
+static size_t count_bodies(const char *text, const dir_t *cut, bodies_t *bodies, pos_t *corner)
+{
+    world_t world;
+    world_init(&world, (setup_t){ .side_bits = 16, .background = T_EMPTY });
+    *corner = (pos_t){ 100, 100 };
+    put(&world, *corner, text);
+    bool ok = bodies_build(&world, cut, bodies);
+    world_free(&world);
+    return ok ? bodies->count : SIZE_MAX;
+}
+
+
+static bool same_body(const bodies_t *bodies, pos_t a, pos_t b)
+{
+    size_t ba, bb;
+    return bodies_find(bodies, a, &ba) && bodies_find(bodies, b, &bb) && ba == bb;
+}
+
+
+static void test_bonds(void)
+{
+    bodies_t b = { 0 };
+    pos_t c;
+
+    check(count_bodies("BM", nullptr, &b, &c) == 1 && same_body(&b, at(c, 0, 0), at(c, 1, 0)),
+          "a bonding block bonds to matter next to it");
+    check(count_bodies("MBM", nullptr, &b, &c) == 1 && bodies_size(&b, 0) == 3, "to both sides");
+    check(count_bodies("BMB", nullptr, &b, &c) == 1 && bodies_size(&b, 0) == 3,
+          "a matter block between two bonding blocks joins them");
+    check(count_bodies("B\nM\nP", nullptr, &b, &c) == 1 && bodies_size(&b, 0) == 2
+          && !bodies_find(&b, at(c, 0, 2), nullptr), "bonds are only ever to a bonding block: M and P below it stay apart");
+    check(count_bodies("MM", nullptr, &b, &c) == 0, "two matter blocks do not bond");
+    check(count_bodies("B.B", nullptr, &b, &c) == 0, "bonds need touching tiles");
+    check(count_bodies("BM.BM", nullptr, &b, &c) == 2, "separate structures are separate bodies");
+    check(count_bodies("B", nullptr, &b, &c) == 0 && !bodies_find(&b, at(c, 0, 0), nullptr),
+          "a bonding block with nothing to bond to is loose");
+
+    const char *unbondable[] = { "BW", "BS", "BC", "B#", "B@" };
+    for (size_t i = 0; i < sizeof unbondable / sizeof unbondable[0]; i++) {
+        char what[60];
+        snprintf(what, sizeof what, "\"%s\": no bond", unbondable[i]);
+        check(count_bodies(unbondable[i], nullptr, &b, &c) == 0, what);
+    }
+    const char *bondable[] = { "BB", "BM", "BP", "BN", "BF", "BG" };
+    for (size_t i = 0; i < sizeof bondable / sizeof bondable[0]; i++) {
+        char what[60];
+        snprintf(what, sizeof what, "\"%s\": one body", bondable[i]);
+        check(count_bodies(bondable[i], nullptr, &b, &c) == 1, what);
+    }
+
+    // the empty cell between B and M is warp space: bonds use real cells, so no bond
+    check(count_bodies("B.M\n.W.", nullptr, &b, &c) == 0, "bonds never reach across warp space");
+    check(count_bodies("BM\nW.", nullptr, &b, &c) == 1, "a warp block next to a body does not break its bonds");
+    bodies_free(&b);
+}
+
+
+static void test_cut(void)
+{
+    bodies_t b = { 0 };
+    pos_t c;
+    dir_t right = DIR_RIGHT, left = DIR_LEFT, down = DIR_DOWN;
+
+    check(count_bodies("FB", &right, &b, &c) == 0, "pushed right, F ignores its bond to the B ahead of it");
+    check(count_bodies("FB", &left, &b, &c) == 1, "pushed left, the B is behind F: the bond stays");
+    check(count_bodies("FB", &down, &b, &c) == 1, "pushed down, the B is beside F: the bond stays");
+    check(count_bodies("BFB", &right, &b, &c) == 1 && bodies_size(&b, 0) == 2, "only the bond ahead is cut");
+    check(count_bodies("MB", &right, &b, &c) == 1, "only fusion blocks cut bonds");
+    bodies_free(&b);
+}
+
+
+static void test_matter_background(void)
+{
+    world_t world;
+    world_init(&world, (setup_t){ .side_bits = 16, .background = T_MATTER });
+    pos_t c = { 500, 500 };
+    put(&world, c, "B");                 // a bonding block in untouched matter
+    bodies_t b = { 0 };
+    check(bodies_build(&world, nullptr, &b) && b.count == 1 && bodies_size(&b, 0) == 5,
+          "a bonding block in a matter world bonds to the untouched matter around it");
+    bodies_free(&b);
+    world_free(&world);
+}
+
+
+/*
+    The reference: an n x n grid of tiles, as wide as the whole world, with the bodies found by
+    a flood fill. Two cells are joined when one of them is a bonding block, the other is
+    bondable, and the bond is not cut. The grid wraps around at its edges exactly as the world
+    does, because it is the world.
+*/
+static const int DX[] = { 0, 0, -1, 1 }, DY[] = { -1, 1, 0, 0 };     // in dir_t order
+
+static int wrap(int v, int n)
+{
+    return (v % n + n) % n;
+}
+
+
+static bool ref_bonded(const tile_t *grid, int n, int a, int b, const dir_t *cut)
+{
+    if (grid[a] != T_BOND) {
+        int t = a;
+        a = b;
+        b = t;
+    }
+    if (grid[a] != T_BOND || !tile_is(grid[b], TAG_BONDABLE)) return false;
+    if (cut != nullptr && grid[b] == T_FUSION) {
+        int ahead = wrap(b / n + DY[*cut], n) * n + wrap(b % n + DX[*cut], n);
+        if (ahead == a) return false;
+    }
+    return true;
+}
+
+
+static void ref_bodies(const tile_t *grid, int n, const dir_t *cut, int *label, int *stack)
+{
+    for (int i = 0; i < n * n; i++) label[i] = -1;
+    int next_label = 0;
+    for (int start = 0; start < n * n; start++) {
+        if (label[start] != -1) continue;
+        label[start] = next_label;
+        int top = 0;
+        stack[top++] = start;
+        while (top > 0) {
+            int cell = stack[--top];
+            for (int d = 0; d < 4; d++) {
+                int other = wrap(cell / n + DY[d], n) * n + wrap(cell % n + DX[d], n);
+                if (label[other] == -1 && ref_bonded(grid, n, cell, other, cut)) {
+                    label[other] = next_label;
+                    stack[top++] = other;
+                }
+            }
+        }
+        next_label++;
+    }
+}
+
+
+/*
+    Compares the stored bodies with the reference labels: every reference body of two or more
+    tiles must be exactly one stored body of the same size, and every lone tile must be loose.
+    `seen` maps reference labels to body numbers (-1: not seen yet).
+*/
+static bool agrees(const bodies_t *b, const int *label, int n, long *seen)
+{
+    int cells = n * n;
+    int *size = calloc((size_t)cells, sizeof *size);
+    for (int i = 0; i < cells; i++) size[label[i]]++;
+    for (int i = 0; i < cells; i++) seen[i] = -1;
+    bool ok = true;
+    for (int i = 0; i < cells && ok; i++) {
+        size_t body;
+        bool stored = bodies_find(b, (pos_t){ (coord_t)(i % n), (coord_t)(i / n) }, &body);
+        if (stored != (size[label[i]] >= 2)) ok = false;
+        if (!stored || !ok) continue;
+        if (bodies_size(b, body) != (size_t)size[label[i]]) ok = false;
+        if (seen[label[i]] == -1) seen[label[i]] = (long)body;
+        else if (seen[label[i]] != (long)body) ok = false;      // one reference body, two numbers
+    }
+    // the member lists hold exactly the cells that map to each body
+    for (size_t body = 0; body < b->count && ok; body++) {
+        const pos_t *m = bodies_members(b, body);
+        for (size_t k = 0; k < bodies_size(b, body); k++) {
+            size_t found;
+            if (!bodies_find(b, m[k], &found) || found != body) ok = false;
+        }
+    }
+    free(size);
+    return ok;
+}
+
+
+static void test_random_worlds(void)
+{
+    // a world exactly as wide as the grid, so the grid's wrap-around is the world's
+    const uint8_t side_bits = CHUNK_BITS > 4 ? CHUNK_BITS : 4;
+    const int n = 1 << side_bits;
+    const int rounds = n <= 32 ? 200 : 3;
+    static const char palette[] = "BBBBMMPNFGWSC..";
+
+    tile_t *grid = malloc((size_t)(n * n) * sizeof *grid);
+    int *label = malloc((size_t)(n * n) * sizeof *label);
+    int *stack = malloc((size_t)(n * n) * sizeof *stack);
+    long *seen = malloc((size_t)(n * n) * sizeof *seen);
+    bool ok = true;
+    bodies_t b = { 0 };
+    for (int round = 0; round < rounds && ok; round++) {
+        world_t world;
+        world_init(&world, (setup_t){ .side_bits = side_bits, .background = T_EMPTY });
+        for (int i = 0; i < n * n; i++) {
+            grid[i] = tile_from_letter(palette[rng_next() % (sizeof palette - 1)]);
+            world_set(&world, (pos_t){ (coord_t)(i % n), (coord_t)(i / n) }, grid[i]);
+        }
+        for (int variant = -1; variant < 4 && ok; variant++) {
+            dir_t cut_dir = (dir_t)(variant < 0 ? 0 : variant);
+            const dir_t *cut = variant < 0 ? nullptr : &cut_dir;
+            ref_bodies(grid, n, cut, label, stack);
+            ok = bodies_build(&world, cut, &b) && agrees(&b, label, n, seen);
+        }
+        world_free(&world);
+    }
+    bodies_free(&b);
+    free(grid);
+    free(label);
+    free(stack);
+    free(seen);
+    check(ok, "random worlds (wrapping at the edges): bodies agree with a flood fill, with and without cuts");
+}
+
+
+int main(void)
+{
+    test_bonds();
+    test_cut();
+    test_matter_background();
+    test_random_worlds();
+
+    if (failures > 0) {
+        fprintf(stderr, "bodies: %zu of %zu checks FAILED\n", failures, checks);
+        return EXIT_FAILURE;
+    }
+    printf("bodies: all %zu checks passed\n", checks);
+    return EXIT_SUCCESS;
+}
