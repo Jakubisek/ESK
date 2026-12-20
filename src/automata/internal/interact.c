@@ -20,7 +20,7 @@ static bool add(interactions_t *list, interaction_t item)
     return true;
 }
 
-
+// returns false only if memory ran out but finding nothing still returns true
 static bool look(automata_t *a, pos_t pos, tile_t tile, dir_t dir)
 {
     const world_t *world = &a->world;
