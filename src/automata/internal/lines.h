@@ -16,6 +16,18 @@
 
 
 /**
+ * Says whether a cell touches a warp block: a warp block is on one of its four sides. A tile
+ * in such a cell stands where an empty cell would be warp space; a member of a body that does
+ * leaves the body for its next move and moves loose, through warp space.
+ *
+ * @param world the world
+ * @param pos any position
+ * @return true if a warp block is next to the cell
+ */
+bool line_touches_warp(const world_t *world, pos_t pos);
+
+
+/**
  * Says whether a cell is warp space: empty, with a warp block on one of its four sides.
  *
  * @param world the world

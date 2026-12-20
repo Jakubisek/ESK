@@ -84,6 +84,10 @@ static void test_corridor(void)
 
     put(&world, 2, 0, "M");
     check(finds(&world, (pos_t){ 0, 0 }, DIR_RIGHT, true, (pos_t){ 2, 0 }), "a tile standing in the corridor ends it");
+    check(line_touches_warp(&world, (pos_t){ 2, 0 }) && !line_pos_in_wspace(&world, (pos_t){ 2, 0 }),
+          "a tile next to a warp block touches warp, but is not warp space");
+    check(!line_touches_warp(&world, (pos_t){ 0, 0 }), "a tile with no warp block beside it does not touch warp");
+    check(line_touches_warp(&world, (pos_t){ 2, 1 }), "a warp block next to another warp block touches warp");
     world_free(&world);
 
     new_world(&world);
@@ -92,6 +96,7 @@ static void test_corridor(void)
         ".W.\n");
     check(!line_pos_in_wspace(&world, (pos_t){ 0, 0 }) && !line_pos_in_wspace(&world, (pos_t){ 2, 0 }),
           "a warp block touching only diagonally makes no warp space");
+    check(!line_touches_warp(&world, (pos_t){ 0, 0 }), "touching diagonally is not touching");
     check(line_pos_in_wspace(&world, (pos_t){ 1, 0 }), "the cell directly next to it is warp space");
     world_free(&world);
 }

@@ -7,13 +7,18 @@ static bool same_pos(pos_t a, pos_t b)
 }
 
 
-bool line_pos_in_wspace(const world_t *world, pos_t pos)
+bool line_touches_warp(const world_t *world, pos_t pos)
 {
-    if (world_get(world, pos) != T_EMPTY) return false;
     for (dir_t d = DIR_UP; d <= DIR_RIGHT; d++) {
         if (world_get(world, world_step(world, pos, d)) == T_WARP) return true;
     }
     return false;
+}
+
+
+bool line_pos_in_wspace(const world_t *world, pos_t pos)
+{
+    return world_get(world, pos) == T_EMPTY && line_touches_warp(world, pos);
 }
 
 
