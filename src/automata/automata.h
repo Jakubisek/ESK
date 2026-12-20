@@ -44,9 +44,9 @@ typedef struct {
 
 /**
  * Creates a world and places the start configuration so that the player is at setup origin.
- * @param start w*h tiles, row by row, tiles maching background make no change to the world
+ * @param start w*h tiles, row by row, tiles matching background make no change to the world
  * @return the world, or NULL if the result doesn't hold exactly one player,
- *         or a tile lies past the border, or the is border wider than half the world side
+ *         or a tile lies past the border, or the border is wider than half the world side
  */
 automata_t *automata_create(setup_t setup, size_t w, size_t h, const tile_t *start);
 void automata_free(automata_t *a);

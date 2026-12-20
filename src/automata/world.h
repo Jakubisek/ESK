@@ -82,6 +82,35 @@ pos_t world_wrap(const world_t *world, pos_t pos);
 
 
 /**
+ * The neighbouring cell in a direction, wrapping around the edges.
+ *
+ * @param world the world
+ * @param pos any position
+ * @param dir the direction to step in
+ * @return the neighbour, with both coordinates below 2^side_bits
+ */
+pos_t world_step(const world_t *world, pos_t pos, dir_t dir);
+
+
+/*
+    A signed displacement between two cells, as the player sees it.
+*/
+typedef struct { int32_t x, y; } offset_t;
+
+
+/**
+ * The shortest way from one cell to another, as a signed displacement: on a torus every
+ * cell can be reached both ways round, and this picks the shorter one on each axis.
+ *
+ * @param world the world
+ * @param from where the displacement starts (the origin, for the coordinates the player sees)
+ * @param to where it ends
+ * @return the displacement, each part in [-2^(side_bits-1), 2^(side_bits-1))
+ */
+offset_t world_offset(const world_t *world, pos_t from, pos_t to);
+
+
+/**
  * Says whether a cell lies in the border band: the cells within `border` of the seam,
  * where coordinates wrap around. These cells always hold the border and are never written.
  *

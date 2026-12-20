@@ -73,8 +73,6 @@ bool world_init(world_t *world, setup_t setup)
     // refuse to create when any precondition is not met
     if (setup.side_bits < CHUNK_BITS || setup.side_bits > 32) return false;
     if (setup.border >= (coord_t)1 << (setup.side_bits - 1)) return false;
-
-    // TODO: maybe refuse based on the active tag, G, S, or F are all valid background
     if (setup.background != T_EMPTY && setup.background != T_MATTER) return false;
 
     world->mask = setup.side_bits == 32 ? UINT32_MAX : ((coord_t)1 << setup.side_bits) - 1;
@@ -103,6 +101,37 @@ void world_free(world_t *world)
 pos_t world_wrap(const world_t *world, pos_t pos)
 {
     return (pos_t){ pos.x & world->mask, pos.y & world->mask };
+}
+
+
+pos_t world_step(const world_t *world, pos_t pos, dir_t dir)
+{
+    switch (dir) {
+        case DIR_UP:    pos.y--; break;
+        case DIR_DOWN:  pos.y++; break;
+        case DIR_LEFT:  pos.x--; break;
+        case DIR_RIGHT: pos.x++; break;
+    }
+    return world_wrap(world, pos);
+}
+
+
+static int32_t axis_offset(coord_t mask, coord_t from, coord_t to)
+{
+    // calculate in 64b to fit full 2^32 side
+    int64_t ahead = (coord_t)(to - from) & mask;
+    // past half the side it cheaper to wrap around
+    if (ahead > mask / 2) ahead -= (int64_t)mask + 1;
+    return (int32_t)ahead;
+}
+
+
+offset_t world_offset(const world_t *world, pos_t from, pos_t to)
+{
+    return (offset_t){
+        axis_offset(world->mask, from.x, to.x),
+        axis_offset(world->mask, from.y, to.y)
+    };
 }
 
 
