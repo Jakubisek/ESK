@@ -25,7 +25,7 @@ static bool bonded(const world_t *world, pos_t a, tile_t ta, pos_t b, tile_t tb,
         tb = t;
     }
     // the ability to create bonds inherently comes from the bonding block the other simply needs to be bondable
-    // but two bondable blocks do not bond while touching
+    // so two bondable blocks do not bond while touching unless at least one of them is a bonding block 
     if (ta != T_BOND || !tile_is(tb, TAG_BONDABLE)) return false;
     // a bond can only be cut when the bondable tile is a fusion block
     if (cut != nullptr && tb == T_FUSION) {
