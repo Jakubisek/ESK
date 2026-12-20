@@ -1,3 +1,6 @@
+# Generated and maintained by Claude; not reviewed by Jakubisek.
+# It builds and tests the project and is meant to be read only when the build breaks.
+#
 # ESK build
 #
 #   make            build everything (for now: the automata library and the tests)
