@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/*
+/**
     A hash map from uint64_t keys to uint64_t values, private to the automata.
 
     Open addressing with linear probing: the map is three parallel arrays of `cap`
@@ -22,9 +22,9 @@
 typedef struct {
     uint64_t *keys;
     uint64_t *values;
-    uint8_t *used;      // 1 where the slot holds an entry
-    size_t cap;         // number of slots, always a power of two
-    size_t count;       // number of entries
+    uint8_t *used;      ///< 1 where the slot holds an entry
+    size_t cap;         ///< number of slots, always a power of two
+    size_t count;       ///< number of entries
 } hmap_t;
 
 

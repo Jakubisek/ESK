@@ -3,7 +3,8 @@
 
 #include "automata/internal/world.h"
 
-/*
+/**
+    @file
     Every interaction except bonds sees across warp space.
     Forces act on contact or across one gap, but a corridor of warp blocks can stretch that
     to any length in real cells.

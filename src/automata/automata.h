@@ -4,24 +4,24 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct automata automata_t;  // opaque
+typedef struct automata automata_t;  ///< opaque
 typedef uint32_t coord_t;
 
 typedef struct { coord_t x, y; } pos_t;
 
 typedef enum tile : uint8_t {
     T_EMPTY,
-    T_POS,      // P  positive force
-    T_NEG,      // N  negative force
-    T_MATTER,   // M  matter        
-    T_FUSION,   // F  fusion        
-    T_WARP,     // W  warp          
-    T_BOND,     // B  bonding       
-    T_GEN,      // G  generator     
-    T_SCORE,    // S  score         
-    T_CORR,     // C  corrosion     
-    T_BORDER,   // #  border        
-    T_PLAYER,   // @  player        
+    T_POS,      ///< P  positive force
+    T_NEG,      ///< N  negative force
+    T_MATTER,   ///< M  matter
+    T_FUSION,   ///< F  fusion
+    T_WARP,     ///< W  warp
+    T_BOND,     ///< B  bonding
+    T_GEN,      ///< G  generator
+    T_SCORE,    ///< S  score
+    T_CORR,     ///< C  corrosion
+    T_BORDER,   ///< #  border
+    T_PLAYER,   ///< @  player
     T_COUNT
 } tile_t;
 
@@ -29,17 +29,17 @@ typedef enum { DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT } dir_t;
 typedef enum { RULES_NORMAL, RULES_CREATIVE } rules_t;
 
 typedef struct {
-    pos_t origin;        // the position in the world shown as 0,0
-    coord_t border;      // width of the border from where coordinates overflow
-    uint8_t side_bits;   // the torus is 2^side_bits on each side
-    tile_t background;   // default value for tile initialization
+    pos_t origin;        ///< the position in the world shown as 0,0
+    coord_t border;      ///< width of the border from where coordinates overflow
+    uint8_t side_bits;   ///< the torus is 2^side_bits on each side
+    tile_t background;   ///< default value for tile initialization
 } setup_t;
 
 typedef struct {
     uint64_t created[T_COUNT];
     uint64_t destroyed[T_COUNT];
-    uint64_t spawns;     // number of generator spawns
-    bool player_moved;   // for step_action only
+    uint64_t spawns;     ///< number of generator spawns
+    bool player_moved;   ///< for step_action only
 } events_t;
 
 /**
@@ -64,6 +64,6 @@ uint64_t automata_hash(const automata_t *a);
 setup_t automata_setup(const automata_t *a);
 
 bool automata_encode(const automata_t *a, uint8_t **out, size_t *len);
-automata_t *automata_decode(const uint8_t *in, size_t len);   // NULL if invalid
+automata_t *automata_decode(const uint8_t *in, size_t len);   ///< NULL if invalid
 
 #endif // AUTOMATA_H

@@ -13,12 +13,15 @@ constexpr unsigned CHUNK_SIDE = 1u << CHUNK_BITS;
 constexpr unsigned CHUNK_CELLS = CHUNK_SIDE * CHUNK_SIDE;
 static_assert(CHUNK_BITS >= 1 && CHUNK_BITS <= 8);
 
+/**
+    One square of CHUNK_SIDE x CHUNK_SIDE cells of the world (see world_t).
+*/
 typedef struct {
-    uint32_t changed;               // cells that differ from world_background()
-    tile_t cells[CHUNK_CELLS];      // row by row
+    uint32_t changed;               ///< cells that differ from world_background()
+    tile_t cells[CHUNK_CELLS];      ///< row by row
 } chunk_t;
 
-/*
+/**
     The storage of the automata: which tile is in which cell. Private to the automata.
 
     The world is a torus of 2^side_bits cells on each side. Every position is taken
@@ -39,11 +42,11 @@ typedef struct {
 */
 typedef struct {
     setup_t setup;
-    coord_t mask;                   // 2^side_bits - 1: positions are taken & mask
-    hmap_t chunks;                  // chunk key -> chunk_t * (stored as a number)
-    uint64_t totals[T_COUNT];       // how many cells hold each tile (see world_init())
-    pos_t player;                   // where T_PLAYER was last written
-    uint64_t hash;                  // see world_set()
+    coord_t mask;                   ///< 2^side_bits - 1: positions are taken & mask
+    hmap_t chunks;                  ///< chunk key -> chunk_t * (stored as a number)
+    uint64_t totals[T_COUNT];       ///< how many cells hold each tile (see world_init())
+    pos_t player;                   ///< where T_PLAYER was last written
+    uint64_t hash;                  ///< see world_set()
 } world_t;
 
 
@@ -90,7 +93,7 @@ pos_t world_wrap(const world_t *world, pos_t pos);
 pos_t world_step(const world_t *world, pos_t pos, dir_t dir);
 
 
-/*
+/**
     A signed displacement between two cells, as the player sees it.
 */
 typedef struct { int32_t x, y; } offset_t;
@@ -162,13 +165,12 @@ bool world_set(world_t *world, pos_t pos, tile_t tile);
 uint64_t world_total(const world_t *world, tile_t tile);
 
 
-/*
-    world_cursor_t
+/**
     Where a walk over the stored cells has got to, see world_next().
 */
 typedef struct {
-    size_t slot;        // the chunk map's slot being walked
-    unsigned cell;      // the next cell within that chunk
+    size_t slot;        ///< the chunk map's slot being walked
+    unsigned cell;      ///< the next cell within that chunk
 } world_cursor_t;
 
 

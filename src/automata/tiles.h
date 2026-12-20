@@ -3,7 +3,8 @@
 
 #include "automata/automata.h"
 
-/*
+/**
+    @file
     The properties (tags) of every tile.
     Public: the engines show this table to the
     player, but only the automata uses it to decide what really happens.
@@ -21,12 +22,12 @@
     active          it may act on its own
 */
 
-/*
+/**
     Weight decides costs: heavy tiles are compared first, light tiles only on a tie,
     and tiles of no weight are not counted at all.
 */
 typedef enum weight : uint8_t {
-    /*
+    /**
         No weight means different things for different tiles. In the standard ruleset the
         player has none so that it never tips a cost: carried along in a pushed row, it adds
         nothing, and a machine decides the same way with or without it. It can still block
@@ -48,12 +49,12 @@ typedef enum tag : uint8_t {
 } tag_t;
 
 typedef struct {
-    char letter;        // in the text notation
+    char letter;        ///< in the text notation
     weight_t weight;
-    uint8_t tags;       // OR combination of tag_t values
+    uint8_t tags;       ///< OR combination of tag_t values
 } tile_info_t;
 
-/*
+/**
     The automata is free to define the tags for each tile in tiles.c. But not every combination
     of tags can be justified in context of other interactions. Also the properties of a tile
     extend beyond just its tags. 
