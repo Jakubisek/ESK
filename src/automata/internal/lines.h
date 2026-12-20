@@ -4,9 +4,9 @@
 #include "automata/internal/world.h"
 
 /*
-    Every interaction acts along a line (a row or a column).
-    Most interactions consider only direct adjacency (corrosion) but forces propagate beyond
-    that along lines of length only bounded by world size.
+    Every interaction except bonds sees across warp space.
+    Forces act on contact or across one gap, but a corridor of warp blocks can stretch that
+    to any length in real cells.
 
     The world may wrap around, so a search can run all the way around it and lead a tile back
     to itself. A search through warp space that comes back to where it started finds nothing.
