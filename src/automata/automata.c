@@ -1,7 +1,7 @@
 #include "automata/automata.h"
-#include "automata/mix.h"
+#include "automata/internal/mix.h"
 #include "automata/tiles.h"
-#include "automata/world.h"
+#include "automata/internal/world.h"
 
 #include <stdlib.h>
 

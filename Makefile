@@ -12,6 +12,8 @@
 # Layout: every library directory (src/automata, later src/engines/common and
 # src/render) becomes a static archive, every test file tests/<lib>/test_*.c an
 # executable linked against its library. Everything built goes under build/.
+# A library's public headers sit at the top of its directory; src/automata/internal
+# holds the automata's private files, and check-includes keeps them private.
 
 # older GCC (13) knows it only as c2x
 STD     := $(shell $(CC) -std=c23 -E -x c /dev/null >/dev/null 2>&1 && echo c23 || echo c2x)
@@ -35,7 +37,7 @@ endif
 
 # ---- the automata library ----------------------------------------------------
 
-AUTOMATA_SRC := $(wildcard src/automata/*.c)
+AUTOMATA_SRC := $(wildcard src/automata/*.c src/automata/internal/*.c)
 AUTOMATA_OBJ := $(AUTOMATA_SRC:src/%.c=$(BUILD)/%.o)
 AUTOMATA_LIB := $(BUILD)/libautomata.a
 
@@ -57,13 +59,21 @@ $(BUILD)/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-.PHONY: all test clean compile_commands.json
+.PHONY: all test clean check-includes compile_commands.json
 .DEFAULT_GOAL := all
 
-all: $(AUTOMATA_LIB) $(AUTOMATA_TESTS)
+all: check-includes $(AUTOMATA_LIB) $(AUTOMATA_TESTS)
 
-test: $(AUTOMATA_TESTS)
-	@for t in $^; do $$t || exit 1; done
+test: check-includes $(AUTOMATA_TESTS)
+	@for t in $(AUTOMATA_TESTS); do $$t || exit 1; done
+
+# src/automata/internal is private to the automata: anything else under src/ that
+# includes it fails the build (the tests may, they test the internals on purpose)
+check-includes:
+	@if grep -rn --include='*.[ch]' --exclude-dir=automata '"automata/internal/' src; then \
+	    echo "error: only src/automata may include automata/internal/ (see the lines above)"; \
+	    exit 1; \
+	fi
 
 clean:
 	rm -rf build

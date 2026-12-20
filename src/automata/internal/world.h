@@ -2,7 +2,7 @@
 #define WORLD_H
 
 #include "automata/automata.h"
-#include "automata/hmap.h"
+#include "automata/internal/hmap.h"
 
 /*
     world_t

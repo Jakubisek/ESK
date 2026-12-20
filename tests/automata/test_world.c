@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "automata/world.h"
+#include "automata/internal/world.h"
 
 constexpr size_t STEPS = 200000;
 constexpr coord_t SPREAD = 40;      // writes land within this distance of a hot spot

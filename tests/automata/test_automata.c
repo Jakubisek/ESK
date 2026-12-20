@@ -9,7 +9,7 @@
 
 #include "automata/automata.h"
 #include "automata/tiles.h"
-#include "automata/world.h"
+#include "automata/internal/world.h"
 
 static size_t failures = 0;
 static size_t checks = 0;

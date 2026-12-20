@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "automata/hmap.h"
+#include "automata/internal/hmap.h"
 
 constexpr size_t POOL_SIZE = 3000;
 constexpr size_t STEPS = 400000;

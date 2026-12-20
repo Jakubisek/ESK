@@ -1,5 +1,5 @@
-#include "automata/world.h"
-#include "automata/mix.h"
+#include "automata/internal/world.h"
+#include "automata/internal/mix.h"
 
 #include <stddef.h>
 #include <stdlib.h>
