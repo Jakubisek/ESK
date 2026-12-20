@@ -2,6 +2,7 @@
 #define STATE_H
 
 #include "automata/automata.h"
+#include "automata/internal/interact.h"
 #include "automata/internal/world.h"
 
 /**
@@ -24,7 +25,7 @@ struct automata {
     pos_t grab;         ///< where that tile is
 
     // ---- working memory ----
-    // TODO
+    interactions_t interactions;    ///< find_interactions(): the force pairs of this tick
 };
 
 #endif // STATE_H

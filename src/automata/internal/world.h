@@ -94,6 +94,21 @@ pos_t world_step(const world_t *world, pos_t pos, dir_t dir);
 
 
 /**
+ * The opposite direction.
+ *
+ * @param dir any direction
+ * @return the direction pointing the other way
+ * @note relies on the order of dir_t: up and down, then left and right, so each direction
+ *       and its opposite differ only in the lowest bit
+ */
+static inline dir_t dir_opposite(dir_t dir)
+{
+    return (dir_t)(dir ^ 1);
+}
+static_assert(DIR_UP == 0 && DIR_DOWN == 1 && DIR_LEFT == 2 && DIR_RIGHT == 3);
+
+
+/**
     A signed displacement between two cells, as the player sees it.
 */
 typedef struct { int32_t x, y; } offset_t;

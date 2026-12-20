@@ -66,6 +66,7 @@ void automata_free(automata_t *a)
 {
     if (a == nullptr) return;
     world_free(&a->world);
+    interactions_free(&a->interactions);
     free(a);
 }
 
