@@ -27,8 +27,17 @@
     - ahead of any other tile, a tile that is not movable makes the step impossible (score and
         border stop every push but the player's); any other tile is pushed, and if it belongs to
         a body, the whole body is pushed with it.
-    A step is also impossible if two moving tiles would land on the same cell, or if a search
-    through warp space comes back to where it started (a corridor around the whole world).
+    A step is also impossible if a search through warp space comes back to where it started
+    (a corridor around the whole world).
+
+    During one tick, every tile moves at most one cell in its own space: its real neighbour, or
+    the first cell beyond warp space, which can be several real cells away. Tiles may pass
+    through the same warp space in one tick (two corridors crossing), but no two tiles ever land
+    on the same cell. Within one step that cannot happen: all its tiles move the same way, each
+    along its own line, and on a line every tile lands at or before the next tile ahead of it,
+    because warp space ends at the first tile. Debug builds check it anyway, as an assertion: if
+    it ever fails, the rules need correcting, not this code. Tiles of different steps can want
+    the same cell; that is a contest between the steps, decided by a later phase.
 
     Every moving fusion block has a near victim (the tile it moves onto, if that is not moving)
     and may have a far victim (the next real cell, if it holds a fusible tile that is not
@@ -66,7 +75,7 @@ typedef struct {
     size_t moves_count;
     size_t moves_cap;
     hmap_t member;      ///< scratch: cell -> 1 + the number of the step it last joined
-    hmap_t landing;     ///< scratch: cell -> 1 + the number of the step that last landed there
+    hmap_t landing;     ///< scratch, debug builds only: cell -> 1 + the step that last landed there
 } steps_t;
 
 

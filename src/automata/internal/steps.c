@@ -7,7 +7,8 @@
 #include <stdlib.h>
 
 
-// map is not cleared until next tick, so previous steps can be accessed
+// the map is not cleared between steps: an entry left by an earlier step holds that step's
+// number, so it never matches the step being built
 static bool is_member(const steps_t *steps, size_t step, pos_t pos)
 {
     uint64_t value;
@@ -44,8 +45,8 @@ static bool add_group(steps_t *steps, size_t step, const bodies_t *bodies, pos_t
 static bool sees_through_warp(const world_t *world, const bodies_t *bodies, pos_t pos, tile_t tile)
 {
     if (!tile_is(tile, TAG_WARPABLE)) return false;
-    // a warpable tile can separate from its body in any situation where it can move
-    // further then the body in warp space (in the standard ruleset) 
+    // a body member leaves its body for this move only when it touches a warp block,
+    // and then moves loose, through warp space
     return !bodies_find(bodies, pos, nullptr) || line_touches_warp(world, pos);
 }
 
@@ -73,7 +74,7 @@ static cost_t victims_cost(const world_t *world, const steps_t *steps, size_t st
 
 
 #ifndef NDEBUG
-// debug only because this should be guaranteed by the standard ruleset (see step.h for more info) 
+// debug only because this should be guaranteed by the standard ruleset (see steps.h for more info)
 static bool landings_distinct(steps_t *steps, size_t step)
 {
     const step_t *s = &steps->items[step];
@@ -82,7 +83,7 @@ static bool landings_distinct(steps_t *steps, size_t step)
         // does every step land on a different cell?
         if (hmap_get(&steps->landing, key, &landed) && landed == step + 1) return false;
 
-        // memory failure gives a false positive rather then false negative
+        // a memory failure gives a false positive rather than a false negative
         if (!hmap_put(&steps->landing, key, step + 1)) return true;
     }
     return true;
