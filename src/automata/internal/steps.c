@@ -7,11 +7,7 @@
 #include <stdlib.h>
 
 
-/*
-    Whether a cell's tile is part of the step being built. The map remembers, for every cell,
-    the last step it joined, so it never needs clearing between steps: an entry left over from
-    an earlier step simply holds a different number.
-*/
+// map is not cleared until next tick, so previous steps can be accessed
 static bool is_member(const steps_t *steps, size_t step, pos_t pos)
 {
     uint64_t value;
@@ -45,16 +41,11 @@ static bool add_group(steps_t *steps, size_t step, const bodies_t *bodies, pos_t
 }
 
 
-/*
-    Whether a moving tile looks through warp space for the cell ahead of it. Tiles that are not
-    warpable never do. A member of a body of two or more moves with its body, in real cells,
-    unless it touches a warp block: then it leaves the body for this move and moves loose.
-*/
 static bool sees_through_warp(const world_t *world, const bodies_t *bodies, pos_t pos, tile_t tile)
 {
     if (!tile_is(tile, TAG_WARPABLE)) return false;
     // a warpable tile can separate from its body in any situation where it can move
-    // further then the body in warp space, in the standard ruleset 
+    // further then the body in warp space (in the standard ruleset) 
     return !bodies_find(bodies, pos, nullptr) || line_touches_warp(world, pos);
 }
 
@@ -82,17 +73,16 @@ static cost_t victims_cost(const world_t *world, const steps_t *steps, size_t st
 
 
 #ifndef NDEBUG
-/*
-    Debug builds only: whether every tile of a step lands on a different cell. The rules
-    guarantee it (see steps.h), so this only ever runs inside an assertion. Out of memory, it
-    gives up and answers yes rather than report a false failure.
-*/
+// debug only because this should be guaranteed by the standard ruleset (see step.h for more info) 
 static bool landings_distinct(steps_t *steps, size_t step)
 {
     const step_t *s = &steps->items[step];
     for (size_t i = s->first; i < s->first + s->count; i++) {
         uint64_t key = pos_key(steps->moves[i].to), landed;
+        // does every step land on a different cell?
         if (hmap_get(&steps->landing, key, &landed) && landed == step + 1) return false;
+
+        // memory failure gives a false positive rather then false negative
         if (!hmap_put(&steps->landing, key, step + 1)) return true;
     }
     return true;
@@ -104,9 +94,6 @@ static bool landings_distinct(steps_t *steps, size_t step)
     The moves array doubles as the queue of the search: the mover's tiles go in first, and every
     tile reached by a push is appended, so walking the array from the step's first move to its
     end visits every moving tile once, while it grows. Each visited tile records where it lands.
-
-    Once every moving tile is known, a second pass adds up the cost. An impossible step keeps its
-    entry (so a cache can remember that it is impossible) but gives back its moves.
 */
 bool steps_build(const world_t *world, const bodies_t *bodies, const pos_t *start, size_t start_count,
                  dir_t dir, steps_t *steps, size_t *built)
@@ -128,16 +115,16 @@ bool steps_build(const world_t *world, const bodies_t *bodies, const pos_t *star
 
         pos_t ahead;
         if (!line_ahead(world, pos, dir, sees_through_warp(world, bodies, pos, tile), &ahead)) {
-            s->possible = false;                // the corridor leads back to the tile itself
+            s->possible = false;   // the corridor leads back to the tile itself
             break;
         }
         steps->moves[i].to = ahead;
 
         tile_t ahead_tile = world_get(world, ahead);
         if (ahead_tile == T_EMPTY || is_member(steps, step, ahead)) continue;
-        if (tile == T_FUSION && tile_is(ahead_tile, TAG_FUSIBLE)) continue;     // a victim
+        if (tile == T_FUSION && tile_is(ahead_tile, TAG_FUSIBLE)) continue;   // a victim
         if (!tile_is(ahead_tile, TAG_MOVABLE)) {
-            s->possible = false;                // score and border stop the push
+            s->possible = false;   // score and border stop the push
             break;
         }
         if (!add_group(steps, step, bodies, ahead)) return false;
@@ -145,6 +132,8 @@ bool steps_build(const world_t *world, const bodies_t *bodies, const pos_t *star
 
     s->count = steps->moves_count - s->first;
     assert(!s->possible || landings_distinct(steps, step));
+
+    // second pass adds up the cost
     for (size_t i = s->first; i < steps->moves_count && s->possible; i++) {
         const move_t *move = &steps->moves[i];
         tile_t tile = world_get(world, move->from);
