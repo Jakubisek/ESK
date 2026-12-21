@@ -54,10 +54,10 @@ static int net_sign(net_t net)
 
 static int net_compare_strength(net_t a, net_t b)
 {
-    // infinite net is stronger then any finite one
+    // an infinite net is stronger than any finite one, and two infinite nets are equal
     if (a.infinite != 0 || b.infinite != 0) return (a.infinite != 0) - (b.infinite != 0);
-    
-    // two finite ones have to decide first base on heavy then light field
+
+    // two finite ones are turned to point the same way, then decided based on heavy then light field
     if (net_sign(a) < 0) a = (net_t){ .heavy = -a.heavy, .light = -a.light };
     if (net_sign(b) < 0) b = (net_t){ .heavy = -b.heavy, .light = -b.light };
     if (a.heavy != b.heavy) return a.heavy < b.heavy ? -1 : 1;
@@ -70,9 +70,9 @@ bool arrows_resolve(const arrows_t *arrows, dir_t *wish)
 {
     net_t horizontal = axis_net(&arrows->total[DIR_RIGHT], &arrows->total[DIR_LEFT]);
     net_t vertical = axis_net(&arrows->total[DIR_DOWN], &arrows->total[DIR_UP]);
- 
+
     int stronger = net_compare_strength(horizontal, vertical);
-    if (stronger == 0) return false; // a wish to move to two directions equally means not moving
+    if (stronger == 0) return false; // equal pull on both axes (both zero, or a diagonal) means not moving
     if (stronger > 0) *wish = net_sign(horizontal) > 0 ? DIR_RIGHT : DIR_LEFT;
     else              *wish = net_sign(vertical) > 0 ? DIR_DOWN : DIR_UP;
     return true;
