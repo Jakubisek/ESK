@@ -76,6 +76,19 @@ bool bodies_find(const bodies_t *bodies, pos_t pos, size_t *body);
 
 
 /**
+ * The tile a mover is known by: the first member of the body that holds `pos`, or the tile at
+ * `pos` itself if it is loose. Every tile of one body gives the same answer, and every phase
+ * that keeps something per mover (the step cache, the wishes) uses this, so they all agree on
+ * who a mover is.
+ *
+ * @param bodies the bodies
+ * @param pos any cell, already wrapped
+ * @return the mover's first tile
+ */
+pos_t bodies_mover(const bodies_t *bodies, pos_t pos);
+
+
+/**
  * How many tiles a body has.
  *
  * @param bodies the bodies

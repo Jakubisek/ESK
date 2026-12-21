@@ -123,6 +123,14 @@ bool bodies_find(const bodies_t *bodies, pos_t pos, size_t *body)
 }
 
 
+// the first member of a body is the one the walk started from, which is as good as any other
+pos_t bodies_mover(const bodies_t *bodies, pos_t pos)
+{
+    size_t body;
+    return bodies_find(bodies, pos, &body) ? bodies_members(bodies, body)[0] : pos;
+}
+
+
 size_t bodies_size(const bodies_t *bodies, size_t body)
 {
     return bodies->first[body + 1] - bodies->first[body];

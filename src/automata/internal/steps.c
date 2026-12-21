@@ -228,8 +228,9 @@ static bool retry(automata_t *a, const pos_t *start, size_t count, dir_t dir, si
 
 
 /*
-    A mover is known by its first tile: the first member of its body, or the loose tile itself,
-    so every tile of one body finds the same cache entry.
+    A mover is known by its first tile (bodies_mover()), so every tile of one body finds the
+    same cache entry. Only when the step is not cached yet are the mover's tiles looked up:
+    every member of its body, or the loose tile alone.
 */
 bool step_of(automata_t *a, pos_t cell, dir_t dir, size_t *step)
 {
@@ -237,17 +238,17 @@ bool step_of(automata_t *a, pos_t cell, dir_t dir, size_t *step)
     const bodies_t *bodies = &a->bodies;
     cell = world_wrap(&a->world, cell);
 
+    uint64_t key = pos_key(bodies_mover(bodies, cell)), cached;
+    if (hmap_get(&cache->by_mover[dir], key, &cached)) {
+        *step = (size_t)cached;
+        return true;
+    }
+
     const pos_t *start = &cell;
     size_t count = 1, body;
     if (bodies_find(bodies, cell, &body)) {
         start = bodies_members(bodies, body);
         count = bodies_size(bodies, body);
-    }
-
-    uint64_t key = pos_key(start[0]), cached;
-    if (hmap_get(&cache->by_mover[dir], key, &cached)) {
-        *step = (size_t)cached;
-        return true;
     }
 
     size_t built;

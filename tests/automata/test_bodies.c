@@ -10,6 +10,7 @@
 #include "automata/tiles.h"
 #include "automata/internal/bodies.h"
 #include "automata/internal/state.h"
+#include "automata/internal/util.h"
 
 static size_t failures = 0;
 static size_t checks = 0;
@@ -94,6 +95,13 @@ static void test_bonds(void)
     check(count_bodies("BM.BM", nullptr, &b, &c) == 2, "separate structures are separate bodies");
     check(count_bodies("B", nullptr, &b, &c) == 0 && !bodies_find(&b, at(c, 0, 0), nullptr),
           "a bonding block with nothing to bond to is loose");
+
+    check(count_bodies("BMB.P", nullptr, &b, &c) == 1
+          && pos_equal(bodies_mover(&b, at(c, 0, 0)), bodies_members(&b, 0)[0])
+          && pos_equal(bodies_mover(&b, at(c, 1, 0)), bodies_members(&b, 0)[0])
+          && pos_equal(bodies_mover(&b, at(c, 2, 0)), bodies_members(&b, 0)[0]),
+          "every tile of a body is known by the body's first member");
+    check(pos_equal(bodies_mover(&b, at(c, 4, 0)), at(c, 4, 0)), "a loose tile is known by itself");
 
     const char *unbondable[] = { "BW", "BS", "BC", "B#", "B@" };
     for (size_t i = 0; i < sizeof unbondable / sizeof unbondable[0]; i++) {
