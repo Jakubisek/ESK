@@ -5,7 +5,7 @@
 #
 #   make            build everything (for now: the automata library and the tests)
 #   make test       build and run all tests
-#   make DEBUG=1    the same with sanitizers and debug info, in build/debug
+#   make DEBUG=1    the same with sanitizers, debug info and assertions, in build/debug
 #   make test CHUNK_BITS=2
 #                   the tests with tiny chunks (2^2 x 2^2 cells), so nearly every
 #                   cell is next to a chunk boundary
@@ -29,7 +29,7 @@ CFLAGS  += -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sani
 LDFLAGS += -fsanitize=address,undefined
 else
 BUILD   := build/release
-CFLAGS  += -O2
+CFLAGS  += -O2 -DNDEBUG
 endif
 
 # a different chunk size is a different build, kept apart from the default one
