@@ -1,16 +1,11 @@
 #include "automata/internal/bodies.h"
 #include "automata/automata.h"
 #include "automata/internal/state.h"
+#include "automata/internal/util.h"
 #include "automata/internal/world.h"
 #include "automata/tiles.h"
 
 #include <stdlib.h>
-
-
-static uint64_t pos_key(pos_t pos)
-{
-    return ((uint64_t)pos.y << 32) | pos.x;
-}
 
 
 // answers if two tiles bond together
@@ -34,17 +29,6 @@ static bool bonded(const world_t *world, pos_t a, tile_t ta, pos_t b, tile_t tb,
         if (ahead.x == a.x && ahead.y == a.y) return false;
     }
     return true;
-}
-
-
-static void *reserve(void *items, size_t *cap, size_t need, size_t item_size)
-{
-    if (need <= *cap) return items;
-    size_t cap_new = *cap == 0 ? 64 : *cap;
-    while (cap_new < need) cap_new *= 2;
-    void *grown = realloc(items, cap_new * item_size);
-    if (grown != nullptr) *cap = cap_new;
-    return grown;
 }
 
 

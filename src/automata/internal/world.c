@@ -1,5 +1,6 @@
 #include "automata/internal/world.h"
 #include "automata/internal/mix.h"
+#include "automata/internal/util.h"
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -7,7 +8,7 @@
 
 static uint64_t chunk_key(pos_t pos)
 {
-    return ((uint64_t)(pos.y >> CHUNK_BITS) << 32) | (pos.x >> CHUNK_BITS);
+    return pos_key((pos_t){ pos.x >> CHUNK_BITS, pos.y >> CHUNK_BITS });
 }
 
 
@@ -57,8 +58,7 @@ static chunk_t *create_chunk(world_t *world, pos_t pos)
 */
 static uint64_t cell_hash(pos_t pos, tile_t tile)
 {
-    uint64_t key = ((uint64_t)pos.y << 32) | pos.x;
-    return mix(mix(key) + tile);
+    return mix(mix(pos_key(pos)) + tile);
 }
 
 
@@ -217,7 +217,8 @@ bool world_next(const world_t *world, world_cursor_t *cursor, pos_t *pos, tile_t
 
         uint64_t key = chunks->keys[cursor->slot];
         const chunk_t *chunk = (const chunk_t *)(uintptr_t)chunks->values[cursor->slot];
-        pos_t corner = { (coord_t)key << CHUNK_BITS, (coord_t)(key >> 32) << CHUNK_BITS };
+        pos_t chunk_pos = key_pos(key);
+        pos_t corner = { chunk_pos.x << CHUNK_BITS, chunk_pos.y << CHUNK_BITS };
 
         while (cursor->cell < CHUNK_CELLS) {
             unsigned i = cursor->cell++;

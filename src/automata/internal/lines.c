@@ -1,10 +1,5 @@
 #include "automata/internal/lines.h"
-
-
-static bool same_pos(pos_t a, pos_t b)
-{
-    return a.x == b.x && a.y == b.y;
-}
+#include "automata/internal/util.h"
 
 
 bool line_touches_warp(const world_t *world, pos_t pos)
@@ -29,11 +24,11 @@ bool line_ahead(const world_t *world, pos_t from, dir_t dir, bool warpable, pos_
     pos_t pos = world_step(world, from, dir);
     if (warpable) {
         // pos is taken mod world size (or is stopped by the border)
-        while (!same_pos(pos, from) && line_pos_in_wspace(world, pos)) {
+        while (!pos_equal(pos, from) && line_pos_in_wspace(world, pos)) {
             pos = world_step(world, pos, dir);
         }
     }
-    if (same_pos(pos, from)) return false;
+    if (pos_equal(pos, from)) return false;
     *next = pos;
     return true;
 }

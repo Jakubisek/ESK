@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "automata/internal/util.h"
 #include "automata/internal/world.h"
 
 constexpr size_t STEPS = 200000;
@@ -37,18 +38,6 @@ static uint64_t rng_next(void)
     z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
     z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
     return z ^ (z >> 31);
-}
-
-
-static uint64_t pos_key(pos_t pos)
-{
-    return ((uint64_t)pos.y << 32) | pos.x;
-}
-
-
-static pos_t key_pos(uint64_t key)
-{
-    return (pos_t){ (coord_t)key, (coord_t)(key >> 32) };
 }
 
 

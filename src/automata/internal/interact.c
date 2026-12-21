@@ -1,6 +1,7 @@
 #include "automata/internal/interact.h"
 #include "automata/internal/lines.h"
 #include "automata/internal/state.h"
+#include "automata/internal/util.h"
 #include "automata/tiles.h"
 
 #include <stdlib.h>
@@ -9,13 +10,9 @@
 // appends one interaction, doubling the list's memory when it is full
 static bool add(interactions_t *list, interaction_t item)
 {
-    if (list->count == list->cap) {
-        size_t cap = list->cap == 0 ? 64 : list->cap * 2;
-        interaction_t *items = realloc(list->items, cap * sizeof *items);
-        if (items == nullptr) return false;
-        list->items = items;
-        list->cap = cap;
-    }
+    interaction_t *items = reserve(list->items, &list->cap, list->count + 1, sizeof *items);
+    if (items == nullptr) return false;
+    list->items = items;
     list->items[list->count++] = item;
     return true;
 }

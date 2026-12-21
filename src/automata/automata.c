@@ -1,6 +1,7 @@
 #include "automata/automata.h"
 #include "automata/internal/mix.h"
 #include "automata/internal/state.h"
+#include "automata/internal/util.h"
 #include "automata/tiles.h"
 #include "automata/internal/world.h"
 
@@ -117,8 +118,7 @@ uint64_t automata_hash(const automata_t *a)
 {
     uint64_t hash = a->world.hash;
     if (a->grabbing) {
-        uint64_t key = ((uint64_t)a->grab.y << 32) | a->grab.x;
-        hash ^= mix(key ^ 0x5eed0f6ab1234567);
+        hash ^= mix(pos_key(a->grab) ^ 0x5eed0f6ab1234567);
     }
     return hash;
 }
