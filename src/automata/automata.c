@@ -70,6 +70,7 @@ void automata_free(automata_t *a)
     bodies_free(&a->bodies);
     interactions_free(&a->interactions);
     step_cache_free(&a->steps);
+    wishes_free(&a->wishes);
     free(a);
 }
 

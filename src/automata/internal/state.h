@@ -5,6 +5,7 @@
 #include "automata/internal/bodies.h"
 #include "automata/internal/interact.h"
 #include "automata/internal/steps.h"
+#include "automata/internal/wishes.h"
 #include "automata/internal/world.h"
 
 /**
@@ -30,6 +31,7 @@ struct automata {
     bodies_t bodies;                ///< find_bodies(): the bonded structures of this tick
     interactions_t interactions;    ///< find_interactions(): the force pairs of this tick
     step_cache_t steps;             ///< step_of(): the steps of this tick, by mover and direction
+    wishes_t wishes;                ///< decide_wishes(): the wishes of this tick
 };
 
 #endif // STATE_H
