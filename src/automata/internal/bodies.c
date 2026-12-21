@@ -9,7 +9,7 @@
 
 
 // answers if two tiles bond together
-static bool bonded(const world_t *world, pos_t a, tile_t ta, pos_t b, tile_t tb, const dir_t *cut)
+static bool bonded(const world_t *world, pos_t a, tile_t ta, pos_t b, tile_t tb, const dir_t *cut, bool *any_cut)
 {
     if (ta != T_BOND) {
         pos_t p = a;
@@ -26,7 +26,10 @@ static bool bonded(const world_t *world, pos_t a, tile_t ta, pos_t b, tile_t tb,
     if (cut != nullptr && tb == T_FUSION) {
         // only for those directly ahead of the fusion by cut direction
         pos_t ahead = world_step(world, b, *cut);
-        if (ahead.x == a.x && ahead.y == a.y) return false;
+        if (ahead.x == a.x && ahead.y == a.y) {
+            *any_cut = true;
+            return false;
+        }
     }
     return true;
 }
@@ -60,6 +63,7 @@ bool bodies_build(const world_t *world, const dir_t *cut, bodies_t *bodies)
 {
     hmap_clear(&bodies->index);
     bodies->count = 0;
+    bodies->any_cut = false;
     size_t total = 0;
 
     world_cursor_t cursor = { 0 };
@@ -81,7 +85,7 @@ bool bodies_build(const world_t *world, const dir_t *cut, bodies_t *bodies)
             for (dir_t d = DIR_UP; d <= DIR_RIGHT; d++) {
                 pos_t other = world_step(world, member, d);
                 if (hmap_get(&bodies->index, pos_key(other), nullptr)) continue;
-                if (!bonded(world, member, member_tile, other, world_get(world, other), cut)) continue;
+                if (!bonded(world, member, member_tile, other, world_get(world, other), cut, &bodies->any_cut)) continue;
                 if (!add_member(bodies, &total, other, body)) return false;
             }
         }

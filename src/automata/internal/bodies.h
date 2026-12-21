@@ -37,6 +37,7 @@ typedef struct {
     size_t count;       ///< how many bodies
     size_t members_cap;
     size_t first_cap;
+    bool any_cut;       ///< built with a cut, and at least one bond was actually ignored
 } bodies_t;
 
 

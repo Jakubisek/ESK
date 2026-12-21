@@ -102,6 +102,7 @@ typedef struct {
  * again with the bodies whose fusion blocks ignore their bond to the bonding block directly
  * ahead of them. The mover of that retry is the cut bodies of the mover's force blocks (or the
  * mover's own tiles, if it has no force block), and whatever the retry gives is the step.
+ * When the cut changes no body at all, the retry would give the same step, so it is skipped.
  *
  * @param a the automata, with this tick's bodies built (find_bodies())
  * @param cell any tile of the mover

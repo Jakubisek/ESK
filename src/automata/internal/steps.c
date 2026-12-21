@@ -201,6 +201,13 @@ static bool retry(automata_t *a, const pos_t *start, size_t count, dir_t dir, si
     }
     const bodies_t *cut = &cache->cut[dir];
 
+    // if no bond was cut anywhere, the cut bodies are the tick's own and the retry would only
+    // build the same impossible step again: the step stays as it is
+    if (!cut->any_cut) return true;
+    // TODO: this is decided for the whole world. Bodies could record, per direction, whether
+    // they hold a fusion block bonded to the bonding block ahead of it (one check per bond
+    // during the flood fill), so that only steps touching such a body are retried.
+
     size_t n = 0;
     for (size_t i = 0; i < count; i++) {
         if (!is_force_block(world_get(&a->world, start[i]))) continue;

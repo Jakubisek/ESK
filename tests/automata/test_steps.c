@@ -265,8 +265,14 @@ static void test_cache_and_retry(void)
     automata_free(a);
 
     a = make("MBS");
-    check(a != nullptr && step_of(a, at(0, 0), DIR_RIGHT, &s1) && step_is(a, s1, false, 0, 0, 0),
-          "a mover without force blocks retries with its own tiles, and stays stuck");
+    check(a != nullptr && step_of(a, at(0, 0), DIR_RIGHT, &s1) && step_is(a, s1, false, 0, 0, 0)
+          && a->steps.built.count == 1, "with no bond to cut anywhere, an impossible step is not retried");
+    automata_free(a);
+
+    a = make("MBS..FB");
+    check(a != nullptr && step_of(a, at(0, 0), DIR_RIGHT, &s1) && step_is(a, s1, false, 0, 0, 0)
+          && a->steps.built.count == 2,
+          "a cuttable bond anywhere in the world makes every impossible step retry (TODO: per body)");
     automata_free(a);
 }
 

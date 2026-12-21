@@ -126,6 +126,13 @@ static void test_cut(void)
     check(count_bodies("FB", &down, &b, &c) == 1, "pushed down, the B is beside F: the bond stays");
     check(count_bodies("BFB", &right, &b, &c) == 1 && bodies_size(&b, 0) == 2, "only the bond ahead is cut");
     check(count_bodies("MB", &right, &b, &c) == 1, "only fusion blocks cut bonds");
+
+    count_bodies("FB", &right, &b, &c);
+    check(b.any_cut, "a build that ignores a bond says so");
+    count_bodies("FB", &left, &b, &c);
+    check(!b.any_cut, "a build whose cut ignores nothing says so too");
+    count_bodies("FB", nullptr, &b, &c);
+    check(!b.any_cut, "a build without a cut never ignores a bond");
     bodies_free(&b);
 }
 
