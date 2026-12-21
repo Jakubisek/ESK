@@ -18,8 +18,8 @@
 # A library's public headers sit at the top of its directory; src/automata/internal
 # holds the automata's private files, and check-includes keeps them private.
 
-# older GCC (13) knows it only as c2x
-STD     := $(shell $(CC) -std=c23 -E -x c /dev/null >/dev/null 2>&1 && echo c23 || echo c2x)
+# C23 with _BitInt (used by arrows.h): GCC 14 or newer, clang 19 or newer
+STD     := c23
 CFLAGS  := -std=$(STD) -Wall -Wextra -Wpedantic -Isrc -MMD -MP
 
 
