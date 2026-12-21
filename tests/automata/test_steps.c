@@ -9,6 +9,7 @@
 
 #include "automata/tiles.h"
 #include "automata/internal/bodies.h"
+#include "automata/internal/state.h"
 #include "automata/internal/steps.h"
 
 static size_t failures = 0;
@@ -203,6 +204,73 @@ static void test_corridor_around_the_world(void)
 }
 
 
+/*
+    Creates an automata from text placed at CORNER, with the player added two rows below it (a
+    start needs one), and builds its bodies and an empty step cache, as a tick would.
+*/
+static automata_t *make(const char *text)
+{
+    size_t w = strcspn(text, "\n"), rows = 1;
+    for (const char *c = text; *c != '\0'; c++) rows += *c == '\n';
+    size_t h = rows + 2;
+    tile_t *start = calloc(w * h, sizeof *start);
+    size_t i = 0;
+    for (const char *c = text; *c != '\0'; c++) {
+        if (*c != '\n') start[i++] = tile_from_letter(*c);
+    }
+    start[(h - 1) * w] = T_PLAYER;
+    setup_t setup = { .origin = { CORNER.x, CORNER.y + (coord_t)(h - 1) }, .side_bits = 16, .background = T_EMPTY };
+    automata_t *a = automata_create(setup, w, h, start);
+    free(start);
+    if (a != nullptr) {
+        find_bodies(a);
+        step_cache_reset(&a->steps);
+    }
+    return a;
+}
+
+
+static bool step_is(const automata_t *a, size_t index, bool possible, size_t count, uint64_t heavy, uint64_t light)
+{
+    const step_t *s = &a->steps.built.items[index];
+    return s->possible == possible && s->count == count && s->cost.heavy == heavy && s->cost.light == light;
+}
+
+
+static void test_cache_and_retry(void)
+{
+    automata_t *a = make("SNNBFBS");
+    size_t s1, s2, s3;
+    bool ok = a != nullptr && step_of(a, at(2, 0), DIR_RIGHT, &s1);
+    check(ok && step_is(a, s1, true, 3, 2, 3),
+          "bonded first, then fusion: the body is stuck, so F ignores its bond ahead and eats that B");
+    size_t built = ok ? a->steps.built.count : 0;
+    ok = ok && step_of(a, at(4, 0), DIR_RIGHT, &s2);
+    check(ok && s2 == s1 && a->steps.built.count == built, "every tile of a body finds the same cached step");
+    ok = ok && step_of(a, at(3, 0), DIR_LEFT, &s3);
+    check(ok && s3 != s1, "another direction is another step");
+    step_cache_reset(&a->steps);
+    check(a->steps.built.count == 0 && step_of(a, at(2, 0), DIR_RIGHT, &s1) && step_is(a, s1, true, 3, 2, 3),
+          "after a reset the step is built again, the same");
+    automata_free(a);
+
+    a = make("SNNBFMS");
+    check(a != nullptr && step_of(a, at(2, 0), DIR_RIGHT, &s1) && step_is(a, s1, true, 3, 2, 3)
+          && a->steps.built.count == 1, "a loose tile ahead of F is a victim on the first try, without a retry");
+    automata_free(a);
+
+    a = make("SNNBFB.S");
+    check(a != nullptr && step_of(a, at(2, 0), DIR_RIGHT, &s1) && step_is(a, s1, true, 4, 1, 3),
+          "when the bonded step is possible, the bond holds: the B ahead of F moves along");
+    automata_free(a);
+
+    a = make("MBS");
+    check(a != nullptr && step_of(a, at(0, 0), DIR_RIGHT, &s1) && step_is(a, s1, false, 0, 0, 0),
+          "a mover without force blocks retries with its own tiles, and stays stuck");
+    automata_free(a);
+}
+
+
 static uint64_t rng_state = 7;
 
 static uint64_t rng_next(void)
@@ -269,6 +337,7 @@ int main(void)
     test_warp();
     test_corridor_around_the_world();
     test_random_worlds();
+    test_cache_and_retry();
 
     if (failures > 0) {
         fprintf(stderr, "steps: %zu of %zu checks FAILED\n", failures, checks);

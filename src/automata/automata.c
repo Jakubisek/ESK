@@ -69,6 +69,7 @@ void automata_free(automata_t *a)
     world_free(&a->world);
     bodies_free(&a->bodies);
     interactions_free(&a->interactions);
+    step_cache_free(&a->steps);
     free(a);
 }
 

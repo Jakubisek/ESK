@@ -4,6 +4,7 @@
 #include "automata/automata.h"
 #include "automata/internal/bodies.h"
 #include "automata/internal/interact.h"
+#include "automata/internal/steps.h"
 #include "automata/internal/world.h"
 
 /**
@@ -28,6 +29,7 @@ struct automata {
     // ---- working memory ----
     bodies_t bodies;                ///< find_bodies(): the bonded structures of this tick
     interactions_t interactions;    ///< find_interactions(): the force pairs of this tick
+    step_cache_t steps;             ///< step_of(): the steps of this tick, by mover and direction
 };
 
 #endif // STATE_H

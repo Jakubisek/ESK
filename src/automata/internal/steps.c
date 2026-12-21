@@ -1,5 +1,6 @@
 #include "automata/internal/steps.h"
 #include "automata/internal/lines.h"
+#include "automata/internal/state.h"
 #include "automata/internal/util.h"
 #include "automata/tiles.h"
 
@@ -175,4 +176,99 @@ void steps_free(steps_t *steps)
     hmap_free(&steps->member);
     hmap_free(&steps->landing);
     *steps = (steps_t){ 0 };
+}
+
+
+static bool is_force_block(tile_t tile)
+{
+    return tile == T_POS || tile == T_NEG;
+}
+
+
+/*
+    The retry of an impossible step, with bonds cut. The cut bodies for this direction are built
+    the first time a retry needs them. The retry's mover is collected into a scratch list: for
+    every force block of the original mover, its whole cut body (or the block alone, if the cut
+    left it loose). Two force blocks in the same cut body put that body in twice, which is fine:
+    steps_build() skips tiles that are already part of the step.
+*/
+static bool retry(automata_t *a, const pos_t *start, size_t count, dir_t dir, size_t *built)
+{
+    step_cache_t *cache = &a->steps;
+    if (!cache->cut_ready[dir]) {
+        if (!bodies_build(&a->world, &dir, &cache->cut[dir])) return false;
+        cache->cut_ready[dir] = true;
+    }
+    const bodies_t *cut = &cache->cut[dir];
+
+    size_t n = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (!is_force_block(world_get(&a->world, start[i]))) continue;
+        size_t body, add = 1;
+        const pos_t *tiles = &start[i];
+        if (bodies_find(cut, start[i], &body)) {
+            tiles = bodies_members(cut, body);
+            add = bodies_size(cut, body);
+        }
+        pos_t *list = reserve(cache->start, &cache->start_cap, n + add, sizeof *list);
+        if (list == nullptr) return false;
+        cache->start = list;
+        for (size_t k = 0; k < add; k++) list[n++] = tiles[k];
+    }
+    if (n == 0) return steps_build(&a->world, cut, start, count, dir, &cache->built, built);
+    return steps_build(&a->world, cut, cache->start, n, dir, &cache->built, built);
+}
+
+
+/*
+    A mover is known by its first tile: the first member of its body, or the loose tile itself,
+    so every tile of one body finds the same cache entry.
+*/
+bool step_of(automata_t *a, pos_t cell, dir_t dir, size_t *step)
+{
+    step_cache_t *cache = &a->steps;
+    const bodies_t *bodies = &a->bodies;
+    cell = world_wrap(&a->world, cell);
+
+    const pos_t *start = &cell;
+    size_t count = 1, body;
+    if (bodies_find(bodies, cell, &body)) {
+        start = bodies_members(bodies, body);
+        count = bodies_size(bodies, body);
+    }
+
+    uint64_t key = pos_key(start[0]), cached;
+    if (hmap_get(&cache->by_mover[dir], key, &cached)) {
+        *step = (size_t)cached;
+        return true;
+    }
+
+    size_t built;
+    if (!steps_build(&a->world, bodies, start, count, dir, &cache->built, &built)) return false;
+    if (!cache->built.items[built].possible && !retry(a, start, count, dir, &built)) return false;
+    if (!hmap_put(&cache->by_mover[dir], key, built)) return false;
+    *step = built;
+    return true;
+}
+
+
+void step_cache_reset(step_cache_t *cache)
+{
+    steps_reset(&cache->built);
+    for (dir_t d = DIR_UP; d <= DIR_RIGHT; d++) {
+        hmap_clear(&cache->by_mover[d]);
+        cache->cut_ready[d] = false;
+    }
+}
+
+
+void step_cache_free(step_cache_t *cache)
+{
+    steps_free(&cache->built);
+    for (dir_t d = DIR_UP; d <= DIR_RIGHT; d++) {
+        hmap_free(&cache->by_mover[d]);
+        bodies_free(&cache->cut[d]);
+    }
+    free(cache->start);
+    *cache = (step_cache_t){ 0 };
 }

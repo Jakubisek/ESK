@@ -1,6 +1,7 @@
 #ifndef STEPS_H
 #define STEPS_H
 
+#include "automata/automata.h"
 #include "automata/internal/bodies.h"
 #include "automata/internal/cost.h"
 #include "automata/internal/hmap.h"
@@ -77,6 +78,55 @@ typedef struct {
     hmap_t member;      ///< scratch: cell -> 1 + the number of the step it last joined
     hmap_t landing;     ///< scratch, debug builds only: cell -> 1 + the step that last landed there
 } steps_t;
+
+
+/**
+    The steps of one tick, cached by mover and direction (see step_of()), together with what the
+    "bonded first, then fusion" retries need.
+*/
+typedef struct {
+    steps_t built;          ///< every step built this tick
+    hmap_t by_mover[4];     ///< per direction: the mover's key -> its step's number
+    bodies_t cut[4];        ///< per direction: the bodies with bonds cut, for the retries
+    bool cut_ready[4];      ///< whether cut[d] has been built this tick
+    pos_t *start;           ///< scratch: the mover of a retry
+    size_t start_cap;
+} step_cache_t;
+
+
+/**
+ * Gives the step of a mover: the body that holds `cell`, or the tile there if it is loose.
+ * The step is built the first time it is asked for and cached for the rest of the tick.
+ *
+ * Bonded first, then fusion: if the step is impossible with all bonds intact, it is tried
+ * again with the bodies whose fusion blocks ignore their bond to the bonding block directly
+ * ahead of them. The mover of that retry is the cut bodies of the mover's force blocks (or the
+ * mover's own tiles, if it has no force block), and whatever the retry gives is the step.
+ *
+ * @param a the automata, with this tick's bodies built (find_bodies())
+ * @param cell any tile of the mover
+ * @param dir the direction of the step
+ * @param step receives the step's number in a->steps.built
+ * @return true on success, also for an impossible step; false only if memory ran out
+ */
+bool step_of(automata_t *a, pos_t cell, dir_t dir, size_t *step);
+
+
+/**
+ * Forgets every step and every set of cut bodies. Cached steps depend on the bodies they were
+ * built with, so this belongs right after the tick's bodies are built.
+ *
+ * @param cache the cache
+ */
+void step_cache_reset(step_cache_t *cache);
+
+
+/**
+ * Releases the memory of the cache, which is left empty.
+ *
+ * @param cache the cache
+ */
+void step_cache_free(step_cache_t *cache);
 
 
 /**
