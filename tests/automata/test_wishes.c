@@ -143,11 +143,35 @@ static void test_bodies(void)
 }
 
 
+static void test_fallback(void)
+{
+    // the N keeps both arrows (it is lighter), they cancel, and each arrow passes to its P
+    expect_wishes("fallback: a keeper with no direction passes the arrows to its partners", "P.N.P",
+                  (expect_t[]){ { 0, 0, DIR_RIGHT }, { 4, 0, DIR_LEFT } }, 2);
+    expect_wishes("no fallback when the keeper has a direction", "N.P.N",
+                  (expect_t[]){ { 0, 0, DIR_RIGHT }, { 4, 0, DIR_LEFT } }, 2);
+    expect_wishes("an extra arrow adds to the partner's own arrows", "PP.N.P",
+                  (expect_t[]){ { 0, 0, DIR_LEFT }, { 1, 0, DIR_RIGHT }, { 5, 0, DIR_LEFT } }, 3);
+    // both P are in bodies that S blocks: the N keeps two immovable arrows, which cancel, and
+    // neither partner can step, so nobody wishes
+    expect_wishes("no extra arrow for a partner that cannot step", "P.N.P\nBS.SB", nullptr, 0);
+    expect_wishes("an attraction inside one body never falls back", "P.N.P\nBBBBB", nullptr, 0);
+    // in a symmetric body like the one above, extra arrows would cancel anyway; these two
+    // worlds were found by a random search for worlds where the evaluator gives different wishes
+    // with and without the "different movers" condition, and the wishes are the evaluator's
+    expect_wishes("an attraction inside one body never falls back (found by search)", "BMBN\nMNN.\nNNBP",
+                  (expect_t[]){ { 1, 1, DIR_UP }, { 0, 2, DIR_LEFT } }, 2);
+    expect_wishes("an attraction inside one body never falls back (found by search, 2)", "N.B.\nBMPB\n.B.B\nPNNB",
+                  (expect_t[]){ { 0, 0, DIR_LEFT } }, 1);
+}
+
+
 int main(void)
 {
     test_gating();
     test_resolve();
     test_bodies();
+    test_fallback();
 
     if (failures > 0) {
         fprintf(stderr, "wishes: %zu of %zu checks FAILED\n", failures, checks);

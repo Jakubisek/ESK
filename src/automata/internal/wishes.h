@@ -26,7 +26,14 @@
     Every mover sums its arrows and resolves them to at most one direction (see arrows.h). Its
     wish is its step in that direction.
 
-    TODO: the attraction fallback
+    The attraction fallback: when only one side of an attraction keeps the arrow, the two sides
+    are different movers, and the keeper's arrows resolve to no direction (they cancel, or pull
+    along a diagonal), the arrow passes to the partner. The partner gets an extra arrow the way
+    it would step, weighing as much as the keeper's step costs, provided its own step is
+    possible, and resolves again with it. Whether a keeper has a direction is always judged by
+    its arrows from gating alone, before any extra arrow exists, so the order in which the
+    fallbacks are applied does not matter. This is what moves both P in `P.N.P`: the N keeps
+    both arrows, they cancel, and each P gets the arrow towards the N instead.
 */
 
 /**
@@ -44,17 +51,34 @@ typedef struct {
 typedef struct {
     pos_t mover;        ///< the mover's first tile (bodies_mover())
     arrows_t arrows;    ///< its arrows so far
+    bool resolved;      ///< its arrows resolve to a direction (from gating alone, until the end)
+    dir_t dir;          ///< that direction, if resolved
+    bool extra;         ///< it got an arrow from the attraction fallback and resolves again
 } pulled_t;
 
 /**
-    The wishes of one tick, and the arrows they were resolved from. Both lists are emptied, not
-    freed, at the start of every tick.
+    An attraction kept by one side only, between two different movers whose partner can step:
+    the arrow the partner gets if the keeper ends up with no direction.
+*/
+typedef struct {
+    pos_t keeper;           ///< the keeper's first tile
+    pos_t partner;          ///< the partner's first tile
+    dir_t dir;              ///< the way the partner would step
+    arrow_weight_t weight;  ///< the cost of the keeper's step
+} fallback_t;
+
+/**
+    The wishes of one tick, and the arrows and fallbacks they were resolved from. Every list is
+    emptied, not freed, at the start of every tick.
 */
 typedef struct {
     hmap_t index;           ///< mover's first tile -> its number in pulled
     pulled_t *pulled;       ///< every mover that has at least one arrow
     size_t pulled_count;
     size_t pulled_cap;
+    fallback_t *fallbacks;  ///< every attraction that may fall back
+    size_t fallbacks_count;
+    size_t fallbacks_cap;
     wish_t *items;          ///< every mover that has a wish, in no particular order
     size_t count;
     size_t cap;
