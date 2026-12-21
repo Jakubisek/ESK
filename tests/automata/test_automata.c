@@ -9,6 +9,7 @@
 
 #include "automata/automata.h"
 #include "automata/tiles.h"
+#include "automata/internal/util.h"
 #include "automata/internal/world.h"
 
 static size_t failures = 0;
@@ -155,13 +156,44 @@ static void test_matter_world(void)
 }
 
 
+static void test_start_without_player(void)
+{
+    // EMPTY_16 has a band 4 wide, so the first cell past it is (4, 4)
+    pos_t o = EMPTY_16.origin;
+    automata_t *a = create(EMPTY_16, "P.N\n");
+    check(a != nullptr, "a start without a player is created");
+    if (a == nullptr) return;
+    check(pos_equal(automata_player(a), (pos_t){ 4, 4 }) && automata_get(a, (pos_t){ 4, 4 }) == T_PLAYER,
+          "the player is put in the first cell past the band");
+    check(automata_get(a, o) == T_POS && automata_get(a, at(o, 2, 0)) == T_NEG,
+          "the start's top left corner lands on the origin");
+    check(automata_count(a, T_PLAYER) == 1, "the world holds exactly one player");
+    automata_free(a);
+
+    setup_t no_border = EMPTY_16;
+    no_border.border = 0;
+    a = create(no_border, "M\n");
+    check(a != nullptr && pos_equal(automata_player(a), (pos_t){ 0, 0 }),
+          "with no border the player is put at 0,0 of the world");
+    automata_free(a);
+
+    // the start's corner on (4, 4) puts its matter exactly where the player would go
+    setup_t corner = EMPTY_16;
+    corner.origin = (pos_t){ 4, 4 };
+    a = create(corner, "M\n");
+    check(a == nullptr, "a start covering the player's cell is refused");
+    automata_free(a);
+
+    a = create(corner, ".M\n");
+    check(a != nullptr && pos_equal(automata_player(a), (pos_t){ 4, 4 }),
+          "a transparent start cell over the player's cell is fine");
+    automata_free(a);
+}
+
+
 static void test_refused_starts(void)
 {
     automata_t *a;
-    a = create(EMPTY_16, "P.N\n");
-    check(a == nullptr, "a start without a player is refused");
-    automata_free(a);
-
     a = create(EMPTY_16, "@.@\n");
     check(a == nullptr, "a start with two players is refused");
     automata_free(a);
@@ -232,6 +264,7 @@ int main(void)
     test_read_rect();
     test_start_across_the_seam();
     test_matter_world();
+    test_start_without_player();
     test_refused_starts();
     test_coordinates();
 

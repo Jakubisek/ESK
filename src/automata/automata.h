@@ -44,9 +44,13 @@ typedef struct {
 
 /**
  * Creates a world and places the start configuration so that the player is at setup origin.
+ * A start without a player is placed with its top left corner at the origin, and the player
+ * is put in the first cell past the border band (border, border), which is 0,0 of the world
+ * itself when there is no border, usually far away from everything near the origin.
  * @param start w*h tiles, row by row, tiles matching background make no change to the world
- * @return the world, or NULL if the result doesn't hold exactly one player,
- *         or a tile lies past the border, or the border is wider than half the world side
+ * @return the world, or NULL if the start holds more than one player, or a start without one
+ *         covers the cell the player would get, or a tile lies past the border, or the border
+ *         is wider than half the world side
  */
 automata_t *automata_create(setup_t setup, size_t w, size_t h, const tile_t *start);
 void automata_free(automata_t *a);

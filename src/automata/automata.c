@@ -25,8 +25,8 @@ static bool check_start(const world_t *world, size_t w, size_t h, const tile_t *
             *player = i;
         }
     }
-    // at least one player
-    return players == 1;
+    // at most one player, and *player is left untouched if there is none
+    return players <= 1;
 }
 
 
@@ -34,6 +34,12 @@ static bool check_start(const world_t *world, size_t w, size_t h, const tile_t *
     The start configuration is placed so that its player lands on the origin: the corner of
     the start is the origin minus the player's place within the start (unsigned arithmetic
     wraps around, so a corner "before" 0 is simply near the far edge).
+
+    A start without a player has its corner at the origin, and the player is added after the
+    start is placed, at (border, border): the first cell outside the band, as far from the
+    origin as the setup allows when the origin is the usual middle of the world. If the start
+    has already put a tile there, the player has no place and the world is refused, so a
+    created world always holds exactly one player.
 */
 automata_t *automata_create(setup_t setup, size_t w, size_t h, const tile_t *start)
 {
@@ -41,13 +47,15 @@ automata_t *automata_create(setup_t setup, size_t w, size_t h, const tile_t *sta
     if (a == nullptr) return nullptr;
     *a = (automata_t){ 0 };
 
-    size_t player = 0;
+    size_t player = SIZE_MAX;
     if (!world_init(&a->world, setup) || !check_start(&a->world, w, h, start, &player)) {
         automata_free(a);
         return nullptr;
     }
 
-    pos_t corner = { setup.origin.x - (coord_t)(player % w), setup.origin.y - (coord_t)(player / w) };
+    bool has_player = player != SIZE_MAX;
+    pos_t corner = setup.origin;
+    if (has_player) corner = (pos_t){ corner.x - (coord_t)(player % w), corner.y - (coord_t)(player / w) };
     for (size_t y = 0; y < h; y++) {
         for (size_t x = 0; x < w; x++) {
             tile_t tile = start[y * w + x];
@@ -57,6 +65,14 @@ automata_t *automata_create(setup_t setup, size_t w, size_t h, const tile_t *sta
                 automata_free(a);
                 return nullptr;
             }
+        }
+    }
+
+    if (!has_player) {
+        pos_t pos = { setup.border, setup.border };
+        if (world_get(&a->world, pos) != setup.background || !world_set(&a->world, pos, T_PLAYER)) {
+            automata_free(a);
+            return nullptr;
         }
     }
     return a;
