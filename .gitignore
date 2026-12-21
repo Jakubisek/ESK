@@ -55,6 +55,7 @@ dkms.conf
 *.dwo
 
 .clangd
+.vscode
 
 # ESK build output
 build/
