@@ -80,7 +80,7 @@ static void expect_step(const char *what, const char *text, int mx, int my, dir_
     }
 
     size_t index;
-    bool ok = steps_build(&world, &bodies, start, start_count, dir, &steps, &index);
+    bool ok = steps_build(&world, &bodies, nullptr, start, start_count, dir, &steps, &index);
     const step_t *s = &steps.items[index];
     if (ok && expected == nullptr) {
         ok = !s->possible && s->count == 0;
@@ -194,8 +194,8 @@ static void test_corridor_around_the_world(void)
     steps_t steps = { 0 };
     bodies_build(&world, nullptr, &bodies);
     size_t along, across;
-    bool ok = steps_build(&world, &bodies, &m, 1, DIR_RIGHT, &steps, &along)
-              && steps_build(&world, &bodies, &m, 1, DIR_DOWN, &steps, &across);
+    bool ok = steps_build(&world, &bodies, nullptr, &m, 1, DIR_RIGHT, &steps, &along)
+              && steps_build(&world, &bodies, nullptr, &m, 1, DIR_DOWN, &steps, &across);
     check(ok && !steps.items[along].possible, "a tile alone in a corridor around the world cannot step along it");
     check(ok && steps.items[across].possible && steps.items[across].count == 1, "it can still step across it");
     check(ok && steps.count == 2, "both steps are kept, the impossible one too");
@@ -267,13 +267,15 @@ static void test_cache_and_retry(void)
 
     a = make("MBS");
     check(a != nullptr && step_of(a, at(0, 0), DIR_RIGHT, &s1) && step_is(a, s1, false, 0, 0, 0)
-          && a->steps.built.count == 1, "with no bond to cut anywhere, an impossible step is not retried");
+          && a->steps.built.count == 2, "an impossible step is always retried (here to the same result)");
     automata_free(a);
 
-    a = make("MBS..FB");
-    check(a != nullptr && step_of(a, at(0, 0), DIR_RIGHT, &s1) && step_is(a, s1, false, 0, 0, 0)
-          && a->steps.built.count == 2,
-          "a cuttable bond anywhere in the world makes every impossible step retry (TODO: per body)");
+    // the N has no bond to cut, but the body it pushes does: the retry cuts the F loose from
+    // the B ahead of it, so the F fuses the B (near) and the S (far) instead of pushing the B
+    // into the S; the cost is the evaluator's (N, F, B and S: two heavy, two light)
+    a = make("SNNFBS");
+    check(a != nullptr && step_of(a, at(2, 0), DIR_RIGHT, &s1) && step_is(a, s1, true, 2, 2, 2),
+          "a retry cuts the bodies it pushes, not only the mover's");
     automata_free(a);
 }
 
@@ -350,7 +352,7 @@ static void test_random_worlds(void)
             }
             for (dir_t d = DIR_UP; d <= DIR_RIGHT && ok; d++) {
                 size_t index;
-                ok = steps_build(&world, &bodies, start, count, d, &steps, &index);
+                ok = steps_build(&world, &bodies, nullptr, start, count, d, &steps, &index);
                 const step_t *s = &steps.items[index];
                 if (ok && s->possible) ok = s->own == count && s->count >= count;
             }

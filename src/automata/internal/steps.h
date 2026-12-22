@@ -88,8 +88,7 @@ typedef struct {
 typedef struct {
     steps_t built;          ///< every step built this tick
     hmap_t by_mover[4];     ///< per direction: the mover's key -> its step's number
-    bodies_t cut[4];        ///< per direction: the bodies with bonds cut, for the retries
-    bool cut_ready[4];      ///< whether cut[d] has been built this tick
+    cut_bodies_t cut[4];    ///< per direction: the bodies with bonds cut, for the retries
     pos_t *start;           ///< scratch: the mover of a retry
     size_t start_cap;
 } step_cache_t;
@@ -102,8 +101,8 @@ typedef struct {
  * Bonded first, then fusion: if the step is impossible with all bonds intact, it is tried
  * again with the bodies whose fusion blocks ignore their bond to the bonding block directly
  * ahead of them. The mover of that retry is the cut bodies of the mover's force blocks (or the
- * mover's own tiles, if it has no force block), and whatever the retry gives is the step.
- * When the cut changes no body at all, the retry would give the same step, so it is skipped.
+ * mover's own tiles, if it has no force block), and whatever the retry gives is the step. The
+ * cut bodies are split from the tick's bodies only where the retry looks (cut_bodies_find()).
  *
  * @param a the automata, with this tick's bodies built (find_bodies())
  * @param cell any tile of the mover
@@ -115,7 +114,7 @@ bool step_of(automata_t *a, pos_t cell, dir_t dir, size_t *step);
 
 
 /**
- * Forgets every step and every set of cut bodies. Cached steps depend on the bodies they were
+ * Forgets every step and every cut body. Cached steps depend on the bodies they were
  * built with, so this belongs right after the tick's bodies are built.
  *
  * @param cache the cache
@@ -135,7 +134,9 @@ void step_cache_free(step_cache_t *cache);
  * Builds one step and adds it to the steps.
  *
  * @param world the world
- * @param bodies the bodies to move by (the tick's own, or the ones with bonds cut)
+ * @param bodies the tick's own bodies
+ * @param cut nullptr to move by the tick's bodies; for a retry, the cut bodies of `dir`, which
+ *            are split from `bodies` as the step reaches them
  * @param start the mover's tiles: one loose tile, or every member of one body
  * @param start_count how many tiles `start` has
  * @param dir the direction of the step
@@ -144,8 +145,8 @@ void step_cache_free(step_cache_t *cache);
  * @return true on success, also for a step that turned out impossible; false only if memory
  *         ran out (no step is added then)
  */
-bool steps_build(const world_t *world, const bodies_t *bodies, const pos_t *start, size_t start_count,
-                 dir_t dir, steps_t *steps, size_t *built);
+bool steps_build(const world_t *world, const bodies_t *bodies, cut_bodies_t *cut, const pos_t *start,
+                 size_t start_count, dir_t dir, steps_t *steps, size_t *built);
 
 
 /**

@@ -28,14 +28,43 @@ static bool add_tile(steps_t *steps, size_t step, pos_t pos)
 }
 
 
-// adds a tile and, if it belongs to a body, the rest of its body
-static bool add_group(steps_t *steps, size_t step, const bodies_t *bodies, pos_t pos)
-{
-    size_t body;
-    if (!bodies_find(bodies, pos, &body)) return add_tile(steps, step, pos);
+/*
+    The bodies a step moves by: the tick's own, or in a retry, the tick's bodies with the bonds
+    of `cut_dir` cut, found as they are needed.
+*/
+typedef struct {
+    const world_t *world;
+    const bodies_t *tick;
+    cut_bodies_t *cut;      // nullptr for the tick's own bodies
+    dir_t cut_dir;
+} movers_t;
 
-    const pos_t *members = bodies_members(bodies, body);
-    for (size_t i = 0; i < bodies_size(bodies, body); i++) {
+
+// finds the body of a cell as the step sees it: which bodies hold it (or nullptr if it is loose) and its number
+static bool body_of(const movers_t *m, pos_t pos, const bodies_t **in, size_t *body)
+{
+    *in = nullptr;
+    if (m->cut == nullptr) {
+        if (bodies_find(m->tick, pos, body)) *in = m->tick;
+        return true;
+    }
+    bool found;
+    if (!cut_bodies_find(m->cut, m->world, m->tick, m->cut_dir, pos, body, &found)) return false;
+    if (found) *in = &m->cut->bodies;
+    return true;
+}
+
+
+// adds a tile and, if it belongs to a body, the rest of its body
+static bool add_group(steps_t *steps, size_t step, const movers_t *m, pos_t pos)
+{
+    const bodies_t *in;
+    size_t body;
+    if (!body_of(m, pos, &in, &body)) return false;
+    if (in == nullptr) return add_tile(steps, step, pos);
+
+    const pos_t *members = bodies_members(in, body);
+    for (size_t i = 0; i < bodies_size(in, body); i++) {
         if (is_member(steps, step, members[i])) continue;
         if (!add_tile(steps, step, members[i])) return false;
     }
@@ -43,12 +72,18 @@ static bool add_group(steps_t *steps, size_t step, const bodies_t *bodies, pos_t
 }
 
 
-static bool sees_through_warp(const world_t *world, const bodies_t *bodies, pos_t pos, tile_t tile)
+// whether a moving tile sees through warp space; false only if memory ran out
+static bool sees_through_warp(const movers_t *m, pos_t pos, tile_t tile, bool *sees)
 {
-    if (!tile_is(tile, TAG_WARPABLE)) return false;
+    *sees = false;
+    if (!tile_is(tile, TAG_WARPABLE)) return true;
     // a body member leaves its body for this move only when it touches a warp block,
     // and then moves loose, through warp space
-    return !bodies_find(bodies, pos, nullptr) || line_touches_warp(world, pos);
+    const bodies_t *in;
+    size_t body;
+    if (!body_of(m, pos, &in, &body)) return false;
+    *sees = in == nullptr || line_touches_warp(m->world, pos);
+    return true;
 }
 
 
@@ -97,9 +132,10 @@ static bool landings_distinct(steps_t *steps, size_t step)
     tile reached by a push is appended, so walking the array from the step's first move to its
     end visits every moving tile once, while it grows. Each visited tile records where it lands.
 */
-bool steps_build(const world_t *world, const bodies_t *bodies, const pos_t *start, size_t start_count,
-                 dir_t dir, steps_t *steps, size_t *built)
+bool steps_build(const world_t *world, const bodies_t *bodies, cut_bodies_t *cut, const pos_t *start,
+                 size_t start_count, dir_t dir, steps_t *steps, size_t *built)
 {
+    const movers_t m = { .world = world, .tick = bodies, .cut = cut, .cut_dir = dir };
     step_t *items = reserve(steps->items, &steps->cap, steps->count + 1, sizeof *items);
     if (items == nullptr) return false;
     steps->items = items;
@@ -117,7 +153,9 @@ bool steps_build(const world_t *world, const bodies_t *bodies, const pos_t *star
         tile_t tile = world_get(world, pos);
 
         pos_t ahead;
-        if (!line_ahead(world, pos, dir, sees_through_warp(world, bodies, pos, tile), &ahead)) {
+        bool sees;
+        if (!sees_through_warp(&m, pos, tile, &sees)) return false;
+        if (!line_ahead(world, pos, dir, sees, &ahead)) {
             s->possible = false;   // the corridor leads back to the tile itself
             break;
         }
@@ -130,7 +168,7 @@ bool steps_build(const world_t *world, const bodies_t *bodies, const pos_t *star
             s->possible = false;   // score and border stop the push
             break;
         }
-        if (!add_group(steps, step, bodies, ahead)) return false;
+        if (!add_group(steps, step, &m, ahead)) return false;
     }
 
     s->count = steps->moves_count - s->first;
@@ -188,44 +226,33 @@ static bool is_force_block(tile_t tile)
 
 
 /*
-    The retry of an impossible step, with bonds cut. The cut bodies for this direction are built
-    the first time a retry needs them. The retry's mover is collected into a scratch list: for
-    every force block of the original mover, its whole cut body (or the block alone, if the cut
-    left it loose). Two force blocks in the same cut body put that body in twice, which is fine:
-    steps_build() skips tiles that are already part of the step.
+    The retry of an impossible step, with bonds cut. The retry's mover is collected into a
+    scratch list: for every force block of the original mover, its whole cut body (or the block
+    alone, if the cut left it loose). Two force blocks in the same cut body put that body in
+    twice, which is fine: steps_build() skips tiles that are already part of the step. The
+    step itself is built with cut bodies too, so a body it pushes is cut as well; those are
+    split only as the step reaches them.
 */
 static bool retry(automata_t *a, const pos_t *start, size_t count, dir_t dir, size_t *built)
 {
     step_cache_t *cache = &a->steps;
-    if (!cache->cut_ready[dir]) {
-        if (!bodies_build(&a->world, &dir, &cache->cut[dir])) return false;
-        cache->cut_ready[dir] = true;
-    }
-    const bodies_t *cut = &cache->cut[dir];
-
-    // if no bond was cut anywhere, the cut bodies are the tick's own and the retry would only
-    // build the same impossible step again: the step stays as it is
-    if (!cut->any_cut) return true;
-    // TODO: this is decided for the whole world. Bodies could record, per direction, whether
-    // they hold a fusion block bonded to the bonding block ahead of it (one check per bond
-    // during the flood fill), so that only steps touching such a body are retried.
-
+    cut_bodies_t *cut = &cache->cut[dir];
     size_t n = 0;
     for (size_t i = 0; i < count; i++) {
         if (!is_force_block(world_get(&a->world, start[i]))) continue;
         size_t body, add = 1;
-        const pos_t *tiles = &start[i];
-        if (bodies_find(cut, start[i], &body)) {
-            tiles = bodies_members(cut, body);
-            add = bodies_size(cut, body);
-        }
+        bool found;
+        if (!cut_bodies_find(cut, &a->world, &a->bodies, dir, start[i], &body, &found)) return false;
+        const pos_t *tiles = found ? bodies_members(&cut->bodies, body) : &start[i];
+        if (found) add = bodies_size(&cut->bodies, body);
+
         pos_t *list = reserve(cache->start, &cache->start_cap, n + add, sizeof *list);
         if (list == nullptr) return false;
         cache->start = list;
         for (size_t k = 0; k < add; k++) list[n++] = tiles[k];
     }
-    if (n == 0) return steps_build(&a->world, cut, start, count, dir, &cache->built, built);
-    return steps_build(&a->world, cut, cache->start, n, dir, &cache->built, built);
+    if (n == 0) return steps_build(&a->world, &a->bodies, cut, start, count, dir, &cache->built, built);
+    return steps_build(&a->world, &a->bodies, cut, cache->start, n, dir, &cache->built, built);
 }
 
 
@@ -254,7 +281,7 @@ bool step_of(automata_t *a, pos_t cell, dir_t dir, size_t *step)
     }
 
     size_t built;
-    if (!steps_build(&a->world, bodies, start, count, dir, &cache->built, &built)) return false;
+    if (!steps_build(&a->world, bodies, nullptr, start, count, dir, &cache->built, &built)) return false;
     if (!cache->built.items[built].possible && !retry(a, start, count, dir, &built)) return false;
     if (!hmap_put(&cache->by_mover[dir], key, built)) return false;
     *step = built;
@@ -267,7 +294,7 @@ void step_cache_reset(step_cache_t *cache)
     steps_reset(&cache->built);
     for (dir_t d = DIR_UP; d <= DIR_RIGHT; d++) {
         hmap_clear(&cache->by_mover[d]);
-        cache->cut_ready[d] = false;
+        cut_bodies_reset(&cache->cut[d]);
     }
 }
 
@@ -277,7 +304,7 @@ void step_cache_free(step_cache_t *cache)
     steps_free(&cache->built);
     for (dir_t d = DIR_UP; d <= DIR_RIGHT; d++) {
         hmap_free(&cache->by_mover[d]);
-        bodies_free(&cache->cut[d]);
+        cut_bodies_free(&cache->cut[d]);
     }
     free(cache->start);
     *cache = (step_cache_t){ 0 };

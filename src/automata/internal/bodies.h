@@ -17,8 +17,10 @@
 
     When a step is impossible with all bonds intact, the rules retry it with every fusion
     block ignoring its bond to the bonding block directly ahead of it ("bonded first, then
-    fusion"). The same function builds the bodies for that retry (see bodies_build()); the
-    tick's own bodies have no cuts.
+    fusion"). Cutting bonds can only split a body, never join two, so the bodies of a retry
+    are found only where a retry looks: each tick body is split the first time one of its
+    tiles is asked for (cut_bodies_find()). bodies_build() can still build them for the whole
+    world at once, which the tests compare against.
 
     TODO: bodies are rebuilt from the world as it is, every tick. They will be kept from tick
     to tick and only updated where cells changed, with this rebuild as the debug check.
@@ -37,8 +39,18 @@ typedef struct {
     size_t count;       ///< how many bodies
     size_t members_cap;
     size_t first_cap;
-    bool any_cut;       ///< built with a cut, and at least one bond was actually ignored
 } bodies_t;
+
+/**
+    The bodies of one retry direction, with bonds cut, found only where they are asked for:
+    each tick body is split into its cut bodies the first time one of its tiles is looked up.
+*/
+typedef struct {
+    bodies_t bodies;    ///< the cut bodies found so far
+    bool *split;        ///< per tick body: whether it has been split into `bodies` already
+    size_t split_count; ///< how many entries of split are meaningful (the others are false)
+    size_t split_cap;
+} cut_bodies_t;
 
 
 /**
@@ -62,6 +74,40 @@ bool find_bodies(automata_t *a);
  * @return true on success, false if memory ran out (the result is then incomplete)
  */
 bool bodies_build(const world_t *world, const dir_t *cut, bodies_t *bodies);
+
+
+/**
+ * Finds the cut body a cell belongs to, splitting its tick body first if no tile of that body
+ * was looked up yet. A tile that is loose in the tick is loose with bonds cut too.
+ *
+ * @param cut the cut bodies of `dir` found so far
+ * @param world the world
+ * @param tick the tick's own bodies, which the cut bodies are split from
+ * @param dir the direction of the retry: fusion blocks ignore their bond to the bonding block
+ *            directly ahead of them in it
+ * @param pos any cell
+ * @param body receives the cut body's number, if there is one (in cut->bodies)
+ * @param found receives whether the cell is part of a cut body
+ * @return true on success, false if memory ran out
+ */
+bool cut_bodies_find(cut_bodies_t *cut, const world_t *world, const bodies_t *tick, dir_t dir, pos_t pos,
+                     size_t *body, bool *found);
+
+
+/**
+ * Forgets every cut body, keeping the memory (the tick's bodies they came from changed).
+ *
+ * @param cut the cut bodies
+ */
+void cut_bodies_reset(cut_bodies_t *cut);
+
+
+/**
+ * Releases the memory of the cut bodies, which are left empty.
+ *
+ * @param cut the cut bodies
+ */
+void cut_bodies_free(cut_bodies_t *cut);
 
 
 /**

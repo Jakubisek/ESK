@@ -134,14 +134,33 @@ static void test_cut(void)
     check(count_bodies("FB", &down, &b, &c) == 1, "pushed down, the B is beside F: the bond stays");
     check(count_bodies("BFB", &right, &b, &c) == 1 && bodies_size(&b, 0) == 2, "only the bond ahead is cut");
     check(count_bodies("MB", &right, &b, &c) == 1, "only fusion blocks cut bonds");
-
-    count_bodies("FB", &right, &b, &c);
-    check(b.any_cut, "a build that ignores a bond says so");
-    count_bodies("FB", &left, &b, &c);
-    check(!b.any_cut, "a build whose cut ignores nothing says so too");
-    count_bodies("FB", nullptr, &b, &c);
-    check(!b.any_cut, "a build without a cut never ignores a bond");
     bodies_free(&b);
+}
+
+
+/*
+    Cut bodies found lazily, one tick body at a time, against the same cut built for the whole
+    world: the cells are looked up in a scrambled order, so tick bodies are split in no
+    particular order, and every lookup must already agree with the whole-world build.
+*/
+static bool lazy_agrees(const world_t *world, const bodies_t *tick, dir_t dir, const bodies_t *whole, int n)
+{
+    cut_bodies_t cut = { 0 };
+    bool ok = true;
+    for (int k = 0; k < n * n && ok; k++) {
+        int i = (int)(((uint64_t)k * 7919u) % (uint64_t)(n * n));    // 7919 is prime, so every cell comes once
+        pos_t pos = { (coord_t)(i % n), (coord_t)(i / n) };
+        size_t lazy_body, whole_body;
+        bool found;
+        ok = cut_bodies_find(&cut, world, tick, dir, pos, &lazy_body, &found);
+        if (!ok) break;
+        bool stored = bodies_find(whole, pos, &whole_body);
+        if (found != stored) ok = false;
+        else if (found && bodies_size(&cut.bodies, lazy_body) != bodies_size(whole, whole_body)) ok = false;
+    }
+    ok = ok && cut.bodies.count == whole->count;
+    cut_bodies_free(&cut);
+    return ok;
 }
 
 
@@ -259,8 +278,8 @@ static void test_random_worlds(void)
     int *label = malloc((size_t)(n * n) * sizeof *label);
     int *stack = malloc((size_t)(n * n) * sizeof *stack);
     long *seen = malloc((size_t)(n * n) * sizeof *seen);
-    bool ok = true;
-    bodies_t b = { 0 };
+    bool ok = true, lazy_ok = true;
+    bodies_t b = { 0 }, tick = { 0 };
     for (int round = 0; round < rounds && ok; round++) {
         world_t world;
         world_init(&world, (setup_t){ .side_bits = side_bits, .background = T_EMPTY });
@@ -268,20 +287,24 @@ static void test_random_worlds(void)
             grid[i] = tile_from_letter(palette[rng_next() % (sizeof palette - 1)]);
             world_set(&world, (pos_t){ (coord_t)(i % n), (coord_t)(i / n) }, grid[i]);
         }
+        ok = bodies_build(&world, nullptr, &tick);
         for (int variant = -1; variant < 4 && ok; variant++) {
             dir_t cut_dir = (dir_t)(variant < 0 ? 0 : variant);
             const dir_t *cut = variant < 0 ? nullptr : &cut_dir;
             ref_bodies(grid, n, cut, label, stack);
             ok = bodies_build(&world, cut, &b) && agrees(&b, label, n, seen);
+            if (ok && cut != nullptr) lazy_ok = lazy_ok && lazy_agrees(&world, &tick, cut_dir, &b, n);
         }
         world_free(&world);
     }
     bodies_free(&b);
+    bodies_free(&tick);
     free(grid);
     free(label);
     free(stack);
     free(seen);
     check(ok, "random worlds (wrapping at the edges): bodies agree with a flood fill, with and without cuts");
+    check(ok && lazy_ok, "random worlds: cut bodies split one tick body at a time agree with the whole-world cut");
 }
 
 
