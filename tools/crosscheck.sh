@@ -4,8 +4,9 @@
 # evaluator (tools/esk_rules.py) on every world in tests/worlds and
 # tests/worlds/machines:
 #   - the wishes of each world as loaded, and what their contests decided,
-#   - the whole world after each of the first ticks (TICKS, or three periods
-#     for a machine if that is more),
+#   - the whole world and the score after each of the first ticks (TICKS, or
+#     three periods for a machine if that is more), after the player's
+#     actions of WORLD.keys if there is one,
 #   - for a machine, that the world after one period (a warm-up) is the same
 #     after two and after three periods.
 #   tools/crosscheck.sh RUN_WORLD      (make crosscheck builds and passes it)
@@ -15,9 +16,10 @@ TICKS=20
 pass=0; fail=0
 tmp=${TMPDIR:-/tmp}/crosscheck.$$
 
-# prints the lines of one tick from a --cells listing
+# prints the tiles of one tick from a --cells listing (not its score, which
+# keeps growing from period to period)
 tick_block() {
-    awk -v k="tick $2" '$0 == k { on = 1; next } /^tick / { on = 0 } on' "$1"
+    awk -v k="tick $2" '$0 == k { on = 1; next } /^(tick|action) / { on = 0 } on && !/^score /' "$1"
 }
 
 # compares two outputs; on a difference prints the world, a title and the diff
@@ -38,8 +40,10 @@ for f in tests/worlds/*.txt tests/worlds/machines/*.txt; do
     period=$(basename "$f" | sed -n 's/^\([0-9][0-9]*\)t_.*/\1/p')
     case "$f" in tests/worlds/machines/*) ;; *) period= ;; esac
     if [ -n "$period" ] && [ $((3 * period)) -gt "$ticks" ]; then ticks=$((3 * period)); fi
-    "$RUN" "$f" --cells "$ticks" > "$tmp.cells" 2>&1
-    same "$f" "$(python3 tools/esk_rules.py "$f" --cells "$ticks" 2>&1)" "$(cat "$tmp.cells")" "first $ticks ticks" || ok=0
+    keys=""
+    if [ -f "${f%.txt}.keys" ]; then keys=$(cat "${f%.txt}.keys"); fi
+    "$RUN" "$f" --cells "$ticks" -i "$keys" > "$tmp.cells" 2>&1
+    same "$f" "$(python3 tools/esk_rules.py "$f" --cells "$ticks" -i "$keys" 2>&1)" "$(cat "$tmp.cells")" "first $ticks ticks" || ok=0
 
     if [ -n "$period" ]; then
         first=$(tick_block "$tmp.cells" "$period")

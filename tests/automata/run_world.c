@@ -10,12 +10,14 @@
 //           coordinates, HEAVY and LIGHT the counts of its step's cost, OUTCOME
 //           what its contest decided: ok, row (row blocked) or lost.
 //
-//   run_world WORLD.txt --cells TICKS
+//   run_world WORLD.txt --cells TICKS [-i KEYS]
 //
-// --cells   the world after each of the first TICKS ticks: a line "tick K",
-//           then every tile as "X Y LETTER", in file coordinates, sorted by y,
-//           then x. The player a world without one gets is left out, since
-//           the evaluator has none.
+// --cells   the world after each action of the -i keys (< > ^ v, and . for a
+//           tick) and each of the first TICKS ticks (the keys' ticks included):
+//           a line "action K" or "tick K", a line "score S" (the score so far:
+//           every score block destroyed), then every tile as "X Y LETTER", in
+//           file coordinates, sorted by y, then x. The player a world without
+//           one gets is left out, since the evaluator has none.
 //
 // The world file format is described in tests/worlds/README.md.
 
@@ -211,16 +213,41 @@ static int compare_cells(const void *pa, const void *pb)
 }
 
 
-// the --cells listing: ticks the world, printing every tile after each tick
-static void print_cells(automata_t *a, const start_t *s, unsigned long ticks)
+// the direction of a key, or false for a tick ('.') or anything else
+static bool key_dir(char key, dir_t *dir)
+{
+    switch (key) {
+        case '^': *dir = DIR_UP; return true;
+        case 'v': *dir = DIR_DOWN; return true;
+        case '<': *dir = DIR_LEFT; return true;
+        case '>': *dir = DIR_RIGHT; return true;
+        default: return false;
+    }
+}
+
+
+/*
+    The --cells listing: the keys first (actions, and ticks for '.'), then ticks until there
+    were `ticks` of them, printing every tile after each step.
+*/
+static void print_cells(automata_t *a, const start_t *s, unsigned long ticks, const char *keys)
 {
     pos_t corner = start_corner(a, s);
     cell_t *cells = nullptr;
     size_t cap = 0;
-    for (unsigned long k = 1; k <= ticks; k++) {
+    unsigned long done = 0, actions = 0;
+    uint64_t score = 0;
+    while (*keys != '\0' || done < ticks) {
+        char key = *keys != '\0' ? *keys++ : '.';
+        dir_t dir;
+        bool action = key_dir(key, &dir);
+        if (!action && key != '.') continue;
+
         events_t events;
-        step_status_t status = automata_step_world(a, UINT64_MAX, &events);
-        if (status != STEP_OK) fail("a tick failed", status == STEP_OUT_OF_MEMORY ? "out of memory" : "invalid state");
+        step_status_t status = action ? automata_step_action(a, dir, RULES_NORMAL, UINT64_MAX, &events)
+                                      : automata_step_world(a, UINT64_MAX, &events);
+        if (status != STEP_OK) fail("a step failed", status == STEP_OUT_OF_MEMORY ? "out of memory" : "invalid state");
+        score += events.destroyed[T_SCORE];
 
         size_t count = 0;
         world_cursor_t cursor = { 0 };
@@ -237,7 +264,9 @@ static void print_cells(automata_t *a, const start_t *s, unsigned long ticks)
             cells[count++] = (cell_t){ .x = o.x, .y = o.y, .tile = tile };
         }
         if (count > 0) qsort(cells, count, sizeof *cells, compare_cells);
-        printf("tick %lu\n", k);
+        if (action) printf("action %lu\n", ++actions);
+        else printf("tick %lu\n", ++done);
+        printf("score %llu\n", (unsigned long long)score);
         for (size_t i = 0; i < count; i++) printf("%lld %lld %c\n", (long long)cells[i].x, (long long)cells[i].y, tile_letter(cells[i].tile));
     }
     free(cells);
@@ -247,10 +276,10 @@ static void print_cells(automata_t *a, const start_t *s, unsigned long ticks)
 int main(int argc, char **argv)
 {
     bool wishes = argc == 3 && strcmp(argv[2], "--wishes") == 0;
-    bool cells = argc == 4 && strcmp(argv[2], "--cells") == 0;
+    bool cells = (argc == 4 || (argc == 6 && strcmp(argv[4], "-i") == 0)) && strcmp(argv[2], "--cells") == 0;
     if (!wishes && !cells) {
         fprintf(stderr, "usage: run_world WORLD.txt --wishes\n"
-                        "       run_world WORLD.txt --cells TICKS\n");
+                        "       run_world WORLD.txt --cells TICKS [-i KEYS]\n");
         return EXIT_FAILURE;
     }
     char *text = read_file(argv[1]);
@@ -265,7 +294,7 @@ int main(int argc, char **argv)
     if (a == nullptr) fail("the automata refused the world", argv[1]);
 
     if (wishes) print_wishes(a, &s);
-    else print_cells(a, &s, strtoul(argv[3], nullptr, 10));
+    else print_cells(a, &s, strtoul(argv[3], nullptr, 10), argc == 6 ? argv[5] : "");
     automata_free(a);
     return EXIT_SUCCESS;
 }

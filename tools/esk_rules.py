@@ -6,7 +6,7 @@
 
 usage:  python3 esk_rules.py WORLD.txt STEPS [-v] [-i KEYS]
         python3 esk_rules.py WORLD.txt --wishes
-        python3 esk_rules.py WORLD.txt --cells TICKS
+        python3 esk_rules.py WORLD.txt --cells TICKS [-i KEYS]
 
 World file, one row per line (spaces and tabs are ignored, alignment only):
   .  empty            P  positive force    N  negative force
@@ -28,9 +28,10 @@ marked "(same as tick k)", so oscillators are easy to spot.
            X Y is the mover's top left tile (lowest y, then lowest x) in file
            coordinates, HEAVY and LIGHT the counts of its step's cost, OUTCOME
            what its contest decided: ok, row (row blocked) or lost.
-  --cells  the world after each of the first TICKS ticks (player input is
-           not used): a line "tick K", then every tile as "X Y LETTER", in
-           file coordinates, sorted by y, then x.
+  --cells  the world after each action of the -i keys and each of the first
+           TICKS ticks (the keys' ticks included): a line "action K" or
+           "tick K", a line "score S" (the score so far), then every tile as
+           "X Y LETTER", in file coordinates, sorted by y, then x.
 """
 import sys
 
@@ -349,11 +350,34 @@ def print_wishes(grid):
         print(line)
 
 
-def print_cells(grid, ticks):
-    """The --cells listing: every tile after each of the first ticks."""
-    for k in range(1, ticks + 1):
-        grid = tick(grid)[0]
-        print(f"tick {k}")
+def print_cells(grid, ticks, keys=""):
+    """The --cells listing: every tile after each action and each of the first
+    ticks, with the score so far."""
+    players = [p for p, t in grid.items() if t == "@"]
+    if keys and len(players) != 1:
+        sys.exit("player input needs exactly one @ in the world")
+    st = {"pos": players[0] if players else None, "grab": None}
+    events = [c for c in keys if c in KEYS or c == "."]
+    score, done, actions = 0, 0, 0
+    while events or done < ticks:
+        c = events.pop(0) if events else "."
+        if c == ".":
+            cur = grid
+            grid, _, gained, moved = tick(cur)
+            if st["grab"] is not None:       # the grabbed tile escaped
+                cell = st["grab"][0]
+                if cell in moved or grid.get(cell) != cur.get(cell):
+                    st["grab"] = None
+            done += 1
+            title = f"tick {done}"
+        else:
+            grid = dict(grid)
+            _, gained = player_move(grid, st, KEYS[c])
+            actions += 1
+            title = f"action {actions}"
+        score += gained
+        print(title)
+        print(f"score {score}")
         for (x, y), t in sorted(grid.items(), key=lambda c: (c[0][1], c[0][0])):
             print(f"{x} {y} {t}")
 
@@ -624,7 +648,7 @@ def main():
         return
     if len(argv) == 3 and argv[1] == "--cells":
         with open(argv[0]) as f:
-            print_cells(parse(f.read()), int(argv[2]))
+            print_cells(parse(f.read()), int(argv[2]), keys)
         return
     if len(argv) != 2:
         sys.exit(__doc__.split("\n\n")[1])
