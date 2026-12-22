@@ -6,6 +6,7 @@
 
 usage:  python3 esk_rules.py WORLD.txt STEPS [-v] [-i KEYS]
         python3 esk_rules.py WORLD.txt --wishes
+        python3 esk_rules.py WORLD.txt --cells TICKS
 
 World file, one row per line (spaces and tabs are ignored, alignment only):
   .  empty            P  positive force    N  negative force
@@ -27,6 +28,9 @@ marked "(same as tick k)", so oscillators are easy to spot.
            X Y is the mover's top left tile (lowest y, then lowest x) in file
            coordinates, HEAVY and LIGHT the counts of its step's cost, OUTCOME
            what its contest decided: ok, row (row blocked) or lost.
+  --cells  the world after each of the first TICKS ticks (player input is
+           not used): a line "tick K", then every tile as "X Y LETTER", in
+           file coordinates, sorted by y, then x.
 """
 import sys
 
@@ -345,6 +349,15 @@ def print_wishes(grid):
         print(line)
 
 
+def print_cells(grid, ticks):
+    """The --cells listing: every tile after each of the first ticks."""
+    for k in range(1, ticks + 1):
+        grid = tick(grid)[0]
+        print(f"tick {k}")
+        for (x, y), t in sorted(grid.items(), key=lambda c: (c[0][1], c[0][0])):
+            print(f"{x} {y} {t}")
+
+
 RECIPE_LIST = [            # order-free pairs -> product
     ("M", "M", "N"), ("M", "N", "P"), ("M", "P", "N"), ("P", "N", "G"),
     ("G", "G", "W"),
@@ -608,6 +621,10 @@ def main():
     if len(argv) == 2 and argv[1] == "--wishes":
         with open(argv[0]) as f:
             print_wishes(parse(f.read()))
+        return
+    if len(argv) == 3 and argv[1] == "--cells":
+        with open(argv[0]) as f:
+            print_cells(parse(f.read()), int(argv[2]))
         return
     if len(argv) != 2:
         sys.exit(__doc__.split("\n\n")[1])

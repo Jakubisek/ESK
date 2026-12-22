@@ -10,6 +10,13 @@
 //           coordinates, HEAVY and LIGHT the counts of its step's cost, OUTCOME
 //           what its contest decided: ok, row (row blocked) or lost.
 //
+//   run_world WORLD.txt --cells TICKS
+//
+// --cells   the world after each of the first TICKS ticks: a line "tick K",
+//           then every tile as "X Y LETTER", in file coordinates, sorted by y,
+//           then x. The player a world without one gets is left out, since
+//           the evaluator has none.
+//
 // The world file format is described in tests/worlds/README.md.
 
 #include <stdio.h>
@@ -119,6 +126,15 @@ static start_t parse(const char *text)
 }
 
 
+// the corner of the start: the origin, or the origin minus the player's place in the start
+static pos_t start_corner(const automata_t *a, const start_t *s)
+{
+    pos_t corner = automata_setup(a).origin;
+    if (s->has_player) corner = (pos_t){ corner.x - (coord_t)s->player_x, corner.y - (coord_t)s->player_y };
+    return corner;
+}
+
+
 typedef struct {
     int64_t x, y;       // the mover's top left tile, in file coordinates
     dir_t dir;
@@ -147,8 +163,7 @@ static void print_wishes(automata_t *a, const start_t *s)
     step_cache_reset(&a->steps);
     if (!decide_wishes(a) || !hold_contests(a)) fail("out of memory", nullptr);
 
-    pos_t corner = a->world.setup.origin;
-    if (s->has_player) corner = (pos_t){ corner.x - (coord_t)s->player_x, corner.y - (coord_t)s->player_y };
+    pos_t corner = start_corner(a, s);
 
     listed_t *listed = calloc(a->wishes.count + 1, sizeof *listed);
     if (listed == nullptr) fail("out of memory", nullptr);
@@ -181,10 +196,61 @@ static void print_wishes(automata_t *a, const start_t *s)
 }
 
 
+typedef struct {
+    int64_t x, y;
+    tile_t tile;
+} cell_t;
+
+
+static int compare_cells(const void *pa, const void *pb)
+{
+    const cell_t *a = pa, *b = pb;
+    if (a->y != b->y) return a->y < b->y ? -1 : 1;
+    if (a->x != b->x) return a->x < b->x ? -1 : 1;
+    return 0;
+}
+
+
+// the --cells listing: ticks the world, printing every tile after each tick
+static void print_cells(automata_t *a, const start_t *s, unsigned long ticks)
+{
+    pos_t corner = start_corner(a, s);
+    cell_t *cells = nullptr;
+    size_t cap = 0;
+    for (unsigned long k = 1; k <= ticks; k++) {
+        events_t events;
+        step_status_t status = automata_step_world(a, UINT64_MAX, &events);
+        if (status != STEP_OK) fail("a tick failed", status == STEP_OUT_OF_MEMORY ? "out of memory" : "invalid state");
+
+        size_t count = 0;
+        world_cursor_t cursor = { 0 };
+        pos_t pos;
+        tile_t tile;
+        while (world_next(&a->world, &cursor, &pos, &tile)) {
+            if (tile == T_EMPTY || (tile == T_PLAYER && !s->has_player)) continue;
+            if (count == cap) {
+                cap = cap ? cap * 2 : 256;
+                cells = realloc(cells, cap * sizeof *cells);
+                if (cells == nullptr) fail("out of memory", nullptr);
+            }
+            offset_t o = world_offset(&a->world, corner, pos);
+            cells[count++] = (cell_t){ .x = o.x, .y = o.y, .tile = tile };
+        }
+        if (count > 0) qsort(cells, count, sizeof *cells, compare_cells);
+        printf("tick %lu\n", k);
+        for (size_t i = 0; i < count; i++) printf("%lld %lld %c\n", (long long)cells[i].x, (long long)cells[i].y, tile_letter(cells[i].tile));
+    }
+    free(cells);
+}
+
+
 int main(int argc, char **argv)
 {
-    if (argc != 3 || strcmp(argv[2], "--wishes") != 0) {
-        fprintf(stderr, "usage: run_world WORLD.txt --wishes\n");
+    bool wishes = argc == 3 && strcmp(argv[2], "--wishes") == 0;
+    bool cells = argc == 4 && strcmp(argv[2], "--cells") == 0;
+    if (!wishes && !cells) {
+        fprintf(stderr, "usage: run_world WORLD.txt --wishes\n"
+                        "       run_world WORLD.txt --cells TICKS\n");
         return EXIT_FAILURE;
     }
     char *text = read_file(argv[1]);
@@ -198,7 +264,8 @@ int main(int argc, char **argv)
     free(s.tiles);
     if (a == nullptr) fail("the automata refused the world", argv[1]);
 
-    print_wishes(a, &s);
+    if (wishes) print_wishes(a, &s);
+    else print_cells(a, &s, strtoul(argv[3], nullptr, 10));
     automata_free(a);
     return EXIT_SUCCESS;
 }
