@@ -89,6 +89,7 @@ void automata_free(automata_t *a)
     wishes_free(&a->wishes);
     contests_free(&a->contests);
     moving_free(&a->moving);
+    spawning_free(&a->spawning);
     free(a);
 }
 

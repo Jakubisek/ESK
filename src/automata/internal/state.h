@@ -6,6 +6,7 @@
 #include "automata/internal/contests.h"
 #include "automata/internal/interact.h"
 #include "automata/internal/moving.h"
+#include "automata/internal/spawning.h"
 #include "automata/internal/steps.h"
 #include "automata/internal/wishes.h"
 #include "automata/internal/world.h"
@@ -36,6 +37,7 @@ struct automata {
     wishes_t wishes;                ///< decide_wishes(): the wishes of this tick
     contests_t contests;            ///< hold_contests(): the outcome of every wish of this tick
     moving_t moving;                ///< move_tiles(): the stages and the lifted tiles
+    spawning_t spawning;            ///< find_spawns(), spawn(): the generators of this tick
 };
 
 #endif // STATE_H
