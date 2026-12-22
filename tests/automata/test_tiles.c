@@ -86,10 +86,43 @@ static void test_letters(void)
 }
 
 
+/*
+    The recipes, written out a second time as text: "near far product", in the order the
+    rules list them. Every listed pair must give its product both ways round, and every pair
+    not listed must give nothing.
+*/
+static void test_recipes(void)
+{
+    static const char *listed[] = { "MMN", "MNP", "MPN", "PNG", "GGW", "WNB", "WPF", "BBS", "SSC", "GCW" };
+    constexpr size_t COUNT = sizeof listed / sizeof listed[0];
+
+    bool ok = true;
+    for (size_t i = 0; i < COUNT; i++) {
+        tile_t a = tile_from_letter(listed[i][0]), b = tile_from_letter(listed[i][1]);
+        tile_t expected = tile_from_letter(listed[i][2]), ab = T_COUNT, ba = T_COUNT;
+        ok = ok && tile_recipe(a, b, &ab) && tile_recipe(b, a, &ba) && ab == expected && ba == expected;
+    }
+    check(ok, "every listed recipe gives its product, both ways round");
+
+    size_t found = 0;
+    bool untouched = true;
+    for (tile_t a = 0; a < T_COUNT; a++) {
+        for (tile_t b = a; b < T_COUNT; b++) {
+            tile_t product = T_COUNT;
+            if (tile_recipe(a, b, &product)) found++;
+            else untouched = untouched && product == T_COUNT;
+        }
+    }
+    check(found == COUNT, "no pair but the listed ones has a recipe");
+    check(untouched, "without a recipe the product is not written");
+}
+
+
 int main(void)
 {
     test_table();
     test_letters();
+    test_recipes();
 
     if (failures > 0) {
         fprintf(stderr, "tiles: %zu of %zu checks FAILED\n", failures, checks);

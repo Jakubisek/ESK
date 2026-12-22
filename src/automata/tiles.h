@@ -110,4 +110,17 @@ static inline char tile_letter(tile_t tile)
  */
 tile_t tile_from_letter(char letter);
 
+
+/**
+ * A recipe of fusion: what the far victim turns into when a fusion block destroys the near
+ * victim in front of it (see the moving phase). The pair is unordered, so the two arguments
+ * may be swapped.
+ *
+ * @param near the tile the fusion block destroys
+ * @param far the tile right behind it
+ * @param[out] product what the far tile turns into, written only if there is a recipe
+ * @return true if the pair has a recipe, false if the far tile stays as it is
+ */
+bool tile_recipe(tile_t near, tile_t far, tile_t *product);
+
 #endif // TILES_H

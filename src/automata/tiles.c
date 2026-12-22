@@ -30,3 +30,39 @@ tile_t tile_from_letter(char letter)
     }
     return T_COUNT;
 }
+
+
+/*
+    The recipes of the standard ruleset, each written once, as an unordered pair and its
+    product. There are few enough that searching the list is simpler than a table.
+*/
+typedef struct {
+    tile_t a, b;
+    tile_t product;
+} recipe_t;
+
+static const recipe_t RECIPES[] = {
+    { T_MATTER, T_MATTER, T_NEG    },
+    { T_MATTER, T_NEG,    T_POS    },
+    { T_MATTER, T_POS,    T_NEG    },
+    { T_POS,    T_NEG,    T_GEN    },
+    { T_GEN,    T_GEN,    T_WARP   },
+    { T_WARP,   T_NEG,    T_BOND   },
+    { T_WARP,   T_POS,    T_FUSION },
+    { T_BOND,   T_BOND,   T_SCORE  },
+    { T_SCORE,  T_SCORE,  T_CORR   },
+    { T_GEN,    T_CORR,   T_WARP   },
+};
+
+
+bool tile_recipe(tile_t near, tile_t far, tile_t *product)
+{
+    for (size_t i = 0; i < sizeof RECIPES / sizeof RECIPES[0]; i++) {
+        const recipe_t *r = &RECIPES[i];
+        if ((r->a == near && r->b == far) || (r->a == far && r->b == near)) {
+            *product = r->product;
+            return true;
+        }
+    }
+    return false;
+}
