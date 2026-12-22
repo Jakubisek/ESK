@@ -30,6 +30,7 @@ struct automata {
     world_t world;
     bool grabbing;      ///< the player holds a tile
     pos_t grab;         ///< where that tile is, undefined if grabbing is false
+    dir_t grab_dir;     ///< the direction of the push that failed and grabbed it (a pull is any other)
     bool failed;        ///< a step failed, so the world may be half calculated (see step_status_t)
 
     // ---- working memory ----

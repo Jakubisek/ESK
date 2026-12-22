@@ -1,4 +1,5 @@
 #include "automata/automata.h"
+#include "automata/internal/actions.h"
 #include "automata/internal/bodies.h"
 #include "automata/internal/contests.h"
 #include "automata/internal/corrosion.h"
@@ -140,6 +141,23 @@ step_status_t automata_step_world(automata_t *a, uint64_t max_spawns, events_t *
         a->failed = true;
         return STEP_OUT_OF_MEMORY;
     }
+    return STEP_OK;
+}
+
+
+/*
+    Like a tick, a failed action may leave a half changed world behind, so the automata refuses
+    every further step after one.
+*/
+step_status_t automata_step_action(automata_t *a, dir_t d, rules_t rules, uint64_t max_spawns, events_t *events)
+{
+    *events = (events_t){ 0 };
+    if (a->failed) return STEP_INVALID_STATE;
+    if (!player_action(a, d, rules, max_spawns, events)) {
+        a->failed = true;
+        return STEP_OUT_OF_MEMORY;
+    }
+    assert(world_total(&a->world, T_PLAYER) == 1);
     return STEP_OK;
 }
 

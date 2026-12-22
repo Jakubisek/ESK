@@ -224,21 +224,45 @@ static bool fuse(automata_t *a, events_t *events)
 
 
 /*
-    The phase: split the winners into stages, move stage 1, then lift stage 2, fuse, place it,
-    and turn the blocks that destroyed corrosion into score blocks.
+    The second half of stage 2, once its tiles are lifted: fuse, place, and turn the blocks
+    that destroyed corrosion into score blocks.
+*/
+static bool fuse_and_place(automata_t *a, events_t *events)
+{
+    moving_t *m = &a->moving;
+    if (!find_victims(a) || !fuse(a, events) || !place(a)) return false;
+    for (size_t i = 0; i < m->ate_count; i++) {
+        if (!convert(&a->world, m->lifted[m->ate_corrosion[i]].to, T_SCORE, events)) return false;
+    }
+    return true;
+}
+
+
+/*
+    The phase: split the winners into stages, move stage 1, then lift stage 2, fuse and place it.
 */
 bool move_tiles(automata_t *a, events_t *events)
 {
     if (a->wishes.count == 0) return true;
     if (!split_stages(a)) return false;
     if (!lift(a, false) || !place(a)) return false;     // stage 1
+    return lift(a, true) && fuse_and_place(a, events);  // stage 2
+}
 
+
+/*
+    A stage 2 of a single tile: the block is the only lifted tile, so it fuses exactly as a
+    block moved by a tick would, with no other block to share a far victim with.
+*/
+bool move_fusion_block(automata_t *a, pos_t from, pos_t to, dir_t dir, events_t *events)
+{
     moving_t *m = &a->moving;
-    if (!lift(a, true) || !find_victims(a) || !fuse(a, events) || !place(a)) return false;
-    for (size_t i = 0; i < m->ate_count; i++) {
-        if (!convert(&a->world, m->lifted[m->ate_corrosion[i]].to, T_SCORE, events)) return false;
-    }
-    return true;
+    lifted_t *grown = reserve(m->lifted, &m->lifted_cap, 1, sizeof *grown);
+    if (grown == nullptr) return false;
+    m->lifted = grown;
+    m->lifted[0] = (lifted_t){ .to = to, .tile = T_FUSION, .dir = dir };
+    m->lifted_count = 1;
+    return world_set(&a->world, from, T_EMPTY) && fuse_and_place(a, events);
 }
 
 

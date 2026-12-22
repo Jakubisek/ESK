@@ -50,7 +50,7 @@ bool find_spawns(automata_t *a)
         }
     }
 
-    // second pass: does the generators matter stay in place?
+    // second pass: does the generator's matter stay in place?
     for (size_t w = 0; w < a->wishes.count; w++) {
         if (a->contests.outcomes[w] != OUTCOME_WON) continue;
         size_t count;

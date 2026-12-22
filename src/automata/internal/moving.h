@@ -82,6 +82,20 @@ bool move_tiles(automata_t *a, events_t *events);
 
 
 /**
+ * Moves one fusion block one cell, fusing on the way exactly as stage 2 of a tick would (the
+ * player's push of a fusion block). The cell it moves to must hold nothing or a fusible tile.
+ *
+ * @param a the automata
+ * @param from where the block is
+ * @param to the real neighbour it moves to
+ * @param dir the direction of the move
+ * @param events the events, to which every destroyed and created tile is added
+ * @return true on success, false if memory ran out (the world may then be half changed)
+ */
+bool move_fusion_block(automata_t *a, pos_t from, pos_t to, dir_t dir, events_t *events);
+
+
+/**
  * Releases the memory of the moving phase.
  *
  * @param moving the working memory
