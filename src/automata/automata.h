@@ -43,6 +43,16 @@ typedef struct {
 } events_t;
 
 /**
+ * Whether a step could be calculated, and if not, why. After any failure the automata is
+ * unusable (it may hold a half calculated world): the only valid call is automata_free(), and
+ * the engine rebuilds the world from its last snapshot and the actions since.
+ */
+typedef enum {
+    STEP_OK,             ///< the step was calculated and its events are filled in
+    STEP_OUT_OF_MEMORY,  ///< memory allocation failed
+} step_status_t;
+
+/**
  * Creates a world and places the start configuration so that the player is at setup origin.
  * A start without a player is placed with its top left corner at the origin, and the player
  * is put in the first cell past the border band (border, border), which is 0,0 of the world
@@ -56,8 +66,19 @@ automata_t *automata_create(setup_t setup, size_t w, size_t h, const tile_t *sta
 void automata_free(automata_t *a);
 
 
-events_t automata_step_action(automata_t *a, dir_t d, rules_t rules, uint64_t max_spawns);
-events_t automata_step_world(automata_t *a, uint64_t max_spawns);
+/**
+ * One action of the player.
+ * @param events receives what happened, valid only when the result is STEP_OK
+ * @return STEP_OK, or why the step could not be calculated (the automata is then unusable)
+ */
+step_status_t automata_step_action(automata_t *a, dir_t d, rules_t rules, uint64_t max_spawns, events_t *events);
+
+/**
+ * One tick of the world.
+ * @param events receives what happened, valid only when the result is STEP_OK
+ * @return STEP_OK, or why the step could not be calculated (the automata is then unusable)
+ */
+step_status_t automata_step_world(automata_t *a, uint64_t max_spawns, events_t *events);
 
 tile_t automata_get(const automata_t *a, pos_t p);
 void automata_read_rect(const automata_t *a, pos_t corner, size_t w, size_t h, tile_t *out);
@@ -67,7 +88,7 @@ uint64_t automata_count(const automata_t *a, tile_t t);
 uint64_t automata_hash(const automata_t *a);
 setup_t automata_setup(const automata_t *a);
 
-bool automata_encode(const automata_t *a, uint8_t **out, size_t *len);
+bool automata_encode(const automata_t *a, uint8_t **out, size_t *len);   ///< false after a failed step
 automata_t *automata_decode(const uint8_t *in, size_t len);   ///< NULL if invalid
 
 #endif // AUTOMATA_H
