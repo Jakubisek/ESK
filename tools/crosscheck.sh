@@ -2,7 +2,8 @@
 # Generated and maintained by Claude; not reviewed by Jakubisek.
 # Compares the automata (through the test runner run_world) with the reference
 # evaluator (tools/esk_rules.py) on every world in tests/worlds and
-# tests/worlds/machines. For now it compares the wishes of each world as loaded.
+# tests/worlds/machines. For now it compares the wishes of each world as loaded,
+# and what their contests decided.
 #   tools/crosscheck.sh RUN_WORLD      (make crosscheck builds and passes it)
 cd "$(dirname "$0")/.." || exit 1
 RUN=${1:?usage: tools/crosscheck.sh RUN_WORLD}

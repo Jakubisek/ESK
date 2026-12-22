@@ -21,11 +21,12 @@ marked "(same as tick k)", so oscillators are easy to spot.
   -i KEYS  player input, applied in order and instantly between ticks:
            > < ^ v  move / push / pull        .  one world tick
            When the keys run out, the world keeps ticking up to STEPS.
-  --wishes the wishes of the world as loaded (those its first tick would
-           contest), one per line, sorted, and nothing else:
-             X Y DIR HEAVY LIGHT
+  --wishes the wishes of the world as loaded (those its first tick
+           contests), one per line, sorted, and nothing else:
+             X Y DIR HEAVY LIGHT OUTCOME
            X Y is the mover's top left tile (lowest y, then lowest x) in file
-           coordinates, HEAVY and LIGHT the counts of its step's cost.
+           coordinates, HEAVY and LIGHT the counts of its step's cost, OUTCOME
+           what its contest decided: ok, row (row blocked) or lost.
 """
 import sys
 
@@ -330,12 +331,16 @@ def compute_wishes(grid):
 
 
 def print_wishes(grid):
-    """The --wishes listing: X Y DIR HEAVY LIGHT per wish, sorted."""
+    """The --wishes listing: X Y DIR HEAVY LIGHT OUTCOME per wish, sorted."""
     lines = []
-    for w in compute_wishes(grid):
+    wishes = compute_wishes(grid)
+    hold_contests(grid, wishes)
+    for w in wishes:
         x, y = w["rep"]
         heavy, light = divmod(w["cost"], BIG)
-        lines.append(((y, x), f"{x} {y} {NAMES[w['dir']]} {heavy} {light}"))
+        fail = w["fail"] or ""
+        outcome = "row" if fail.startswith("row") else "lost" if fail else "ok"
+        lines.append(((y, x), f"{x} {y} {NAMES[w['dir']]} {heavy} {light} {outcome}"))
     for _, line in sorted(lines):
         print(line)
 
@@ -364,8 +369,8 @@ def corrode(g):
     return len(changes)
 
 
-def tick(grid):
-    wishes = compute_wishes(grid)
+def hold_contests(grid, wishes):
+    """Sets w["fail"] of every wish: None, or why it failed."""
     own = {}                                     # tile -> its own wish dir
     for i, w in enumerate(wishes):
         w["id"], w["fail"] = i, None
@@ -402,6 +407,11 @@ def tick(grid):
                 w["fail"] = (f"contest with {v['label']}"
                              f" (cost {fmt_cost(v['cost'])})")
 
+
+
+def tick(grid):
+    wishes = compute_wishes(grid)
+    hold_contests(grid, wishes)
     ok = [w for w in wishes if not w["fail"]]
     g = dict(grid)
 

@@ -5,9 +5,10 @@
 //   run_world WORLD.txt --wishes
 //
 // --wishes  the wishes of the world as loaded, one per line, sorted:
-//           X Y DIR HEAVY LIGHT
+//           X Y DIR HEAVY LIGHT OUTCOME
 //           X Y is the mover's top left tile (lowest y, then lowest x) in file
-//           coordinates, HEAVY and LIGHT the counts of its step's cost.
+//           coordinates, HEAVY and LIGHT the counts of its step's cost, OUTCOME
+//           what its contest decided: ok, row (row blocked) or lost.
 //
 // The world file format is described in tests/worlds/README.md.
 
@@ -18,6 +19,7 @@
 #include "automata/automata.h"
 #include "automata/tiles.h"
 #include "automata/internal/bodies.h"
+#include "automata/internal/contests.h"
 #include "automata/internal/interact.h"
 #include "automata/internal/state.h"
 #include "automata/internal/steps.h"
@@ -25,6 +27,7 @@
 #include "automata/internal/world.h"
 
 static const char *DIR_NAMES[] = { "up", "down", "left", "right" };
+static const char *OUTCOME_NAMES[] = { [OUTCOME_WON] = "ok", [OUTCOME_ROW_BLOCKED] = "row", [OUTCOME_LOST] = "lost" };
 
 typedef struct {
     tile_t *tiles;      // w * h, row by row
@@ -120,6 +123,7 @@ typedef struct {
     int64_t x, y;       // the mover's top left tile, in file coordinates
     dir_t dir;
     cost_t cost;
+    outcome_t outcome;
 } listed_t;
 
 
@@ -141,7 +145,7 @@ static void print_wishes(automata_t *a, const start_t *s)
 {
     if (!find_bodies(a) || !find_interactions(a)) fail("out of memory", nullptr);
     step_cache_reset(&a->steps);
-    if (!decide_wishes(a)) fail("out of memory", nullptr);
+    if (!decide_wishes(a) || !hold_contests(a)) fail("out of memory", nullptr);
 
     pos_t corner = a->world.setup.origin;
     if (s->has_player) corner = (pos_t){ corner.x - (coord_t)s->player_x, corner.y - (coord_t)s->player_y };
@@ -164,13 +168,14 @@ static void print_wishes(automata_t *a, const start_t *s)
         }
         top_left.dir = wish->dir;
         top_left.cost = a->steps.built.items[wish->step].cost;
+        top_left.outcome = a->contests.outcomes[i];
         listed[i] = top_left;
     }
     qsort(listed, a->wishes.count, sizeof *listed, compare_listed);
     for (size_t i = 0; i < a->wishes.count; i++) {
         const listed_t *l = &listed[i];
-        printf("%lld %lld %s %llu %llu\n", (long long)l->x, (long long)l->y, DIR_NAMES[l->dir],
-               (unsigned long long)l->cost.heavy, (unsigned long long)l->cost.light);
+        printf("%lld %lld %s %llu %llu %s\n", (long long)l->x, (long long)l->y, DIR_NAMES[l->dir],
+               (unsigned long long)l->cost.heavy, (unsigned long long)l->cost.light, OUTCOME_NAMES[l->outcome]);
     }
     free(listed);
 }
