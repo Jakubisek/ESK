@@ -9,6 +9,7 @@
 
 #include "automata/automata.h"
 #include "automata/tiles.h"
+#include "automata/internal/state.h"
 #include "automata/internal/util.h"
 #include "automata/internal/world.h"
 
@@ -258,6 +259,91 @@ static void test_coordinates(void)
 }
 
 
+// whether one row of the world, starting at `from`, reads as `text`
+static bool row_is(const automata_t *a, pos_t from, const char *text)
+{
+    for (size_t x = 0; text[x] != '\0'; x++) {
+        if (tile_letter(automata_get(a, at(from, (int32_t)x, 0))) != text[x]) return false;
+    }
+    return true;
+}
+
+
+// whether every event count is zero
+static bool no_events(const events_t *e)
+{
+    events_t none = { 0 };
+    return memcmp(e, &none, sizeof none) == 0;
+}
+
+
+/*
+    Whole ticks through the public interface. The worlds have no player of their own, so their
+    top left corner lands on the origin; every expected world is the evaluator's.
+*/
+static void test_step_world(void)
+{
+    pos_t o = EMPTY_16.origin;
+    events_t e;
+    automata_t *a = create(EMPTY_16, "P.N.P\n");
+    check(a != nullptr && automata_step_world(a, UINT64_MAX, &e) == STEP_OK && row_is(a, at(o, -1, 0), "..PNP.."),
+          "a tick moves the world");
+    check(no_events(&e), "moving alone creates and destroys nothing");
+    automata_free(a);
+
+    a = create(EMPTY_16, "CFNNFC\n");
+    check(a != nullptr && automata_step_world(a, UINT64_MAX, &e) == STEP_OK && row_is(a, at(o, -1, 0), ".SN..NS.")
+          && e.destroyed[T_CORR] == 2 && e.destroyed[T_FUSION] == 2 && e.created[T_SCORE] == 2,
+          "fusion is part of a tick, and its events are reported");
+    automata_free(a);
+
+    // the generator spawns matter, and the C above corrodes it within the same tick
+    a = create(EMPTY_16, ".C....\nMGBN.P\n");
+    check(a != nullptr && automata_step_world(a, UINT64_MAX, &e) == STEP_OK && row_is(a, at(o, 0, 1), "MCGBNP")
+          && e.spawns == 1 && e.created[T_MATTER] == 1 && e.destroyed[T_MATTER] == 1 && e.created[T_CORR] == 1,
+          "spawning comes before corrosion");
+    check(automata_step_world(a, UINT64_MAX, &e) == STEP_OK && row_is(a, at(o, 0, 1), "CCGBNP")
+          && e.destroyed[T_MATTER] == 1 && e.created[T_CORR] == 1 && e.spawns == 0,
+          "on the next tick the new corrosion spreads on");
+    automata_free(a);
+
+    a = create(EMPTY_16, "MGBN.P\n");
+    check(a != nullptr && automata_step_world(a, 0, &e) == STEP_OK && row_is(a, at(o, 0, 0), "M.GBNP") && e.spawns == 0,
+          "the spawn budget is passed on");
+    automata_free(a);
+}
+
+
+static void test_grab_and_failure(void)
+{
+    pos_t o = EMPTY_16.origin;
+    events_t e;
+    automata_t *a = create(EMPTY_16, "P.N.P\n.M..C\n");
+    if (a == nullptr) return;
+    a->grabbing = true;
+    a->grab = at(o, 1, 1);
+    check(automata_step_world(a, UINT64_MAX, &e) == STEP_OK && a->grabbing, "a grabbed tile that stays put stays grabbed");
+    automata_free(a);
+
+    a = create(EMPTY_16, "P.N.P\n");
+    a->grabbing = true;
+    a->grab = at(o, 0, 0);
+    check(automata_step_world(a, UINT64_MAX, &e) == STEP_OK && !a->grabbing, "the grab ends when its tile moves");
+    automata_free(a);
+
+    a = create(EMPTY_16, "MC\n");
+    a->grabbing = true;
+    a->grab = o;
+    check(automata_step_world(a, UINT64_MAX, &e) == STEP_OK && !a->grabbing, "the grab ends when its tile changes");
+
+    // there is no way to run out of memory on purpose, so the failure is set by hand
+    a->failed = true;
+    check(automata_step_world(a, UINT64_MAX, &e) == STEP_INVALID_STATE && no_events(&e),
+          "after a failed step the automata refuses to step again");
+    automata_free(a);
+}
+
+
 int main(void)
 {
     test_placement();
@@ -267,6 +353,8 @@ int main(void)
     test_start_without_player();
     test_refused_starts();
     test_coordinates();
+    test_step_world();
+    test_grab_and_failure();
 
     if (failures > 0) {
         fprintf(stderr, "automata: %zu of %zu checks FAILED\n", failures, checks);

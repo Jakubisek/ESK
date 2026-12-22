@@ -30,6 +30,7 @@ struct automata {
     world_t world;
     bool grabbing;      ///< the player holds a tile
     pos_t grab;         ///< where that tile is, undefined if grabbing is false
+    bool failed;        ///< a step failed, so the world may be half calculated (see step_status_t)
 
     // ---- working memory ----
     bodies_t bodies;                ///< find_bodies(): the bonded structures of this tick

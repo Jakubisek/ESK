@@ -1,10 +1,19 @@
 #include "automata/automata.h"
+#include "automata/internal/bodies.h"
+#include "automata/internal/contests.h"
+#include "automata/internal/corrosion.h"
+#include "automata/internal/interact.h"
 #include "automata/internal/mix.h"
+#include "automata/internal/moving.h"
+#include "automata/internal/spawning.h"
 #include "automata/internal/state.h"
+#include "automata/internal/steps.h"
 #include "automata/internal/util.h"
 #include "automata/tiles.h"
+#include "automata/internal/wishes.h"
 #include "automata/internal/world.h"
 
+#include <assert.h>
 #include <stdlib.h>
 
 
@@ -92,6 +101,46 @@ void automata_free(automata_t *a)
     spawning_free(&a->spawning);
     corrosion_free(&a->corrosion);
     free(a);
+}
+
+
+/*
+    One tick, phase after phase. Every phase but the last three only reads the world and builds
+    its working memory from the phases before it; moving, spawning and corrosion change the
+    world. Spawning needs the world before moving, so its candidates are found first.
+
+    The grab ends when its tile moved or changed during the tick, so a grabbed tile pushed away,
+    fused or corroded is no longer held.
+*/
+static bool tick(automata_t *a, uint64_t max_spawns, events_t *events)
+{
+    tile_t grabbed = a->grabbing ? world_get(&a->world, a->grab) : T_EMPTY;
+
+    if (!find_bodies(a) || !find_interactions(a)) return false;
+    step_cache_reset(&a->steps);
+    if (!decide_wishes(a) || !hold_contests(a) || !find_spawns(a)) return false;
+    if (!move_tiles(a, events) || !spawn(a, max_spawns, events) || !corrode(a, events)) return false;
+
+    if (a->grabbing && (hmap_get(&a->spawning.moved, pos_key(a->grab), nullptr)
+                        || world_get(&a->world, a->grab) != grabbed)) a->grabbing = false;
+    assert(world_total(&a->world, T_PLAYER) == 1);
+    return true;
+}
+
+
+/*
+    A failed tick may leave a half calculated world behind, so after one the automata refuses
+    every further step: the engine rebuilds it from its last snapshot instead.
+*/
+step_status_t automata_step_world(automata_t *a, uint64_t max_spawns, events_t *events)
+{
+    *events = (events_t){ 0 };
+    if (a->failed) return STEP_INVALID_STATE;
+    if (!tick(a, max_spawns, events)) {
+        a->failed = true;
+        return STEP_OUT_OF_MEMORY;
+    }
+    return STEP_OK;
 }
 
 

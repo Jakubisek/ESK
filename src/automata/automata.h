@@ -50,6 +50,7 @@ typedef struct {
 typedef enum {
     STEP_OK,             ///< the step was calculated and its events are filled in
     STEP_OUT_OF_MEMORY,  ///< memory allocation failed
+    STEP_INVALID_STATE,  ///< an earlier step failed, so this automata calculates nothing more
 } step_status_t;
 
 /**
