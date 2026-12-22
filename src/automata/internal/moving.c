@@ -52,25 +52,26 @@ static bool split_stages(automata_t *a)
         group[w] = w;
         late[w] = false;    // assuming no fusion
     }
+    // then every carry between two winners joins their motions
     const contests_t *c = &a->contests;
     for (size_t i = 0; i < c->carries_count; i++) {
         size_t carrier = c->carries[i].carrier, carried = c->carries[i].carried;
         if (won(a, carrier) && won(a, carried)) group[motion_of(group, carrier)] = motion_of(group, carried);
     }
 
-    // then every carry between two winners joins their motions
     for (size_t w = 0; w < count; w++) {
         if (!won(a, w)) continue;
         size_t moves_count;
         const move_t *moves = moves_of(a, w, &moves_count);
         for (size_t i = 0; i < moves_count; i++) {
-            // motion is late as soon as one of its wishes moves a fusion block
+            // a motion is late as soon as one of its wishes moves a fusion block
             if (world_get(&a->world, moves[i].from) == T_FUSION) {
                 late[motion_of(group, w)] = true;
                 break;
             }
         }
     }
+    // and every wish gets the stage of its motion
     for (size_t w = 0; w < count; w++) late[w] = late[motion_of(group, w)];
     return true;
 }
