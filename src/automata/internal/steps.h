@@ -63,6 +63,7 @@ typedef struct {
     cost_t cost;        ///< the weight of every moving tile and every victim
     size_t first;       ///< its moves are moves[first] up to moves[first + count - 1]
     size_t count;       ///< how many tiles move
+    size_t own;         ///< the first own moves are the mover's tiles, the rest are carried along
 } step_t;
 
 /**

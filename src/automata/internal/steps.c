@@ -110,6 +110,7 @@ bool steps_build(const world_t *world, const bodies_t *bodies, const pos_t *star
     for (size_t i = 0; i < start_count; i++) {
         if (!is_member(steps, step, start[i]) && !add_tile(steps, step, start[i])) return false;
     }
+    s->own = steps->moves_count - s->first;   // the mover's tiles come first, each once
 
     for (size_t i = s->first; i < steps->moves_count && s->possible; i++) {
         pos_t pos = steps->moves[i].from;
@@ -146,6 +147,7 @@ bool steps_build(const world_t *world, const bodies_t *bodies, const pos_t *star
     if (!s->possible) {
         steps->moves_count = s->first;
         s->count = 0;
+        s->own = 0;
         s->cost = (cost_t){ 0 };
     }
     steps->count++;

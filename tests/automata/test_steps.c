@@ -11,6 +11,7 @@
 #include "automata/internal/bodies.h"
 #include "automata/internal/state.h"
 #include "automata/internal/steps.h"
+#include "automata/internal/util.h"
 
 static size_t failures = 0;
 static size_t checks = 0;
@@ -277,6 +278,33 @@ static void test_cache_and_retry(void)
 }
 
 
+/*
+    The mover's own tiles come first in a step's moves, and own counts them, so the moves after
+    them are exactly the tiles the step carries along.
+*/
+static void test_own(void)
+{
+    automata_t *a = make("PMM.");
+    size_t s;
+    check(a != nullptr && step_of(a, at(0, 0), DIR_RIGHT, &s) && a->steps.built.items[s].own == 1
+          && a->steps.built.items[s].count == 3, "a loose tile is its step's only own tile");
+    automata_free(a);
+
+    a = make("PM.\nB..");       // the M touches only P, which does not bond on its own
+    bool ok = a != nullptr && step_of(a, at(0, 0), DIR_RIGHT, &s);
+    const step_t *step = ok ? &a->steps.built.items[s] : nullptr;
+    const move_t *moves = ok ? steps_moves(&a->steps.built, s) : nullptr;
+    check(ok && step->own == 2 && step->count == 3 && pos_equal(moves[2].from, at(1, 0)),
+          "a body's tiles are its step's own tiles, and the carried M comes after them");
+    automata_free(a);
+
+    a = make("PBS");
+    check(a != nullptr && step_of(a, at(0, 0), DIR_RIGHT, &s) && a->steps.built.items[s].own == 0,
+          "an impossible step has no own tiles");
+    automata_free(a);
+}
+
+
 static uint64_t rng_state = 7;
 
 static uint64_t rng_next(void)
@@ -324,14 +352,14 @@ static void test_random_worlds(void)
                 size_t index;
                 ok = steps_build(&world, &bodies, start, count, d, &steps, &index);
                 const step_t *s = &steps.items[index];
-                if (ok && s->possible) ok = s->count >= count;
+                if (ok && s->possible) ok = s->own == count && s->count >= count;
             }
         }
         steps_free(&steps);
         bodies_free(&bodies);
         world_free(&world);
     }
-    check(ok, "random worlds: every step builds, and possible steps move at least their mover");
+    check(ok, "random worlds: every step builds, and possible steps own exactly their mover's tiles");
 }
 
 
@@ -344,6 +372,7 @@ int main(void)
     test_corridor_around_the_world();
     test_random_worlds();
     test_cache_and_retry();
+    test_own();
 
     if (failures > 0) {
         fprintf(stderr, "steps: %zu of %zu checks FAILED\n", failures, checks);
