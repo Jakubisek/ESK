@@ -9,6 +9,8 @@
 #   make test CHUNK_BITS=2
 #                   the tests with tiny chunks (2^2 x 2^2 cells), so nearly every
 #                   cell is next to a chunk boundary
+#   make crosscheck compare the automata with the reference evaluator on every
+#                   world in tests/worlds (tools/crosscheck.sh)
 #   make clean      remove build/
 #   make compile_commands.json (for clangd)
 #
@@ -51,6 +53,8 @@ $(AUTOMATA_LIB): $(AUTOMATA_OBJ)
 # ---- tests -------------------------------------------------------------------
 
 AUTOMATA_TESTS := $(patsubst tests/%.c,$(BUILD)/tests/%,$(wildcard tests/automata/test_*.c))
+# not a test: the runner tools/crosscheck.sh drives
+RUN_WORLD      := $(BUILD)/tests/automata/run_world
 
 $(BUILD)/tests/automata/%: tests/automata/%.c $(AUTOMATA_LIB)
 	@mkdir -p $(@D)
@@ -62,13 +66,16 @@ $(BUILD)/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-.PHONY: all test clean check-includes compile_commands.json
+.PHONY: all test crosscheck clean check-includes compile_commands.json
 .DEFAULT_GOAL := all
 
-all: check-includes $(AUTOMATA_LIB) $(AUTOMATA_TESTS)
+all: check-includes $(AUTOMATA_LIB) $(AUTOMATA_TESTS) $(RUN_WORLD)
 
 test: check-includes $(AUTOMATA_TESTS)
 	@for t in $(AUTOMATA_TESTS); do $$t || exit 1; done
+
+crosscheck: $(RUN_WORLD)
+	@tools/crosscheck.sh $(RUN_WORLD)
 
 # src/automata/internal is private to the automata: anything else under src/ that
 # includes it fails the build (the tests may, they test the internals on purpose)
@@ -94,4 +101,4 @@ compile_commands.json:
 	   done; printf '\n]\n'; } > $@
 	@echo "wrote $@ ($(words $(ALL_SRC)) files)"
 
--include $(AUTOMATA_OBJ:.o=.d) $(AUTOMATA_TESTS:=.d)
+-include $(AUTOMATA_OBJ:.o=.d) $(AUTOMATA_TESTS:=.d) $(RUN_WORLD).d
