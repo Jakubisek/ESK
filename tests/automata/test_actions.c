@@ -37,6 +37,7 @@ static events_t last_events;
     origin) and carries out the actions in `keys`, one letter each: < > ^ v.
 */
 static uint64_t budget = UINT64_MAX;     // the spawn budget of every action run() carries out
+static rules_t rules = RULES_NORMAL;     // the rules of every action run() carries out
 
 
 static automata_t *run(setup_t setup, const char *text, const char *keys)
@@ -55,7 +56,7 @@ static automata_t *run(setup_t setup, const char *text, const char *keys)
     corner = (pos_t){ setup.origin.x - (coord_t)(player % w), setup.origin.y - (coord_t)(player / w) };
     for (const char *k = keys; a != nullptr && *k != '\0'; k++) {
         dir_t d = *k == '<' ? DIR_LEFT : *k == '>' ? DIR_RIGHT : *k == '^' ? DIR_UP : DIR_DOWN;
-        if (automata_step_action(a, d, RULES_NORMAL, budget, &last_events) != STEP_OK) {
+        if (automata_step_action(a, d, rules, budget, &last_events) != STEP_OK) {
             automata_free(a);
             return nullptr;
         }
@@ -177,6 +178,24 @@ static void test_pull(void)
 }
 
 
+static void test_creative(void)
+{
+    rules = RULES_CREATIVE;
+    expect("creative: the player's generator copies any regular tile", "SG@.", "<>", "SSG@");
+    check(last_events.created[T_SCORE] == 1 && last_events.spawns == 0, "counted as created, not as a spawn");
+    expect("fusion blocks too", "FG@.", "<>", "FFG@");
+    budget = 0;
+    expect("matter too, and without a budget", "MG@.", "<>", "MMG@");
+    check(last_events.spawns == 0, "a copy is no spawn");
+    budget = UINT64_MAX;
+    expect("but never the border", "#G@.", "<>", "#.G@");
+    expect("and not from warp space", "SG@.\n.W..", "<>", "S.G@\n.W..");
+    expect("an immovable tile is still never grabbed: the player just steps away", "SS@.", "<>", "SS.@");
+    rules = RULES_NORMAL;
+    expect("the normal rules copy only matter", "SG@.", "<>", "S.G@");
+}
+
+
 static void test_border(void)
 {
     // the band covers the four outermost cells on each side, so the player stands right at it
@@ -195,6 +214,7 @@ int main(void)
     test_fusion();
     test_grab();
     test_pull();
+    test_creative();
     test_border();
 
     if (failures > 0) {

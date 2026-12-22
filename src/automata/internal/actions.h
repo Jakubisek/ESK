@@ -28,10 +28,13 @@
     steps alone. A generator pulled directly away from matter spawns matter, as in a tick, if
     the budget allows it.
 
+    The creative rules change one thing: a generator the player pulls directly away from any
+    regular tile (anything but empty, the player and the border) leaves a copy of that tile,
+    under the same conditions, but as a copy rather than a spawn, so without a budget. Every other
+    creative feature belongs to the engine, or to tools outside the game.
+
     Everything an action reads lies on a few cells around the player, or along one line through
     a warp corridor, so an action costs next to nothing compared with a tick.
-
-    TODO: creative generator
 */
 
 

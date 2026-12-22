@@ -80,8 +80,12 @@ static bool step_or_push(automata_t *a, dir_t dir, events_t *events)
 
     A generator pulled directly away from matter leaves matter behind, by the generator rule of
     a tick: the conditions are judged before the pull, and the spawn must fit the budget.
+
+    Under the creative rules the player's generator copies whatever regular tile it is pulled
+    away from (anything but empty, the player and the border), matter included, with the same
+    conditions but no budget: it is a copy, not a spawn, so it is counted only as created.
 */
-static bool pull(automata_t *a, pos_t cell, dir_t dir, uint64_t max_spawns, events_t *events)
+static bool pull(automata_t *a, pos_t cell, dir_t dir, rules_t rules, uint64_t max_spawns, events_t *events)
 {
     world_t *world = &a->world;
     pos_t pos = world->player, next;
@@ -93,14 +97,21 @@ static bool pull(automata_t *a, pos_t cell, dir_t dir, uint64_t max_spawns, even
     if (world_get(world, to) != T_EMPTY && !pos_equal(to, pos)) return true;
 
     tile_t tile = world_get(world, cell);
-    bool spawns = tile == T_GEN && !line_touches_warp(world, cell)
-                  && world_get(world, world_step(world, cell, dir_opposite(dir))) == T_MATTER;
+    tile_t behind = world_get(world, world_step(world, cell, dir_opposite(dir)));
+    bool generates = tile == T_GEN && !line_touches_warp(world, cell);
+    bool copies = generates && rules == RULES_CREATIVE
+                  && behind != T_EMPTY && behind != T_PLAYER && behind != T_BORDER;
+    bool spawns = generates && rules == RULES_NORMAL && behind == T_MATTER;
 
     // the tile is written last: it may land on the player's old cell
     if (!world_set(world, cell, T_EMPTY) || !world_set(world, pos, T_EMPTY)) return false;
     if (!world_set(world, next, T_PLAYER) || !world_set(world, to, tile)) return false;
     events->player_moved = true;
 
+    if (copies) {
+        events->created[behind]++;
+        return world_set(world, cell, behind);
+    }
     if (!spawns || max_spawns < 1) return true;
     if (!world_set(world, cell, T_MATTER)) return false;
     events->created[T_MATTER]++;
@@ -115,9 +126,8 @@ static bool pull(automata_t *a, pos_t cell, dir_t dir, uint64_t max_spawns, even
 */
 bool player_action(automata_t *a, dir_t dir, rules_t rules, uint64_t max_spawns, events_t *events)
 {
-    (void)rules;        // TODO: the creative rules
     bool grabbed = a->grabbing && world_get(&a->world, a->grab) != T_EMPTY;
     a->grabbing = false;
-    if (grabbed && dir != a->grab_dir) return pull(a, a->grab, dir, max_spawns, events);
+    if (grabbed && dir != a->grab_dir) return pull(a, a->grab, dir, rules, max_spawns, events);
     return step_or_push(a, dir, events);
 }
