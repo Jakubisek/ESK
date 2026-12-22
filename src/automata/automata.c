@@ -6,6 +6,7 @@
 #include "automata/internal/interact.h"
 #include "automata/internal/mix.h"
 #include "automata/internal/moving.h"
+#include "automata/internal/snapshot.h"
 #include "automata/internal/spawning.h"
 #include "automata/internal/state.h"
 #include "automata/internal/steps.h"
@@ -159,6 +160,14 @@ step_status_t automata_step_action(automata_t *a, dir_t d, rules_t rules, uint64
     }
     assert(world_total(&a->world, T_PLAYER) == 1);
     return STEP_OK;
+}
+
+
+// a failed step may have left a half calculated world, which must never be saved
+bool automata_encode(const automata_t *a, uint8_t **out, size_t *len)
+{
+    if (a->failed) return false;
+    return snapshot_encode(a, out, len);
 }
 
 

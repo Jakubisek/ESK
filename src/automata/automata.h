@@ -89,7 +89,13 @@ uint64_t automata_count(const automata_t *a, tile_t t);
 uint64_t automata_hash(const automata_t *a);
 setup_t automata_setup(const automata_t *a);
 
-bool automata_encode(const automata_t *a, uint8_t **out, size_t *len);   ///< false after a failed step
+/**
+ * Encodes the world as a snapshot, in the format described in src/automata/FORMAT.md.
+ * @param out receives the snapshot, allocated here; the caller frees it with free()
+ * @param len receives its length in bytes
+ * @return false after a failed step, or if memory ran out (nothing is then allocated)
+ */
+bool automata_encode(const automata_t *a, uint8_t **out, size_t *len);
 automata_t *automata_decode(const uint8_t *in, size_t len);   ///< NULL if invalid
 
 #endif // AUTOMATA_H

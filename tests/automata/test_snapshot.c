@@ -1,0 +1,149 @@
+/*
+    Tests for automata/internal/snapshot, through the public interface: small worlds and the
+    exact bytes FORMAT.md says they encode to. The expected bytes are written out by hand, so
+    every build (any chunk size) must produce exactly them.
+*/
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "automata/automata.h"
+#include "automata/tiles.h"
+#include "automata/internal/state.h"
+
+static size_t failures = 0;
+static size_t checks = 0;
+
+
+static void check(bool ok, const char *what)
+{
+    checks++;
+    if (ok) return;
+    failures++;
+    if (failures <= 10) fprintf(stderr, "FAILED: %s\n", what);
+}
+
+
+// creates a world from text; a start with a player puts it on the origin
+static automata_t *create(setup_t setup, const char *text)
+{
+    size_t w = strcspn(text, "\n"), h = 1;
+    for (const char *c = text; *c != '\0'; c++) h += *c == '\n' && c[1] != '\0';
+    tile_t *start = calloc(w * h, sizeof *start);
+    size_t i = 0;
+    for (const char *c = text; *c != '\0'; c++) {
+        if (*c != '\n') start[i++] = tile_from_letter(*c);
+    }
+    automata_t *a = automata_create(setup, w, h, start);
+    free(start);
+    return a;
+}
+
+
+// whether a world encodes to exactly these bytes
+static bool encodes_to(const automata_t *a, const uint8_t *expected, size_t len)
+{
+    uint8_t *bytes = nullptr;
+    size_t got = 0;
+    if (a == nullptr || !automata_encode(a, &bytes, &got)) return false;
+    bool same = got == len && memcmp(bytes, expected, len) == 0;
+    if (!same) {
+        fprintf(stderr, "    got:");
+        for (size_t i = 0; i < got; i++) fprintf(stderr, " %02X", bytes[i]);
+        fprintf(stderr, "\n");
+    }
+    free(bytes);
+    return same;
+}
+
+
+static const setup_t PLAIN = { .origin = { 5, 7 }, .border = 0, .side_bits = 16, .background = T_EMPTY };
+
+
+static void test_layout(void)
+{
+    automata_t *a = create(PLAIN, "@M");
+    static const uint8_t example[] = { 0x01, 0x10, 0x00, 0x00, 0x05, 0x07, 0x00, 0x01, 0x07, 0x01, 0x05, 0x02, 0x3B };
+    check(encodes_to(a, example, sizeof example), "the example of FORMAT.md");
+    automata_free(a);
+
+    // two rows, the second two below the first; its stretches: x 5 (length 3, odd), gap to x 10
+    setup_t s = PLAIN;
+    s.border = 3;
+    s.origin = (pos_t){ 300, 7 };
+    a = create(s, "@.....\n......\nPNM..F");
+    static const uint8_t rows[] = {
+        0x01, 0x10, 0x00, 0x03, 0xAC, 0x02, 0x07, 0x00,     // border 3, origin (300, 7): 300 is AC 02
+        0x02,                                               // two rows
+        0x07, 0x01, 0xAC, 0x02, 0x01, 0x0B,                 // y 7: x 300, one cell: @
+        0x02, 0x02,                                         // y 9 (7 + 2), two stretches
+        0xAC, 0x02, 0x03, 0x21, 0x03,                       // x 300, three cells: P N | M (high bits 0)
+        0x02, 0x01, 0x04,                                   // gap 2 (303 -> 305), one cell: F
+    };
+    check(encodes_to(a, rows, sizeof rows), "rows, stretches, gaps, an odd length and a two-byte number");
+    automata_free(a);
+}
+
+
+static void test_background_and_grab(void)
+{
+    // in a matter world the matter is the background, and a carved empty cell is listed
+    setup_t s = PLAIN;
+    s.background = T_MATTER;
+    automata_t *a = create(s, "@.M");
+    static const uint8_t matter[] = { 0x01, 0x10, 0x03, 0x00, 0x05, 0x07, 0x00, 0x01, 0x07, 0x01, 0x05, 0x02, 0x0B };
+    check(encodes_to(a, matter, sizeof matter), "a matter world lists its empty cells, not its matter");
+    automata_free(a);
+
+    // a failed push to the right grabs the M
+    a = create(PLAIN, "@MM");
+    events_t e;
+    check(a != nullptr && automata_step_action(a, DIR_RIGHT, RULES_NORMAL, 0, &e) == STEP_OK, "the push fails and grabs");
+    static const uint8_t grab[] = {
+        0x01, 0x10, 0x00, 0x00, 0x05, 0x07,
+        0x04, 0x06, 0x07,                                   // grabbed by a push right (3 + 1), at (6, 7)
+        0x01, 0x07, 0x01, 0x05, 0x03, 0x3B, 0x03,
+    };
+    check(encodes_to(a, grab, sizeof grab), "the grab and its direction");
+    automata_free(a);
+}
+
+
+static void test_canonical(void)
+{
+    // the same world reached two ways: by a tick, and created as it is after that tick
+    automata_t *ticked = create(PLAIN, "@....\n.....\nP.N.P");
+    automata_t *made = create(PLAIN, "@....\n.....\n.PNP.");
+    events_t e;
+    uint8_t *a = nullptr, *b = nullptr;
+    size_t len_a = 0, len_b = 0;
+    bool ok = ticked != nullptr && made != nullptr && automata_step_world(ticked, 0, &e) == STEP_OK
+              && automata_encode(ticked, &a, &len_a) && automata_encode(made, &b, &len_b);
+    check(ok && len_a == len_b && memcmp(a, b, len_a) == 0, "the same world gives the same bytes, whatever its history");
+    free(a);
+    free(b);
+    automata_free(ticked);
+    automata_free(made);
+
+    automata_t *failed = create(PLAIN, "@");
+    failed->failed = true;
+    uint8_t *bytes = nullptr;
+    size_t len = 0;
+    check(!automata_encode(failed, &bytes, &len) && bytes == nullptr, "a failed automata is never encoded");
+    automata_free(failed);
+}
+
+
+int main(void)
+{
+    test_layout();
+    test_background_and_grab();
+    test_canonical();
+
+    if (failures > 0) {
+        fprintf(stderr, "snapshot: %zu of %zu checks FAILED\n", failures, checks);
+        return EXIT_FAILURE;
+    }
+    printf("snapshot: all %zu checks passed\n", checks);
+    return EXIT_SUCCESS;
+}

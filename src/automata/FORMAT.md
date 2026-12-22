@@ -1,0 +1,83 @@
+<!-- Generated and maintained by Claude; not reviewed by Jakubisek. -->
+# The world snapshot format
+
+What `automata_encode()` writes and `automata_decode()` reads: the state of one world, as an
+opaque piece of bytes inside a file the engine builds (the engine adds its own magic number,
+checksum, score, actions and the snapshot's length around it).
+
+Every version ever used is described here, newest first. A section is never edited once a
+newer version exists, so that converters (in `tools/`) can always read old snapshots.
+
+## Version 1
+
+The snapshot is canonical: the same world always gives the same bytes. It holds only what
+cannot be derived: the setup, the grab and every cell that differs from the background. The
+tile totals, the hash, the player's position and all working memory are rebuilt on decode. It
+does not depend on how the automata stores the world (the chunk size), so a snapshot from any
+build loads in any other.
+
+### Numbers
+
+`byte` is one byte. `varint` is an unsigned number of up to 64 bits in LEB128: seven bits per
+byte, least significant group first, the top bit of each byte set when another byte follows.
+So 0 to 127 take one byte, 300 is `AC 02`. A varint may not be longer than needed (no
+trailing `80` groups), and may not exceed what its field allows.
+
+### Tiles
+
+| value | tile | letter |
+|---|---|---|
+| 0 | empty | `.` |
+| 1 | positive force | `P` |
+| 2 | negative force | `N` |
+| 3 | matter | `M` |
+| 4 | fusion | `F` |
+| 5 | warp | `W` |
+| 6 | bonding | `B` |
+| 7 | generator | `G` |
+| 8 | score | `S` |
+| 9 | corrosion | `C` |
+| 10 | border | `#` |
+| 11 | player | `@` |
+
+### Layout
+
+| field | type | meaning |
+|---|---|---|
+| version | byte | 1 |
+| side bits | byte | the world is 2^side bits cells on each side (1 to 32) |
+| background | byte | the tile of every cell not listed: empty (0) or matter (3) |
+| border | varint | the width of the border band on each side of the seam |
+| origin x, origin y | varint, varint | the setup's origin |
+| grab | byte | 0 if the player holds nothing, else 1 + the direction of the failed push that grabbed (up 1, down 2, left 3, right 4) |
+| grab x, grab y | varint, varint | only if grab is not 0: where the grabbed tile is |
+| rows | varint | how many rows hold listed cells |
+| each row | | see below |
+
+A row lists, from left to right, every cell of one line that differs from the background, as
+stretches of neighbouring cells. Rows come in order of increasing y and stretches in order of
+increasing x, in the world's own coordinates (0 to 2^side bits − 1, no wrapping), so every
+distance below is positive or zero.
+
+| field | type | meaning |
+|---|---|---|
+| dy | varint | the row's y minus the previous row's y (the first row: its y itself) |
+| stretches | varint | how many stretches the row has (at least 1) |
+| each stretch: dx | varint | the gap: the stretch's first x minus the end of the previous stretch (the first stretch: its x itself); the end of a stretch is the x right after its last cell |
+| each stretch: length | varint | how many cells the stretch has (at least 1) |
+| each stretch: tiles | ⌈length / 2⌉ bytes | the cells' tiles, two per byte, the first in the low four bits; an odd length leaves the last high four bits 0 |
+
+Two stretches of one row never touch (dx is at least 1 after the first stretch), and no
+listed tile equals the background. Nothing follows the last row.
+
+### Example
+
+A world of side bits 16, empty background, no border, origin (5, 7), the player on the origin
+and matter right of it, nothing grabbed:
+
+```
+01 10 00 00 05 07 00   version 1, side bits 16, background empty, border 0, origin (5, 7), no grab
+01                     one row
+07 01                  y = 7, one stretch
+05 02 3B               x = 5, two cells: @ (11, low bits) and M (3, high bits)
+```
