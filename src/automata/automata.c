@@ -90,6 +90,7 @@ void automata_free(automata_t *a)
     contests_free(&a->contests);
     moving_free(&a->moving);
     spawning_free(&a->spawning);
+    corrosion_free(&a->corrosion);
     free(a);
 }
 
