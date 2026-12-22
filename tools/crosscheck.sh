@@ -8,7 +8,9 @@
 #     three periods for a machine if that is more), after the player's
 #     actions of WORLD.keys if there is one,
 #   - for a machine, that the world after one period (a warm-up) is the same
-#     after two and after three periods.
+#     after two and after three periods,
+#   - that the same run, with the automata replaced after every step by one
+#     decoded from its own snapshot, gives exactly the same listing.
 #   tools/crosscheck.sh RUN_WORLD      (make crosscheck builds and passes it)
 cd "$(dirname "$0")/.." || exit 1
 RUN=${1:?usage: tools/crosscheck.sh RUN_WORLD}
@@ -44,6 +46,8 @@ for f in tests/worlds/*.txt tests/worlds/machines/*.txt; do
     if [ -f "${f%.txt}.keys" ]; then keys=$(cat "${f%.txt}.keys"); fi
     "$RUN" "$f" --cells "$ticks" -i "$keys" > "$tmp.cells" 2>&1
     same "$f" "$(python3 tools/esk_rules.py "$f" --cells "$ticks" -i "$keys" 2>&1)" "$(cat "$tmp.cells")" "first $ticks ticks" || ok=0
+
+    same "$f" "$(cat "$tmp.cells")" "$("$RUN" "$f" --cells "$ticks" -i "$keys" --reload 2>&1)" "reloaded after every step" || ok=0
 
     if [ -n "$period" ]; then
         first=$(tick_block "$tmp.cells" "$period")

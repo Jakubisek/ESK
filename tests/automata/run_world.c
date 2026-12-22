@@ -19,6 +19,11 @@
 //           file coordinates, sorted by y, then x. The player a world without
 //           one gets is left out, since the evaluator has none.
 //
+// --reload  (after the other options) after every step, the automata is
+//           replaced by one decoded from its own snapshot. The snapshot must
+//           decode, encode to the same bytes again and keep the hash, or the
+//           runner fails; the listing must then not change at all.
+//
 // The world file format is described in tests/worlds/README.md.
 
 #include <stdio.h>
@@ -230,7 +235,28 @@ static bool key_dir(char key, dir_t *dir)
     The --cells listing: the keys first (actions, and ticks for '.'), then ticks until there
     were `ticks` of them, printing every tile after each step.
 */
-static void print_cells(automata_t *a, const start_t *s, unsigned long ticks, const char *keys)
+/*
+    Replaces the automata by one decoded from its snapshot, and checks that nothing was lost:
+    the new one encodes to the same bytes and has the same hash.
+*/
+static automata_t *reload(automata_t *a)
+{
+    uint8_t *bytes = nullptr, *again = nullptr;
+    size_t len = 0, len_again = 0;
+    if (!automata_encode(a, &bytes, &len)) fail("encoding failed", nullptr);
+    automata_t *b = automata_decode(bytes, len);
+    if (b == nullptr) fail("a snapshot was refused", nullptr);
+    if (!automata_encode(b, &again, &len_again)) fail("encoding failed", nullptr);
+    if (len != len_again || memcmp(bytes, again, len) != 0) fail("a decoded snapshot encodes differently", nullptr);
+    if (automata_hash(a) != automata_hash(b)) fail("a decoded snapshot has a different hash", nullptr);
+    free(bytes);
+    free(again);
+    automata_free(a);
+    return b;
+}
+
+
+static automata_t *print_cells(automata_t *a, const start_t *s, unsigned long ticks, const char *keys, bool reloads)
 {
     pos_t corner = start_corner(a, s);
     cell_t *cells = nullptr;
@@ -248,6 +274,7 @@ static void print_cells(automata_t *a, const start_t *s, unsigned long ticks, co
                                       : automata_step_world(a, UINT64_MAX, &events);
         if (status != STEP_OK) fail("a step failed", status == STEP_OUT_OF_MEMORY ? "out of memory" : "invalid state");
         score += events.destroyed[T_SCORE];
+        if (reloads) a = reload(a);
 
         size_t count = 0;
         world_cursor_t cursor = { 0 };
@@ -270,16 +297,19 @@ static void print_cells(automata_t *a, const start_t *s, unsigned long ticks, co
         for (size_t i = 0; i < count; i++) printf("%lld %lld %c\n", (long long)cells[i].x, (long long)cells[i].y, tile_letter(cells[i].tile));
     }
     free(cells);
+    return a;
 }
 
 
 int main(int argc, char **argv)
 {
     bool wishes = argc == 3 && strcmp(argv[2], "--wishes") == 0;
-    bool cells = (argc == 4 || (argc == 6 && strcmp(argv[4], "-i") == 0)) && strcmp(argv[2], "--cells") == 0;
+    bool reloads = argc > 4 && strcmp(argv[argc - 1], "--reload") == 0;
+    int args = reloads ? argc - 1 : argc;
+    bool cells = (args == 4 || (args == 6 && strcmp(argv[4], "-i") == 0)) && strcmp(argv[2], "--cells") == 0;
     if (!wishes && !cells) {
         fprintf(stderr, "usage: run_world WORLD.txt --wishes\n"
-                        "       run_world WORLD.txt --cells TICKS [-i KEYS]\n");
+                        "       run_world WORLD.txt --cells TICKS [-i KEYS] [--reload]\n");
         return EXIT_FAILURE;
     }
     char *text = read_file(argv[1]);
@@ -294,7 +324,7 @@ int main(int argc, char **argv)
     if (a == nullptr) fail("the automata refused the world", argv[1]);
 
     if (wishes) print_wishes(a, &s);
-    else print_cells(a, &s, strtoul(argv[3], nullptr, 10), argc == 6 ? argv[5] : "");
+    else a = print_cells(a, &s, strtoul(argv[3], nullptr, 10), args == 6 ? argv[5] : "", reloads);
     automata_free(a);
     return EXIT_SUCCESS;
 }
