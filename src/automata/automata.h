@@ -96,6 +96,10 @@ setup_t automata_setup(const automata_t *a);
  * @return false after a failed step, or if memory ran out (nothing is then allocated)
  */
 bool automata_encode(const automata_t *a, uint8_t **out, size_t *len);
-automata_t *automata_decode(const uint8_t *in, size_t len);   ///< NULL if invalid
+/**
+ * Creates a world from a snapshot of any format version described in src/automata/FORMAT.md.
+ * @return the world, or NULL if the snapshot is invalid (it is never trusted) or memory ran out
+ */
+automata_t *automata_decode(const uint8_t *in, size_t len);
 
 #endif // AUTOMATA_H

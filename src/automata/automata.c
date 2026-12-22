@@ -171,6 +171,12 @@ bool automata_encode(const automata_t *a, uint8_t **out, size_t *len)
 }
 
 
+automata_t *automata_decode(const uint8_t *in, size_t len)
+{
+    return snapshot_decode(in, len);
+}
+
+
 tile_t automata_get(const automata_t *a, pos_t p)
 {
     return world_get(&a->world, p);

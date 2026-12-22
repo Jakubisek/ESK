@@ -13,8 +13,9 @@ newer version exists, so that converters (in `tools/`) can always read old snaps
 The snapshot is canonical: the same world always gives the same bytes. It holds only what
 cannot be derived: the setup, the grab and every cell that differs from the background. The
 tile totals, the hash, the player's position and all working memory are rebuilt on decode. It
-does not depend on how the automata stores the world (the chunk size), so a snapshot from any
-build loads in any other.
+does not depend on how the automata stores the world (the chunk size), so a snapshot from one
+build loads in any other that can create a world of its size at all (a build's chunks may not
+be larger than the world).
 
 ### Numbers
 
@@ -69,6 +70,21 @@ distance below is positive or zero.
 
 Two stretches of one row never touch (dx is at least 1 after the first stretch), and no
 listed tile equals the background. Nothing follows the last row.
+
+### Decoding refuses
+
+A snapshot comes from outside, so decoding trusts nothing and refuses (gives no world) when:
+- the version is unknown, the bytes end early, or bytes are left over after the last row,
+- a varint is longer than needed or larger than its field allows,
+- the setup is one `automata_create()` would refuse (side bits, border, background),
+- the grab byte is above 4, or a grab position is outside the world,
+- a row is not strictly below the previous one, or has no stretches,
+- a stretch is empty, touches the previous one, or runs past the edge of the world,
+- a tile value is 12 or more, equals the background, or lies in the border band,
+- the high four bits after an odd stretch's last tile are not 0,
+- the world does not hold exactly one player,
+- the grabbed cell holds nothing a failed push could have grabbed (empty, the player, or an
+  immovable tile).
 
 ### Example
 

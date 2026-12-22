@@ -2,6 +2,7 @@
 #include "automata/internal/state.h"
 #include "automata/internal/util.h"
 #include "automata/internal/world.h"
+#include "automata/tiles.h"
 
 #include <stdlib.h>
 
@@ -178,4 +179,159 @@ bool snapshot_encode(const automata_t *a, uint8_t **out, size_t *len)
     *out = o.bytes;
     *len = o.len;
     return true;
+}
+
+
+/*
+    The bytes still to read. A read past the end, or a number that breaks the format, sets
+    `failed`, and every later read gives 0, so the decoder checks once per step, not per read.
+*/
+typedef struct {
+    const uint8_t *bytes;
+    size_t len;
+    size_t at;
+    bool failed;
+} input_t;
+
+
+static uint8_t get_byte(input_t *in)
+{
+    if (in->failed || in->at >= in->len) {
+        in->failed = true;
+        return 0;
+    }
+    return in->bytes[in->at++];
+}
+
+
+/*
+    LEB128, as written by put_varint(). A number must be written in as few bytes as it needs
+    (so every number has exactly one form, which keeps snapshots canonical) and must fit in 64
+    bits.
+*/
+static uint64_t get_varint(input_t *in)
+{
+    uint64_t value = 0;
+    for (unsigned shift = 0; shift < 64; shift += 7) {
+        uint8_t byte = get_byte(in);
+        if (in->failed) return 0;
+        uint64_t group = byte & 0x7f;
+        if (shift == 63 && group > 1) break;           // more than 64 bits
+        value |= group << shift;
+        if (!(byte & 0x80)) {
+            if (byte == 0 && shift > 0) break;          // a needless last group
+            return value;
+        }
+    }
+    in->failed = true;
+    return 0;
+}
+
+
+// a varint that must not exceed `max`
+static uint64_t get_bounded(input_t *in, uint64_t max)
+{
+    uint64_t value = get_varint(in);
+    if (value > max) in->failed = true;
+    return in->failed ? 0 : value;
+}
+
+
+/*
+    One listed cell: its tile must be a real tile that differs from the background, and the
+    cell must lie outside the border band (the band is not part of what a snapshot lists).
+*/
+static bool put_cell(automata_t *a, coord_t x, coord_t y, uint8_t tile)
+{
+    world_t *world = &a->world;
+    pos_t pos = { x, y };
+    if (tile >= T_COUNT || tile == world->setup.background || world_in_band(world, pos)) return false;
+    return world_set(world, pos, (tile_t)tile);
+}
+
+
+/*
+    The rows, each checked as it is read: a row strictly below the previous one, at least one
+    stretch, stretches that neither touch nor run past the edge of the world, and a final
+    tile byte of an odd stretch whose unused high bits are 0.
+*/
+static bool get_rows(input_t *in, automata_t *a)
+{
+    uint64_t side = (uint64_t)a->world.mask + 1;
+    uint64_t rows = get_varint(in);
+    uint64_t y = 0;
+    for (uint64_t row = 0; row < rows && !in->failed; row++) {
+        uint64_t dy = get_bounded(in, side);
+        if (in->failed || (row > 0 && dy == 0)) return false;
+        y += dy;
+        uint64_t stretches = get_varint(in);
+        if (in->failed || y >= side || stretches == 0) return false;
+
+        uint64_t end = 0;
+        for (uint64_t s = 0; s < stretches && !in->failed; s++) {
+            uint64_t dx = get_bounded(in, side);
+            uint64_t length = get_bounded(in, side);
+            if (in->failed || (s > 0 && dx == 0) || length == 0 || end + dx + length > side) return false;
+            uint64_t x = end + dx;
+            for (uint64_t i = 0; i < length; i += 2) {
+                uint8_t byte = get_byte(in);
+                if (in->failed) return false;
+                if (!put_cell(a, (coord_t)(x + i), (coord_t)y, byte & 0x0f)) return false;
+                if (i + 1 < length && !put_cell(a, (coord_t)(x + i + 1), (coord_t)y, byte >> 4)) return false;
+                if (i + 1 == length && (byte >> 4) != 0) return false;
+            }
+            end = x + length;
+        }
+    }
+    return !in->failed;
+}
+
+
+/*
+    Everything after the setup, into an automata whose world is initialised: the grab, the rows,
+    and finally the world as a whole: no byte left over, exactly one player, and a grab only on
+    a tile a failed push could have grabbed.
+*/
+static bool decode_world(input_t *in, automata_t *a, uint8_t grab)
+{
+    if (grab != 0) {
+        a->grabbing = true;
+        a->grab_dir = (dir_t)(grab - 1);
+        a->grab.x = (coord_t)get_bounded(in, a->world.mask);
+        a->grab.y = (coord_t)get_bounded(in, a->world.mask);
+    }
+    if (in->failed || !get_rows(in, a) || in->at != in->len) return false;
+    if (world_total(&a->world, T_PLAYER) != 1) return false;
+    if (!a->grabbing) return true;
+    tile_t held = world_get(&a->world, a->grab);
+    return held != T_EMPTY && held != T_PLAYER && tile_is(held, TAG_MOVABLE);
+}
+
+
+/*
+    Version 1 (FORMAT.md): the setup first, which goes through the same checks as for
+    automata_create() (world_init()), then the rest of the world.
+*/
+automata_t *snapshot_decode(const uint8_t *bytes, size_t len)
+{
+    input_t in = { .bytes = bytes, .len = len };
+    if (get_byte(&in) != VERSION) return nullptr;
+
+    setup_t setup = { 0 };
+    setup.side_bits = get_byte(&in);
+    setup.background = (tile_t)get_byte(&in);
+    setup.border = (coord_t)get_bounded(&in, UINT32_MAX);
+    setup.origin.x = (coord_t)get_bounded(&in, UINT32_MAX);
+    setup.origin.y = (coord_t)get_bounded(&in, UINT32_MAX);
+    uint8_t grab = get_byte(&in);
+    if (in.failed || grab > 4) return nullptr;
+
+    automata_t *a = malloc(sizeof *a);
+    if (a == nullptr) return nullptr;
+    *a = (automata_t){ 0 };
+    if (!world_init(&a->world, setup) || !decode_world(&in, a, grab)) {
+        automata_free(a);
+        return nullptr;
+    }
+    return a;
 }
