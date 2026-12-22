@@ -75,7 +75,7 @@ test: check-includes $(AUTOMATA_TESTS)
 	@for t in $(AUTOMATA_TESTS); do $$t || exit 1; done
 
 crosscheck: $(RUN_WORLD)
-	@tools/crosscheck.sh $(RUN_WORLD)
+	@sh tools/crosscheck.sh $(RUN_WORLD)
 
 # src/automata/internal is private to the automata: anything else under src/ that
 # includes it fails the build (the tests may, they test the internals on purpose)
