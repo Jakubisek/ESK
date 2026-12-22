@@ -51,6 +51,8 @@ static bool look(automata_t *a, pos_t pos, tile_t tile, dir_t dir)
 bool find_interactions(automata_t *a)
 {
     a->interactions.count = 0;
+    // no force block, no interaction: skip the walk
+    if (world_total(&a->world, T_POS) == 0 && world_total(&a->world, T_NEG) == 0) return true;
 
     world_cursor_t cursor = { 0 };
     pos_t pos;

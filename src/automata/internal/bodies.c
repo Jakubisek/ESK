@@ -97,6 +97,7 @@ bool bodies_build(const world_t *world, const dir_t *cut, bodies_t *bodies)
     if (first == nullptr) return false;
     bodies->first = first;
     first[0] = 0;
+    if (world_total(world, T_BOND) == 0) return true;   // no bonding block, no body: skip the walk
 
     world_cursor_t cursor = { 0 };
     pos_t pos;

@@ -32,6 +32,7 @@ bool corrode(automata_t *a, events_t *events)
     world_t *world = &a->world;
     hmap_clear(&c->seen);
     c->count = 0;
+    if (world_total(world, T_CORR) == 0) return true;   // no corrosion to spread: skip the walk
 
     world_cursor_t cursor = { 0 };
     pos_t pos;

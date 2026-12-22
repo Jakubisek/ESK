@@ -47,6 +47,10 @@ typedef struct {
     uint64_t totals[T_COUNT];       ///< how many cells hold each tile (see world_init())
     pos_t player;                   ///< where T_PLAYER was last written
     uint64_t hash;                  ///< see world_set()
+    // ---- a cache of the last chunk looked up (see find_chunk() in world.c) ----
+    bool cached;                    ///< whether the two fields below hold a lookup
+    uint64_t cached_key;            ///< the chunk key of the last lookup
+    chunk_t *cached_chunk;          ///< its chunk, or nullptr if that chunk is untouched
 } world_t;
 
 

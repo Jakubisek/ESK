@@ -244,10 +244,37 @@ static void test_totals_wrap(void)
 }
 
 
+/*
+    The last chunk looked up is remembered, also when it is untouched. Writing a cell creates or
+    frees chunks, and a read right after must still see the truth: a remembered "untouched"
+    must not hide a chunk just created, nor a remembered chunk outlive its freeing.
+*/
+static void test_chunk_cache(void)
+{
+    world_t world;
+    world_init(&world, (setup_t){ .side_bits = 16, .background = T_EMPTY });
+    pos_t a = { 1000, 1000 }, b = { 1001, 1000 };       // two cells of one chunk
+    bool ok = world_get(&world, a) == T_EMPTY;          // remembers the chunk as untouched
+    ok = ok && world_set(&world, b, T_MATTER) && world_get(&world, b) == T_MATTER;
+    ok = ok && world_get(&world, a) == T_EMPTY;         // remembers the new chunk
+    ok = ok && world_set(&world, b, T_EMPTY) && world_get(&world, b) == T_EMPTY && world_get(&world, a) == T_EMPTY;
+    check(ok && world_chunk_count(&world) == 0, "reads right after a chunk is created or freed see the change");
+
+    // a remembered chunk, then a read elsewhere, then back: always the right chunk
+    pos_t far = { 5000, 5000 };
+    ok = world_set(&world, a, T_POS) && world_set(&world, far, T_NEG);
+    ok = ok && world_get(&world, a) == T_POS && world_get(&world, far) == T_NEG && world_get(&world, b) == T_EMPTY
+         && world_get(&world, a) == T_POS;
+    check(ok, "reads that switch between chunks see each chunk's own cells");
+    world_free(&world);
+}
+
+
 int main(void)
 {
     test_rejected_setups();
     test_totals_wrap();
+    test_chunk_cache();
     test_setup((setup_t){ .side_bits = 16, .border = 8, .background = T_MATTER }, "2^16, border 8, matter");
     test_setup((setup_t){ .side_bits = 32, .border = 0, .background = T_EMPTY }, "2^32, no border, empty");
     test_setup((setup_t){ .side_bits = 32, .border = 3, .background = T_EMPTY }, "2^32, border 3, empty");

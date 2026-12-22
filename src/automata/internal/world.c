@@ -18,12 +18,34 @@ static size_t cell_index(pos_t pos)
 }
 
 
-// the chunk holding `pos`, or nullptr if that chunk is untouched
+/*
+    The chunk holding `pos`, or nullptr if that chunk is untouched. Reads come in runs along
+    rows, bodies and corridors, so most of them land in the chunk of the read before; the last
+    lookup is remembered (untouched chunks too) and a repeat costs no hash map lookup.
+
+    Remembering changes nothing a reader can see, so readers keep a const world: the cache is
+    written through a cast. That is allowed because no world_t is ever defined const, only
+    pointed to as const. Creating or freeing a chunk forgets the cache (see forget_chunk()).
+*/
 static chunk_t *find_chunk(const world_t *world, pos_t pos)
 {
+    uint64_t key = chunk_key(pos);
+    if (world->cached && world->cached_key == key) return world->cached_chunk;
+
     uint64_t value;
-    if (!hmap_get(&world->chunks, chunk_key(pos), &value)) return nullptr;
-    return (chunk_t *)(uintptr_t)value;
+    chunk_t *chunk = hmap_get(&world->chunks, key, &value) ? (chunk_t *)(uintptr_t)value : nullptr;
+    world_t *cache = (world_t *)world;
+    cache->cached = true;
+    cache->cached_key = key;
+    cache->cached_chunk = chunk;
+    return chunk;
+}
+
+
+// the chunks changed, so the remembered lookup may be wrong
+static void forget_chunk(world_t *world)
+{
+    world->cached = false;
 }
 
 
@@ -48,6 +70,7 @@ static chunk_t *create_chunk(world_t *world, pos_t pos)
         free(chunk);
         return nullptr;
     }
+    forget_chunk(world);
     return chunk;
 }
 
@@ -196,6 +219,7 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
     if (chunk->changed == 0) {
         hmap_remove(&world->chunks, chunk_key(pos));
         free(chunk);
+        forget_chunk(world);
     }
     return true;
 }
