@@ -17,8 +17,17 @@
     emptied), and only then placed on its landing cell, so the order of the moves never
     matters. A tile that several winners of one motion move is moved once.
 
-    TODO: stage 2 does not fuse yet (next patch); until then a fusion block must not land on
-    anything.
+    Fusion happens in stage 2, between lifting and placing, so it sees the world after stage 1,
+    with the tiles of stage 2 lifted: a tile that stage 1 moved in front of a fusion block is a
+    victim, and a tile moving away in stage 2 is not. For every moving fusion block:
+    - its near victim is the cell it lands on, if that holds a fusible tile,
+    - its far victim is the next cell in the same direction, if the block has a near victim
+        and that cell holds a fusible tile too.
+    Every near victim is destroyed. A far victim of exactly one fusion block, that is not a
+    near victim itself, turns into the recipe product of the pair (near, far), if the pair has
+    a recipe (tile_recipe()); otherwise it stays. A fusion block that destroyed corrosion
+    becomes a score block once placed. Every destroyed, created and converted tile is counted
+    in the tick's events.
 */
 
 /**
@@ -27,7 +36,17 @@
 typedef struct {
     pos_t to;           ///< where it lands
     tile_t tile;        ///< what it is
+    dir_t dir;          ///< the way it moves
 } lifted_t;
+
+/**
+    A far victim, and the fusion blocks that reach it.
+*/
+typedef struct {
+    pos_t at;           ///< the far victim's cell
+    tile_t near;        ///< the near victim in front of it (for a single block, the recipe's other half)
+    size_t blocks;      ///< how many fusion blocks have it as their far victim
+} far_t;
 
 /**
     The working memory of the moving phase.
@@ -41,16 +60,25 @@ typedef struct {
     size_t lifted_count;
     size_t lifted_cap;
     hmap_t seen;        ///< the cells already lifted in the stage being moved
+    hmap_t near;        ///< stage 2: a near victim's cell -> the victim tile
+    far_t *far;         ///< stage 2: every far victim
+    size_t far_count;
+    size_t far_cap;
+    hmap_t far_index;   ///< stage 2: a far victim's cell -> its number in far
+    size_t *ate_corrosion;  ///< stage 2: the lifted fusion blocks that destroyed corrosion
+    size_t ate_count;
+    size_t ate_cap;
 } moving_t;
 
 
 /**
- * Moves the tiles of every wish that won its contests.
+ * Moves the tiles of every wish that won its contests, and fuses.
  *
  * @param a the automata, with this tick's contests held (hold_contests())
+ * @param events the tick's events, to which every destroyed and created tile is added
  * @return true on success, false if memory ran out (the world may then be half moved)
  */
-bool move_tiles(automata_t *a);
+bool move_tiles(automata_t *a, events_t *events);
 
 
 /**

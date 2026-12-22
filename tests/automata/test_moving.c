@@ -1,6 +1,7 @@
 /*
     Tests for automata/internal/moving: hand-made worlds, each with the world one tick of moving
-    should leave, and the stage every winner moves in. The expected worlds are the evaluator's.
+    should leave, the stage every winner moves in, and the tiles fusion destroys and creates.
+    The expected worlds are the evaluator's.
 */
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +28,10 @@ static void check(bool ok, const char *what)
     failures++;
     if (failures <= 10) fprintf(stderr, "FAILED: %s\n", what);
 }
+
+
+// the events of the last world make() moved
+static events_t last_events;
 
 
 static const pos_t CORNER = { 100, 100 };
@@ -63,7 +68,8 @@ static automata_t *make(const char *text)
         return nullptr;
     }
     step_cache_reset(&a->steps);
-    if (!decide_wishes(a) || !hold_contests(a) || !move_tiles(a)) {
+    last_events = (events_t){ 0 };
+    if (!decide_wishes(a) || !hold_contests(a) || !move_tiles(a, &last_events)) {
         automata_free(a);
         return nullptr;
     }
@@ -141,10 +147,51 @@ static void test_stages(void)
 }
 
 
+/*
+    Checks the counts of destroyed and created tiles of the last world moved, given as text:
+    every letter is one tile of that kind (so "MM" is two matter blocks); all other counts must
+    be zero.
+*/
+static bool events_are(const char *destroyed, const char *created)
+{
+    uint64_t expected_destroyed[T_COUNT] = { 0 }, expected_created[T_COUNT] = { 0 };
+    for (const char *c = destroyed; *c != '\0'; c++) expected_destroyed[tile_from_letter(*c)]++;
+    for (const char *c = created; *c != '\0'; c++) expected_created[tile_from_letter(*c)]++;
+    for (tile_t t = 0; t < T_COUNT; t++) {
+        if (last_events.destroyed[t] != expected_destroyed[t] || last_events.created[t] != expected_created[t]) return false;
+    }
+    return true;
+}
+
+
+static void test_fusion(void)
+{
+    expect_world("fusion blocks destroy their near victims", "MFNNFM", ".FN..NF.");
+    check(events_are("MM", ""), "two matter blocks destroyed");
+
+    // M + M is N: each far M turns into N
+    expect_world("a far victim turns into the recipe product", "MMFNNFMM", ".NFN..NFN.");
+    check(events_are("MMMM", "NN"), "two near M destroyed, two far M converted into N");
+
+    expect_world("a fusion block that destroys corrosion becomes a score block", "CFNNFC", ".SN..NS.");
+    check(events_are("CCFF", "SS"), "two C destroyed, two F turned into S");
+
+    // the N at (4,0) carries the N at (3,0), and both move the F at (2,0): it is one block
+    // reaching the far M, so N + M is P
+    expect_world("a fusion block moved by two winners of one motion counts once", "MNFNNNFF", ".PFNN.NFF.");
+    check(events_are("NM", "P"), "the near N destroyed, the far M converted into P");
+
+    // the P at (3,0) pushes the F at (4,0) onto the N at (5,0), which moves up in stage 1
+    expect_world("a tile moving away in stage 1 is no victim", "MFPPFN\n..M.MN", ".FP..PF.\n...M.M..");
+    check(events_are("M", ""), "only the near M on the left is destroyed");
+}
+
+
 int main(void)
 {
     test_moves();
     test_stages();
+    test_fusion();
 
     if (failures > 0) {
         fprintf(stderr, "moving: %zu of %zu checks FAILED\n", failures, checks);
