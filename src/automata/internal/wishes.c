@@ -4,7 +4,6 @@
 #include "automata/internal/state.h"
 #include "automata/internal/steps.h"
 #include "automata/internal/util.h"
-#include "automata/tiles.h"
 
 #include <assert.h>
 #include <stdlib.h>

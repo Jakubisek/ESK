@@ -15,7 +15,6 @@
 #include "automata/internal/spawning.h"
 #include "automata/internal/state.h"
 #include "automata/internal/steps.h"
-#include "automata/internal/util.h"
 #include "automata/internal/wishes.h"
 
 static size_t failures = 0;
