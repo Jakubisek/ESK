@@ -87,6 +87,7 @@ void automata_free(automata_t *a)
     interactions_free(&a->interactions);
     step_cache_free(&a->steps);
     wishes_free(&a->wishes);
+    contests_free(&a->contests);
     free(a);
 }
 

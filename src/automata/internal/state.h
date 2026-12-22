@@ -3,6 +3,7 @@
 
 #include "automata/automata.h"
 #include "automata/internal/bodies.h"
+#include "automata/internal/contests.h"
 #include "automata/internal/interact.h"
 #include "automata/internal/steps.h"
 #include "automata/internal/wishes.h"
@@ -32,6 +33,7 @@ struct automata {
     interactions_t interactions;    ///< find_interactions(): the force pairs of this tick
     step_cache_t steps;             ///< step_of(): the steps of this tick, by mover and direction
     wishes_t wishes;                ///< decide_wishes(): the wishes of this tick
+    contests_t contests;            ///< hold_contests(): the outcome of every wish of this tick
 };
 
 #endif // STATE_H
