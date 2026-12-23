@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "automata/tiles.h"
 #include "automata/internal/util.h"
 #include "automata/internal/world.h"
 
@@ -270,11 +271,44 @@ static void test_chunk_cache(void)
 }
 
 
+/*
+    The sets of tracked tiles must always hold exactly the cells holding that tile: after random
+    writes (overwriting, changing back, freeing chunks), in an empty and a matter world.
+*/
+static void test_tracked(tile_t background)
+{
+    world_t world;
+    world_init(&world, (setup_t){ .side_bits = 16, .background = background });
+    static const char palette[] = "PNBCMGF..";
+    bool ok = true;
+    for (int i = 0; i < 4000; i++) {
+        pos_t pos = { (coord_t)(rng_next() % 96), (coord_t)(rng_next() % 96) };
+        ok = ok && world_set(&world, pos, tile_from_letter(palette[rng_next() % (sizeof palette - 1)]));
+    }
+    for (tile_t t = 0; t < T_COUNT && ok; t++) {
+        if (!world_tracks(t)) continue;
+        size_t cursor = 0;
+        uint64_t visited = 0;
+        pos_t pos;
+        while (world_next_of(&world, t, &cursor, &pos)) {
+            visited++;
+            if (world_get(&world, pos) != t) ok = false;
+        }
+        if (visited != world_total(&world, t)) ok = false;
+    }
+    check(ok, background == T_EMPTY ? "tracked sets hold exactly their tiles (empty world)"
+                                    : "tracked sets hold exactly their tiles (matter world)");
+    world_free(&world);
+}
+
+
 int main(void)
 {
     test_rejected_setups();
     test_totals_wrap();
     test_chunk_cache();
+    test_tracked(T_EMPTY);
+    test_tracked(T_MATTER);
     test_setup((setup_t){ .side_bits = 16, .border = 8, .background = T_MATTER }, "2^16, border 8, matter");
     test_setup((setup_t){ .side_bits = 32, .border = 0, .background = T_EMPTY }, "2^32, no border, empty");
     test_setup((setup_t){ .side_bits = 32, .border = 3, .background = T_EMPTY }, "2^32, border 3, empty");

@@ -51,16 +51,16 @@ static bool look(automata_t *a, pos_t pos, tile_t tile, dir_t dir)
 bool find_interactions(automata_t *a)
 {
     a->interactions.count = 0;
-    // no force block, no interaction: skip the walk
-    if (world_total(&a->world, T_POS) == 0 && world_total(&a->world, T_NEG) == 0) return true;
 
-    world_cursor_t cursor = { 0 };
-    pos_t pos;
-    tile_t tile;
-    while (world_next(&a->world, &cursor, &pos, &tile)) {
-        if (tile != T_POS && tile != T_NEG) continue;
-        // only look right or down, because that is the canonical orientation
-        if (!look(a, pos, tile, DIR_RIGHT) || !look(a, pos, tile, DIR_DOWN)) return false;
+    // the world keeps the positions of both kinds, so only force blocks are visited
+    static const tile_t kinds[] = { T_POS, T_NEG };
+    for (size_t k = 0; k < 2; k++) {
+        size_t cursor = 0;
+        pos_t pos;
+        while (world_next_of(&a->world, kinds[k], &cursor, &pos)) {
+            // only look right or down, because that is the canonical orientation
+            if (!look(a, pos, kinds[k], DIR_RIGHT) || !look(a, pos, kinds[k], DIR_DOWN)) return false;
+        }
     }
     return true;
 }

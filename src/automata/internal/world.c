@@ -117,6 +117,7 @@ void world_free(world_t *world)
         free((chunk_t *)(uintptr_t)chunks->values[i]);
     }
     hmap_free(&world->chunks);
+    for (tile_t t = 0; t < T_COUNT; t++) hmap_free(&world->tracked[t]);
     *world = (world_t){ 0 };
 }
 
@@ -190,17 +191,22 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
 
     tile_t background = world_background(world, pos);
     chunk_t *chunk = find_chunk(world, pos);
-    if (chunk == nullptr) {
-        if (tile == background) return true;   // stays untouched
-        chunk = create_chunk(world, pos);
-        if (chunk == nullptr) return false;
-    }
-
-    tile_t *cell = &chunk->cells[cell_index(pos)];
-    tile_t old = *cell;
+    tile_t old = chunk != nullptr ? chunk->cells[cell_index(pos)] : background;
 
     // no actual change in the chunk
     if (old == tile) return true;
+
+    // the only steps that can fail come first, so a failed write leaves the world as it was
+    if (world_tracks(tile) && !hmap_put(&world->tracked[tile], pos_key(pos), 0)) return false;
+    if (chunk == nullptr) {
+        chunk = create_chunk(world, pos);
+        if (chunk == nullptr) {
+            if (world_tracks(tile)) hmap_remove(&world->tracked[tile], pos_key(pos));
+            return false;
+        }
+    }
+    if (world_tracks(old)) hmap_remove(&world->tracked[old], pos_key(pos));
+    tile_t *cell = &chunk->cells[cell_index(pos)];
 
     if (old == background) chunk->changed++;
     if (tile == background) chunk->changed--;
@@ -256,6 +262,18 @@ bool world_next(const world_t *world, world_cursor_t *cursor, pos_t *pos, tile_t
         cursor->cell = 0;
         cursor->slot++;
     }
+}
+
+
+// a tracked tile's set holds the positions as keys; the walk follows the set's slots
+bool world_next_of(const world_t *world, tile_t tile, size_t *cursor, pos_t *pos)
+{
+    const hmap_t *set = &world->tracked[tile];
+    size_t slot = hmap_next(set, *cursor);
+    if (slot >= set->cap) return false;
+    *pos = key_pos(set->keys[slot]);
+    *cursor = slot + 1;
+    return true;
 }
 
 

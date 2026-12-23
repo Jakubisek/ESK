@@ -47,6 +47,7 @@ typedef struct {
     uint64_t totals[T_COUNT];       ///< how many cells hold each tile (see world_init())
     pos_t player;                   ///< where T_PLAYER was last written
     uint64_t hash;                  ///< see world_set()
+    hmap_t tracked[T_COUNT];        ///< for each tracked tile (world_tracks()): the positions holding it
     // ---- a cache of the last chunk looked up (see find_chunk() in world.c) ----
     bool cached;                    ///< whether the two fields below hold a lookup
     uint64_t cached_key;            ///< the chunk key of the last lookup
@@ -182,6 +183,36 @@ bool world_set(world_t *world, pos_t pos, tile_t tile);
  * @return the number of cells (exact in any world that holds a player)
  */
 uint64_t world_total(const world_t *world, tile_t tile);
+
+
+/**
+ * Whether the world keeps the positions of a tile in a set (world_next_of()). These are the
+ * tiles whose phases start from every one of them: force blocks (interactions), bonding blocks
+ * (bodies) and corrosion. Never a background tile, so the sets only ever hold written cells.
+ */
+static inline bool world_tracks(tile_t tile)
+{
+    return tile == T_POS || tile == T_NEG || tile == T_BOND || tile == T_CORR;
+}
+
+
+/**
+ * Walks over every cell holding one tracked tile, each exactly once, without walking the rest
+ * of the world:
+ *
+ *     size_t cursor = 0;
+ *     pos_t pos;
+ *     while (world_next_of(world, T_BOND, &cursor, &pos)) { ... }
+ *
+ * @param world the world
+ * @param tile a tile world_tracks() is true for
+ * @param cursor where the walk has got to, updated (start at 0)
+ * @param pos receives the next cell
+ * @return true if there was a next cell, false once every such cell has been visited
+ * @warning the world must not change during the walk (a write can move the set's entries)
+ * @note the order follows the set's hash map, so it is arbitrary: nothing may depend on it
+ */
+bool world_next_of(const world_t *world, tile_t tile, size_t *cursor, pos_t *pos);
 
 
 /**

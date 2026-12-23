@@ -88,7 +88,7 @@ static bool fill_body(bodies_t *bodies, const world_t *world, pos_t start, const
 }
 
 
-// a fill from every bonding block of the world that is not in a body yet
+// a fill from every bonding block of the world that is not in a body yet (the world keeps their positions)
 bool bodies_build(const world_t *world, const dir_t *cut, bodies_t *bodies)
 {
     hmap_clear(&bodies->index);
@@ -97,13 +97,11 @@ bool bodies_build(const world_t *world, const dir_t *cut, bodies_t *bodies)
     if (first == nullptr) return false;
     bodies->first = first;
     first[0] = 0;
-    if (world_total(world, T_BOND) == 0) return true;   // no bonding block, no body: skip the walk
 
-    world_cursor_t cursor = { 0 };
+    size_t cursor = 0;
     pos_t pos;
-    tile_t tile;
-    while (world_next(world, &cursor, &pos, &tile)) {
-        if (tile != T_BOND || hmap_get(&bodies->index, pos_key(pos), nullptr)) continue;
+    while (world_next_of(world, T_BOND, &cursor, &pos)) {
+        if (hmap_get(&bodies->index, pos_key(pos), nullptr)) continue;
         if (!fill_body(bodies, world, pos, cut)) return false;
     }
     return true;
