@@ -5,6 +5,7 @@
 #include "automata/internal/world.h"
 #include "automata/tiles.h"
 
+#include <assert.h>
 #include <stdlib.h>
 
 
@@ -192,15 +193,110 @@ void cut_bodies_free(cut_bodies_t *cut)
 }
 
 
+// notes a cell where a fill may start
+static bool add_seed(bodies_t *bodies, pos_t pos)
+{
+    pos_t *grown = reserve(bodies->seeds, &bodies->seeds_cap, bodies->seeds_count + 1, sizeof *grown);
+    if (grown == nullptr) return false;
+    bodies->seeds = grown;
+    bodies->seeds[bodies->seeds_count++] = pos;
+    return true;
+}
+
+
 /*
-    The bodies are rebuilt from the whole world, so the log of written cells is not needed:
-    it is cleared, so that it only ever holds what changed since the last bodies were found.
-    TODO: kept bodies will read the log to rebuild only the bodies near a change
+    The update from the log of written cells. Every written cell and its four neighbours are
+    looked at: a body holding any of them is dissolved (its members become seeds), and the cells
+    themselves are seeds too (a bonding block may have appeared there, or next to a free one).
+    Then a fill starts from every seed that holds a bonding block not in a body yet. A seed
+    listed twice is harmless: the second time it is already in a body, or not a bonding block.
+
+    A fill never reaches a kept body: that would need a bond between the kept body and a tile
+    of the new one, across cells that were not written, and such a bond would have made the
+    kept body one with the dissolved one before. Debug builds check the result as a whole.
+*/
+static bool update_bodies(const world_t *world, bodies_t *bodies)
+{
+    size_t count;
+    const pos_t *log = world_written(world, &count);
+    bodies->seeds_count = 0;
+    for (size_t i = 0; i < count; i++) {
+        for (int k = -1; k < 4; k++) {
+            pos_t cell = k < 0 ? log[i] : world_step(world, log[i], (dir_t)k);
+            if (!add_seed(bodies, cell)) return false;
+            size_t id;
+            if (!bodies_find(bodies, cell, &id)) continue;
+            const body_t *body = &bodies->bodies[id];
+            for (size_t m = 0; m < body->count; m++) {
+                if (!add_seed(bodies, body->members[m])) return false;
+            }
+            if (!release_id(bodies, id)) return false;
+        }
+    }
+    for (size_t i = 0; i < bodies->seeds_count; i++) {
+        pos_t seed = bodies->seeds[i];
+        if (world_get(world, seed) != T_BOND || hmap_get(&bodies->index, pos_key(seed), nullptr)) continue;
+        if (!fill_body(bodies, world, seed, nullptr)) return false;
+    }
+    return true;
+}
+
+
+#ifndef NDEBUG
+// debug builds: the kept bodies must group the tiles exactly as a full rebuild does
+static bool matches_rebuild(const world_t *world, const bodies_t *kept)
+{
+    bodies_t rebuilt = { 0 };
+    bool same = bodies_build(world, nullptr, &rebuilt) && bodies_same(kept, &rebuilt);
+    bodies_free(&rebuilt);
+    return same;
+}
+#endif
+
+
+/*
+    The first time, the bodies are built from the whole world; afterwards they are updated from
+    the log of written cells, which is then cleared, so it always holds exactly what changed
+    since the bodies last matched the world. A failure leaves the bodies to be rebuilt in full
+    next time (kept is false while they are being changed).
+
+    The update looks at every written cell and its neighbours, so when more cells were written
+    than there are tiles in bodies (a world where everything moves), a full rebuild is cheaper
+    and is done instead. Both give the same bodies; this only chooses the faster way.
 */
 bool find_bodies(automata_t *a)
 {
+    bodies_t *bodies = &a->bodies;
+    size_t written;
+    world_written(&a->world, &written);
+    bool kept = bodies->kept && written <= bodies->index.count;
+    bodies->kept = false;
+    if (kept ? !update_bodies(&a->world, bodies) : !bodies_build(&a->world, nullptr, bodies)) return false;
     world_clear_written(&a->world);
-    return bodies_build(&a->world, nullptr, &a->bodies);
+    bodies->kept = true;
+    assert(matches_rebuild(&a->world, bodies));
+    return true;
+}
+
+
+/*
+    Two sets of bodies group the same tiles when they have as many bodies and as many members
+    in all, and every body of one lies within a single body of the other, of the same size.
+*/
+bool bodies_same(const bodies_t *a, const bodies_t *b)
+{
+    if (a->count != b->count || a->index.count != b->index.count) return false;
+    for (size_t id = 0; id < a->ids; id++) {
+        const body_t *body = &a->bodies[id];
+        if (body->count == 0) continue;
+        size_t other;
+        if (!bodies_find(b, body->members[0], &other) || bodies_size(b, other) != body->count) return false;
+        for (size_t m = 1; m < body->count; m++) {
+            size_t in;
+            if (!bodies_find(b, body->members[m], &in) || in != other) return false;
+        }
+    }
+    return true;
 }
 
 
@@ -239,5 +335,6 @@ void bodies_free(bodies_t *bodies)
     for (size_t id = 0; id < bodies->slots; id++) free(bodies->bodies[id].members);
     free(bodies->bodies);
     free(bodies->free_ids);
+    free(bodies->seeds);
     *bodies = (bodies_t){ 0 };
 }

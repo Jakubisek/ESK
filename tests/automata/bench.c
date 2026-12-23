@@ -151,6 +151,35 @@ static automata_t *create(start_t s)
 }
 
 
+/*
+    A field of 24 x 24 blocks of 10 x 10 bonded tiles (B and M in a checkerboard), two cells
+    apart, with a 2 x 2 grid of score_v2 machines beside it: the blocks never move, so a tick's
+    work is the machines, plus whatever the bodies cost.
+*/
+static start_t static_field(void)
+{
+    start_t machine = load("tests/worlds/machines/3t_score_v2.txt");
+    start_t machines = grid(machine, 2, 2, 4);
+    free(machine.tiles);
+    size_t field_w = 24 * 12, field_h = 24 * 12;
+    start_t s = blank(field_w + 4 + machines.w, field_h > machines.h ? field_h : machines.h);
+    for (size_t by = 0; by < 24; by++) {
+        for (size_t bx = 0; bx < 24; bx++) {
+            for (size_t y = 0; y < 10; y++) {
+                for (size_t x = 0; x < 10; x++) {
+                    s.tiles[(by * 12 + y) * s.w + bx * 12 + x] = (x + y) % 2 ? T_MATTER : T_BOND;
+                }
+            }
+        }
+    }
+    for (size_t y = 0; y < machines.h; y++) {
+        for (size_t x = 0; x < machines.w; x++) s.tiles[y * s.w + field_w + 4 + x] = machines.tiles[y * machines.w + x];
+    }
+    free(machines.tiles);
+    return s;
+}
+
+
 enum { BODIES, INTERACTIONS, WISHES, CONTESTS, MOVING, SPAWNING, CORROSION, PHASES };
 static const char *PHASE_NAMES[PHASES] = {
     "bodies", "interactions", "wishes + steps", "contests", "moving", "spawning", "corrosion",
@@ -247,6 +276,8 @@ int main(int argc, char **argv)
     start_t machine = load("tests/worlds/machines/3t_score_v2.txt");
     run("score_v2 machines, 16 x 16 grid", grid(machine, 16, 16, 4), 60);
     free(machine.tiles);
+    // big bodies that never move next to running machines: what kept bodies are for
+    run("static bodies (576 blocks of 100 tiles) beside 4 machines", static_field(), 60);
     for (size_t n = 100; n <= 800; n *= 2) {
         char name[64];
         snprintf(name, sizeof name, "long row, SP.P...P.PS with %zu P", n);

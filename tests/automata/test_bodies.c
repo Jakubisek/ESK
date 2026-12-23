@@ -309,12 +309,88 @@ static void test_random_worlds(void)
 }
 
 
+/*
+    Kept bodies, updated from the log of written cells, against a full rebuild of the same
+    world. The automata starts empty (its player far away), and every change goes through
+    world_set(), as moves and actions do.
+*/
+static automata_t *kept_world(void)
+{
+    setup_t setup = { .origin = { 1u << 15, 1u << 15 }, .side_bits = 16, .background = T_EMPTY };
+    tile_t empty = T_EMPTY;
+    return automata_create(setup, 1, 1, &empty);
+}
+
+
+// updates the kept bodies and compares them with a full rebuild
+static bool update_matches(automata_t *a)
+{
+    bodies_t rebuilt = { 0 };
+    bool same = find_bodies(a) && bodies_build(&a->world, nullptr, &rebuilt) && bodies_same(&a->bodies, &rebuilt);
+    bodies_free(&rebuilt);
+    return same;
+}
+
+
+static void test_kept(void)
+{
+    automata_t *a = kept_world();
+    pos_t here = { 100, 100 }, far = { 200, 100 };
+    put(&a->world, here, "MBM");
+    put(&a->world, far, "NBN");
+    check(update_matches(a) && a->bodies.count == 2, "the first update builds every body");
+    size_t far_id;
+    bodies_find(&a->bodies, far, &far_id);
+
+    world_set(&a->world, at(here, 1, 0), T_EMPTY);
+    size_t still;
+    check(update_matches(a) && a->bodies.count == 1 && bodies_find(&a->bodies, far, &still) && still == far_id,
+          "a body losing its bonding block dissolves, a body far away keeps its number");
+
+    world_set(&a->world, at(here, 1, 0), T_BOND);
+    check(update_matches(a) && a->bodies.count == 2, "a bonding block put back makes the body again");
+
+    put(&a->world, at(here, 3, 0), "BN");
+    check(update_matches(a) && a->bodies.count == 2 && bodies_size(&a->bodies, (bodies_find(&a->bodies, here, &still), still)) == 5,
+          "a bonding block next to a body joins it, with what it bonds to");
+
+    put(&a->world, at(here, 0, 1), "B");
+    world_set(&a->world, at(here, 0, 0), T_EMPTY);
+    check(update_matches(a), "a body losing a member next to a new bonding block");
+
+    // a long run of splits and joins: the numbers are reused, so they stay few
+    for (int i = 0; i < 1000; i++) world_set(&a->world, at(here, 1, 0), i % 2 ? T_BOND : T_MATTER), update_matches(a);
+    check(update_matches(a) && a->bodies.ids <= 4, "splitting and joining for a long time reuses body numbers");
+    automata_free(a);
+}
+
+
+static void test_kept_random(void)
+{
+    automata_t *a = kept_world();
+    static const char palette[] = "BBBMMNPF...";
+    bool ok = update_matches(a);
+    for (int round = 0; round < 300 && ok; round++) {
+        int writes = 1 + (int)(rng_next() % 20);
+        for (int i = 0; i < writes; i++) {
+            pos_t pos = { 100 + (coord_t)(rng_next() % 24), 100 + (coord_t)(rng_next() % 24) };
+            world_set(&a->world, pos, tile_from_letter(palette[rng_next() % (sizeof palette - 1)]));
+        }
+        ok = update_matches(a);
+    }
+    check(ok, "random writes: kept bodies always group the tiles like a full rebuild");
+    automata_free(a);
+}
+
+
 int main(void)
 {
     test_bonds();
     test_cut();
     test_matter_background();
     test_random_worlds();
+    test_kept();
+    test_kept_random();
 
     if (failures > 0) {
         fprintf(stderr, "bodies: %zu of %zu checks FAILED\n", failures, checks);

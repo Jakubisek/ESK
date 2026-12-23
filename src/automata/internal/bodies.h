@@ -22,11 +22,10 @@
     tiles is asked for (cut_bodies_find()). bodies_build() can still build them for the whole
     world at once, which the tests compare against.
 
-    TODO: bodies are rebuilt from the world as it is, every tick. They will be kept from tick
-    to tick and only updated where cells changed, with this rebuild as the debug check.
-
-    Either way, body numbers carry no meaning for the rules: they depend on history (the order
-    of the walk now, splits and merges later), and nothing may depend on them.
+    The tick's bodies are kept from tick to tick and only updated where cells changed (see
+    find_bodies()); debug builds check every update against a full rebuild. Body numbers carry
+    no meaning for the rules: they depend on history (the order of walks, which bodies were
+    dissolved before), and nothing may depend on them.
 */
 
 /**
@@ -56,6 +55,11 @@ typedef struct {
     size_t *free_ids;   ///< numbers of dissolved bodies, reused first
     size_t free_count;
     size_t free_cap;
+    bool kept;          ///< find_bodies(): the bodies match the world as it was when the log of
+                        ///< written cells was last cleared, so they can be updated from the log
+    pos_t *seeds;       ///< find_bodies(): scratch, where fills may start
+    size_t seeds_count;
+    size_t seeds_cap;
 } bodies_t;
 
 /**
@@ -71,8 +75,12 @@ typedef struct {
 
 
 /**
- * Builds the tick's bodies (no bonds cut) and stores them in the automata, replacing the
- * previous tick's.
+ * Brings the tick's bodies (no bonds cut) up to date with the world. The first time (and after
+ * any failure) they are built from the whole world; after that only near the cells written
+ * since: a bond depends only on its two cells, so a body can only change if one of its members
+ * or one of their neighbours was written. Every such body is dissolved, new bodies are filled
+ * from the bonding blocks around the written cells and in the dissolved bodies, and every
+ * other body is kept as it is, number included.
  *
  * @param a the automata
  * @return true on success, false if memory ran out (the bodies are then incomplete)
@@ -125,6 +133,16 @@ void cut_bodies_reset(cut_bodies_t *cut);
  * @param cut the cut bodies
  */
 void cut_bodies_free(cut_bodies_t *cut);
+
+
+/**
+ * Whether two sets of bodies group exactly the same tiles together, whatever their numbers.
+ *
+ * @param a one set of bodies
+ * @param b the other
+ * @return true if every body of one is a body of the other
+ */
+bool bodies_same(const bodies_t *a, const bodies_t *b);
 
 
 /**
