@@ -244,7 +244,7 @@ static automata_t *reload(automata_t *a)
     uint8_t *bytes = nullptr, *again = nullptr;
     size_t len = 0, len_again = 0;
     if (!automata_encode(a, &bytes, &len)) fail("encoding failed", nullptr);
-    automata_t *b = automata_decode(bytes, len);
+    automata_t *b = automata_decode(bytes, len, CACHE_OFF);
     if (b == nullptr) fail("a snapshot was refused", nullptr);
     if (!automata_encode(b, &again, &len_again)) fail("encoding failed", nullptr);
     if (len != len_again || memcmp(bytes, again, len) != 0) fail("a decoded snapshot encodes differently", nullptr);
@@ -319,7 +319,7 @@ int main(int argc, char **argv)
     // the origin in the middle of the world, so the player of a world without one (put at
     // 0,0 with no border) is as far from it as possible
     setup_t setup = { .origin = { 1u << 15, 1u << 15 }, .border = 0, .side_bits = 16, .background = T_EMPTY };
-    automata_t *a = automata_create(setup, s.w, s.h, s.tiles);
+    automata_t *a = automata_create(setup, CACHE_OFF, s.w, s.h, s.tiles);
     free(s.tiles);
     if (a == nullptr) fail("the automata refused the world", argv[1]);
 

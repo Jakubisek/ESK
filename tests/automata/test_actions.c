@@ -51,7 +51,7 @@ static automata_t *run(setup_t setup, const char *text, const char *keys)
         if (*c == '@') player = i;
         start[i++] = tile_from_letter(*c);
     }
-    automata_t *a = automata_create(setup, w, h, start);
+    automata_t *a = automata_create(setup, CACHE_OFF, w, h, start);
     free(start);
     corner = (pos_t){ setup.origin.x - (coord_t)(player % w), setup.origin.y - (coord_t)(player / w) };
     for (const char *k = keys; a != nullptr && *k != '\0'; k++) {

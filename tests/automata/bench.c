@@ -145,7 +145,7 @@ static start_t long_row(size_t n)
 static automata_t *create(start_t s)
 {
     setup_t setup = { .origin = { 1u << 15, 1u << 15 }, .border = 0, .side_bits = 16, .background = T_EMPTY };
-    automata_t *a = automata_create(setup, s.w, s.h, s.tiles);
+    automata_t *a = automata_create(setup, CACHE_OFF, s.w, s.h, s.tiles);
     if (a == nullptr) fail("the automata refused a start", nullptr);
     return a;
 }

@@ -50,7 +50,7 @@ static automata_t *make(const char *text, tile_t background)
         if (*c != '\n') start[i++] = tile_from_letter(*c);
     }
     setup_t setup = { .origin = CORNER, .side_bits = 16, .background = background };
-    automata_t *a = automata_create(setup, w, h, start);
+    automata_t *a = automata_create(setup, CACHE_OFF, w, h, start);
     free(start);
     last_events = (events_t){ 0 };
     if (a != nullptr && !corrode(a, &last_events)) {

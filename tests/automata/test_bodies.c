@@ -318,7 +318,7 @@ static automata_t *kept_world(void)
 {
     setup_t setup = { .origin = { 1u << 15, 1u << 15 }, .side_bits = 16, .background = T_EMPTY };
     tile_t empty = T_EMPTY;
-    return automata_create(setup, 1, 1, &empty);
+    return automata_create(setup, CACHE_OFF, 1, 1, &empty);
 }
 
 

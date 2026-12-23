@@ -51,11 +51,11 @@ static bool check_start(const world_t *world, size_t w, size_t h, const tile_t *
     has already put a tile there, the player has no place and the world is refused, so a
     created world always holds exactly one player.
 */
-automata_t *automata_create(setup_t setup, size_t w, size_t h, const tile_t *start)
+automata_t *automata_create(setup_t setup, cache_setup_t cache, size_t w, size_t h, const tile_t *start)
 {
     automata_t *a = malloc(sizeof *a);
     if (a == nullptr) return nullptr;
-    *a = (automata_t){ 0 };
+    *a = (automata_t){ .cache_setup = cache };
 
     size_t player = SIZE_MAX;
     if (!world_init(&a->world, setup) || !check_start(&a->world, w, h, start, &player)) {
@@ -170,9 +170,11 @@ bool automata_encode(const automata_t *a, uint8_t **out, size_t *len)
 }
 
 
-automata_t *automata_decode(const uint8_t *in, size_t len)
+automata_t *automata_decode(const uint8_t *in, size_t len, cache_setup_t cache)
 {
-    return snapshot_decode(in, len);
+    automata_t *a = snapshot_decode(in, len);
+    if (a != nullptr) a->cache_setup = cache;
+    return a;
 }
 
 

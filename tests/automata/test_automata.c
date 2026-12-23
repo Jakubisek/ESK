@@ -50,7 +50,7 @@ static automata_t *create(setup_t setup, const char *text)
 {
     size_t w, h;
     tile_t *start = parse(text, &w, &h);
-    automata_t *a = automata_create(setup, w, h, start);
+    automata_t *a = automata_create(setup, CACHE_OFF, w, h, start);
     free(start);
     return a;
 }
@@ -297,6 +297,25 @@ static void test_memory(void)
 }
 
 
+// the cache settings are kept as given, by creating and by decoding, and never saved
+static void test_cache_setup(void)
+{
+    tile_t player = T_PLAYER;
+    cache_setup_t cache = { .max_period = 12, .max_bytes = 1u << 20 };
+    automata_t *a = automata_create(EMPTY_16, cache, 1, 1, &player);
+    check(a != nullptr && a->cache_setup.max_period == 12 && a->cache_setup.max_bytes == 1u << 20,
+          "creating keeps the cache settings");
+    uint8_t *bytes = nullptr;
+    size_t len = 0;
+    automata_t *b = a != nullptr && automata_encode(a, &bytes, &len) ? automata_decode(bytes, len, CACHE_OFF) : nullptr;
+    check(b != nullptr && b->cache_setup.max_period == 0 && b->cache_setup.max_bytes == 0,
+          "decoding takes its own settings: a snapshot carries none");
+    free(bytes);
+    automata_free(a);
+    automata_free(b);
+}
+
+
 static void test_step_world(void)
 {
     pos_t o = EMPTY_16.origin;
@@ -370,6 +389,7 @@ int main(void)
     test_refused_starts();
     test_coordinates();
     test_memory();
+    test_cache_setup();
     test_step_world();
     test_grab_and_failure();
 

@@ -54,16 +54,30 @@ typedef enum {
 } step_status_t;
 
 /**
+ * How the automata may cache periodic regions of the world and replay them instead of
+ * calculating them. These are the engine's settings for one run of the automata, not part of
+ * the world: they are given when the automata is created or decoded, never change afterwards,
+ * and are never saved in a snapshot. All zero (CACHE_OFF) turns caching off.
+ */
+typedef struct {
+    uint32_t max_period;    ///< the longest period, in ticks, a region may have to be cached
+    size_t max_bytes;       ///< the most memory all cached regions may hold together
+} cache_setup_t;
+
+constexpr cache_setup_t CACHE_OFF = { 0 };
+
+/**
  * Creates a world and places the start configuration so that the player is at setup origin.
  * A start without a player is placed with its top left corner at the origin, and the player
  * is put in the first cell past the border band (border, border), which is 0,0 of the world
  * itself when there is no border, usually far away from everything near the origin.
+ * @param cache how periodic regions may be cached (see cache_setup_t), CACHE_OFF for none
  * @param start w*h tiles, row by row, tiles matching background make no change to the world
  * @return the world, or NULL if the start holds more than one player, or a start without one
  *         covers the cell the player would get, or a tile lies past the border, or the border
  *         is wider than half the world side
  */
-automata_t *automata_create(setup_t setup, size_t w, size_t h, const tile_t *start);
+automata_t *automata_create(setup_t setup, cache_setup_t cache, size_t w, size_t h, const tile_t *start);
 void automata_free(automata_t *a);
 
 
@@ -105,8 +119,9 @@ setup_t automata_setup(const automata_t *a);
 bool automata_encode(const automata_t *a, uint8_t **out, size_t *len);
 /**
  * Creates a world from a snapshot of any format version described in src/automata/FORMAT.md.
+ * @param cache how periodic regions may be cached (see cache_setup_t), CACHE_OFF for none
  * @return the world, or NULL if the snapshot is invalid (it is never trusted) or memory ran out
  */
-automata_t *automata_decode(const uint8_t *in, size_t len);
+automata_t *automata_decode(const uint8_t *in, size_t len, cache_setup_t cache);
 
 #endif // AUTOMATA_H

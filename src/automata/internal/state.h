@@ -32,6 +32,7 @@ struct automata {
     pos_t grab;         ///< where that tile is, undefined if grabbing is false
     dir_t grab_dir;     ///< the direction of the push that failed and grabbed it (a pull is any other)
     bool failed;        ///< a step failed, so the world may be half calculated (see step_status_t)
+    cache_setup_t cache_setup;  ///< the engine's settings for caching periodic regions (fixed)
 
     // ---- working memory ----
     bodies_t bodies;                ///< find_bodies(): the bonded structures of this tick

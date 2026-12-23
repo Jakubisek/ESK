@@ -54,7 +54,7 @@ static automata_t *make(const char *text)
     }
     start[(h - 1) * w] = T_PLAYER;
     setup_t setup = { .origin = { CORNER.x, CORNER.y + (coord_t)(h - 1) }, .side_bits = 16, .background = T_EMPTY };
-    automata_t *a = automata_create(setup, w, h, start);
+    automata_t *a = automata_create(setup, CACHE_OFF, w, h, start);
     free(start);
     if (a == nullptr) return nullptr;
     if (!find_bodies(a) || !find_interactions(a)) {

@@ -45,7 +45,7 @@ static automata_t *make(const char *text, pos_t *corner)
     }
     start[(h - 1) * w] = T_PLAYER;
 
-    automata_t *a = automata_create(SETUP, w, h, start);
+    automata_t *a = automata_create(SETUP, CACHE_OFF, w, h, start);
     free(start);
     *corner = (pos_t){ SETUP.origin.x, SETUP.origin.y - (coord_t)(h - 1) };
     return a;
@@ -159,7 +159,7 @@ static void test_corridor_around_the_world(void)
     // a world 2^5 cells wide: small enough to put a warp block in every cell of one row
     setup_t small = { .origin = { 16, 16 }, .side_bits = CHUNK_BITS > 5 ? CHUNK_BITS : 5, .background = T_EMPTY };
     tile_t start[1] = { T_PLAYER };
-    automata_t *a = automata_create(small, 1, 1, start);
+    automata_t *a = automata_create(small, CACHE_OFF, 1, 1, start);
     check(a != nullptr, "a small world is created");
     if (a == nullptr) return;
 
