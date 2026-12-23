@@ -259,6 +259,11 @@ static void update_hashes(cache_t *c, tile_t background)
        cached region's band drops the cached regions near it. An action is never part of a
        cycle, so each of its changes disturbs and drops whatever is near, inside or not.
     4. A tick moves the observed regions' hashes on, and the last tick of a window ends it.
+    5. A region that holds the tile the player grabs is dropped (after every step, so also a
+       region that started recording just now). A grab changes no cell, so an action that
+       grabs does not show in the cells; but the grab ends when its tile moves, which only a
+       calculated tick can tell. An action that changes nothing else leaves the regions as
+       they were: to them the player is just a tile that stays where it is.
 */
 bool cache_observe(automata_t *a, bool ticked)
 {
@@ -300,10 +305,15 @@ bool cache_observe(automata_t *a, bool ticked)
         if (hmap_get(&c->cached_band, pos_key(net->pos), nullptr) && !drop_near(c, world, net->pos)) return false;
     }
 
-    if (!ticked) return true;
-    update_hashes(c, world->setup.background);
-    if (++c->tick == CACHE_WINDOW) return window_end(a);
-    return true;
+    if (ticked) {
+        update_hashes(c, world->setup.background);
+        if (++c->tick == CACHE_WINDOW && !window_end(a)) return false;
+    }
+
+    uint64_t number;
+    if (!a->grabbing || !hmap_get(&c->cached_cell, pos_key(a->grab), &number)) return true;
+    c->dropped++;
+    return drop_cached(c, world, (size_t)number);
 }
 
 

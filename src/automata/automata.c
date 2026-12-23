@@ -114,7 +114,7 @@ void automata_free(automata_t *a)
     world. Spawning needs the world before moving, so its candidates are found first.
 
     The grab ends when its tile moved or changed during the tick, so a grabbed tile pushed away,
-    fused or corroded is no longer held.
+    fused or corroded is no longer held. The cache observes the finished tick, grab included.
 */
 static bool tick(automata_t *a, uint64_t max_spawns, events_t *events)
 {
@@ -124,10 +124,10 @@ static bool tick(automata_t *a, uint64_t max_spawns, events_t *events)
     step_cache_reset(&a->steps);
     if (!decide_wishes(a) || !hold_contests(a) || !find_spawns(a)) return false;
     if (!move_tiles(a, events) || !spawn(a, max_spawns, events) || !corrode(a, events)) return false;
-    if (!cache_observe(a, true)) return false;
 
     if (a->grabbing && (hmap_get(&a->spawning.moved, pos_key(a->grab), nullptr)
                         || world_get(&a->world, a->grab) != grabbed)) a->grabbing = false;
+    if (!cache_observe(a, true)) return false;
     assert(world_total(&a->world, T_PLAYER) == 1);
     return true;
 }

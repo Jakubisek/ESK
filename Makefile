@@ -48,9 +48,13 @@ AUTOMATA_SRC := $(wildcard src/automata/*.c src/automata/internal/*.c src/automa
 AUTOMATA_OBJ := $(AUTOMATA_SRC:src/%.c=$(BUILD)/%.o)
 AUTOMATA_LIB := $(BUILD)/libautomata.a
 
+# the archive is made anew each time: updating it in place would keep the objects of
+# deleted or moved source files (an old definition of a function can then win at link
+# time), and would merge objects with the same file name from different directories
 $(AUTOMATA_LIB): $(AUTOMATA_OBJ)
 	@mkdir -p $(@D)
-	$(AR) rcs $@ $^
+	@rm -f $@
+	$(AR) qcs $@ $^
 
 # ---- tests -------------------------------------------------------------------
 

@@ -328,6 +328,54 @@ static void test_written(void)
 }
 
 
+// whether a tracked set holds a cell
+static bool in_set(const world_t *world, tile_t tile, pos_t cell)
+{
+    size_t cursor = 0;
+    pos_t pos;
+    while (world_next_of(world, tile, &cursor, &pos)) {
+        if (pos_equal(pos, cell)) return true;
+    }
+    return false;
+}
+
+
+/*
+    Hidden cells: a hidden write changes the cell, the totals, the hash and the player's place
+    like any write, but its tile stays out of the tracked sets and the write is not logged.
+    Hiding takes a tile out of its set; revealing puts it back and logs the cell.
+*/
+static void test_hidden(void)
+{
+    world_t seen, hidden;
+    world_init(&seen, (setup_t){ .side_bits = 16, .background = T_EMPTY });
+    world_init(&hidden, (setup_t){ .side_bits = 16, .background = T_EMPTY });
+    pos_t a = { 10, 10 }, b = { 11, 10 }, p = { 40, 40 };
+    bool ok = world_set(&seen, a, T_POS) && world_set(&seen, b, T_BOND) && world_set(&seen, p, T_PLAYER)
+              && world_set_hidden(&hidden, a, T_POS) && world_set_hidden(&hidden, b, T_BOND)
+              && world_set_hidden(&hidden, p, T_PLAYER);
+    size_t count;
+    world_written(&hidden, &count);
+    check(ok && count == 0 && world_get(&hidden, a) == T_POS && world_total(&hidden, T_BOND) == 1
+          && hidden.hash == seen.hash && pos_equal(hidden.player, p), "a hidden write changes the world like any write");
+    check(!in_set(&hidden, T_POS, a) && !in_set(&hidden, T_BOND, b), "but its tile stays out of the tracked sets, and it is not logged");
+    check(world_set_hidden(&hidden, a, T_EMPTY) && world_set_hidden(&hidden, b, T_EMPTY) && hidden.chunks.count == 1
+          && world_set_hidden(&hidden, p, T_EMPTY) && hidden.chunks.count == 0, "hidden writes free chunks like any write");
+
+    world_clear_written(&seen);
+    world_hide(&seen, a);
+    check(world_get(&seen, a) == T_POS && !in_set(&seen, T_POS, a) && in_set(&seen, T_BOND, b), "hiding takes a tile out of its set only");
+    check(world_set_hidden(&seen, a, T_NEG) && !in_set(&seen, T_NEG, a) && !in_set(&seen, T_POS, a),
+          "a hidden cell stays hidden through hidden writes");
+    check(world_reveal(&seen, a) && in_set(&seen, T_NEG, a), "revealing puts its tile in its set again");
+    const write_t *log = world_written(&seen, &count);
+    check(count == 1 && pos_equal(log[0].pos, a) && log[0].old == T_NEG && log[0].tile == T_NEG,
+          "and logs the cell, with the same tile before and after");
+    world_free(&seen);
+    world_free(&hidden);
+}
+
+
 int main(void)
 {
     test_rejected_setups();
@@ -336,6 +384,7 @@ int main(void)
     test_tracked(T_EMPTY);
     test_tracked(T_MATTER);
     test_written();
+    test_hidden();
     test_setup((setup_t){ .side_bits = 16, .border = 8, .background = T_MATTER }, "2^16, border 8, matter");
     test_setup((setup_t){ .side_bits = 32, .border = 0, .background = T_EMPTY }, "2^32, no border, empty");
     test_setup((setup_t){ .side_bits = 32, .border = 3, .background = T_EMPTY }, "2^32, border 3, empty");

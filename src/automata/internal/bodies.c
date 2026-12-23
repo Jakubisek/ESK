@@ -311,6 +311,25 @@ bool bodies_find(const bodies_t *bodies, pos_t pos, size_t *body)
 }
 
 
+/*
+    Dissolving a body takes its members out of the index, so a body holding several of the
+    cells is found (and dissolved) only once. A failure leaves the bodies half forgotten, so
+    they are no longer kept: the next find_bodies() rebuilds them from the whole world.
+*/
+bool bodies_forget(bodies_t *bodies, const pos_t *cells, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        size_t id;
+        if (!bodies_find(bodies, cells[i], &id)) continue;
+        if (!release_id(bodies, id)) {
+            bodies->kept = false;
+            return false;
+        }
+    }
+    return true;
+}
+
+
 // the first member of a body is the one the walk started from, which is as good as any other
 pos_t bodies_mover(const bodies_t *bodies, pos_t pos)
 {

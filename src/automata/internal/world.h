@@ -176,7 +176,7 @@ tile_t world_get(const world_t *world, pos_t pos);
 
 
 /**
- * Writes a cell: the only way a cell ever changes.
+ * Writes a cell: one of the only two ways a cell ever changes (with world_set_hidden()).
  *
  * @param world the world
  * @param pos any position
@@ -185,6 +185,43 @@ tile_t world_get(const world_t *world, pos_t pos);
  *         the cell lies in the border band or memory ran out (the world is then unchanged)
  */
 bool world_set(world_t *world, pos_t pos, tile_t tile);
+
+
+/**
+ * Writes a cell that the tick's phases do not see: like world_set() (the chunks, the totals,
+ * the hash and the player's place all follow), but the tile is not added to its tracked set
+ * (world_tracks()), the tile it replaces is not removed from its set either, and the write
+ * is not logged. The cache writes the cells of replayed regions this way, which the phases
+ * must skip (their tiles are hidden, see world_hide()).
+ *
+ * @param world the world
+ * @param pos any position
+ * @param tile the tile to put there
+ * @return as world_set()
+ */
+bool world_set_hidden(world_t *world, pos_t pos, tile_t tile);
+
+
+/**
+ * Hides a cell's tile from its tracked set (if it has one), so the phases that start from
+ * every tile of a kind no longer see it. Its cell keeps the tile.
+ *
+ * @param world the world
+ * @param pos any position
+ */
+void world_hide(world_t *world, pos_t pos);
+
+
+/**
+ * Undoes world_hide(): the cell's tile is in its tracked set again (if it has one), and the
+ * cell is logged as written (with the same tile before and after), so whatever is kept from
+ * tick to tick (the bodies) looks at it again.
+ *
+ * @param world the world
+ * @param pos any position
+ * @return true on success, false if memory ran out
+ */
+bool world_reveal(world_t *world, pos_t pos);
 
 
 /**
@@ -230,8 +267,9 @@ bool world_next_of(const world_t *world, tile_t tile, size_t *cursor, pos_t *pos
 /**
  * The log of written cells: every change of a cell's tile since the log was last cleared, in
  * the order of the writes, with the tile before and after. A cell written several times is
- * listed several times; a write that changes nothing is not listed. Phases that keep something
- * from tick to tick read it to find where, and how, the world changed.
+ * listed several times; a write that changes nothing is not listed (but a revealed cell is, with
+ * the same tile before and after, see world_reveal()). Phases that keep something from tick to
+ * tick read it to find where, and how, the world changed.
  *
  * @param world the world
  * @param count receives the number of entries

@@ -185,7 +185,11 @@ tile_t world_get(const world_t *world, pos_t pos)
 }
 
 
-bool world_set(world_t *world, pos_t pos, tile_t tile)
+/*
+    Writes a cell, seen or hidden (see world_set_hidden()): a hidden write leaves the tracked
+    sets and the log of written cells alone, and does everything else the same.
+*/
+static bool write_cell(world_t *world, pos_t pos, tile_t tile, bool hidden)
 {
     pos = world_wrap(world, pos);
     if (world_in_band(world, pos)) return false;
@@ -199,18 +203,21 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
 
     // the only steps that can fail come first, so a failed write leaves the world as it was
     // (making room in the log changes nothing the world holds)
-    write_t *log = reserve(world->written, &world->written_cap, world->written_count + 1, sizeof *log);
-    if (log == nullptr) return false;
-    world->written = log;
-    if (world_tracks(tile) && !hmap_put(&world->tracked[tile], pos_key(pos), 0)) return false;
+    bool tracked = !hidden && world_tracks(tile);
+    if (!hidden) {
+        write_t *log = reserve(world->written, &world->written_cap, world->written_count + 1, sizeof *log);
+        if (log == nullptr) return false;
+        world->written = log;
+    }
+    if (tracked && !hmap_put(&world->tracked[tile], pos_key(pos), 0)) return false;
     if (chunk == nullptr) {
         chunk = create_chunk(world, pos);
         if (chunk == nullptr) {
-            if (world_tracks(tile)) hmap_remove(&world->tracked[tile], pos_key(pos));
+            if (tracked) hmap_remove(&world->tracked[tile], pos_key(pos));
             return false;
         }
     }
-    if (world_tracks(old)) hmap_remove(&world->tracked[old], pos_key(pos));
+    if (!hidden && world_tracks(old)) hmap_remove(&world->tracked[old], pos_key(pos));
     tile_t *cell = &chunk->cells[cell_index(pos)];
 
     if (old == background) chunk->changed++;
@@ -225,7 +232,7 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
     world->totals[tile]++;
     if (tile == T_PLAYER) world->player = pos;
     *cell = tile;
-    world->written[world->written_count++] = (write_t){ .pos = pos, .old = old, .tile = tile };
+    if (!hidden) world->written[world->written_count++] = (write_t){ .pos = pos, .old = old, .tile = tile };
 
     // a chunk returned to its initial state: drop it from hmap
     if (chunk->changed == 0) {
@@ -233,6 +240,43 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
         free(chunk);
         forget_chunk(world);
     }
+    return true;
+}
+
+
+bool world_set(world_t *world, pos_t pos, tile_t tile)
+{
+    return write_cell(world, pos, tile, false);
+}
+
+
+bool world_set_hidden(world_t *world, pos_t pos, tile_t tile)
+{
+    return write_cell(world, pos, tile, true);
+}
+
+
+void world_hide(world_t *world, pos_t pos)
+{
+    pos = world_wrap(world, pos);
+    tile_t tile = world_get(world, pos);
+    if (world_tracks(tile)) hmap_remove(&world->tracked[tile], pos_key(pos));
+}
+
+
+/*
+    The log entry changes nothing (old and new tile are the same), but whoever keeps something
+    from tick to tick looks at the cell again, as after any write.
+*/
+bool world_reveal(world_t *world, pos_t pos)
+{
+    pos = world_wrap(world, pos);
+    tile_t tile = world_get(world, pos);
+    write_t *log = reserve(world->written, &world->written_cap, world->written_count + 1, sizeof *log);
+    if (log == nullptr) return false;
+    world->written = log;
+    if (world_tracks(tile) && !hmap_put(&world->tracked[tile], pos_key(pos), 0)) return false;
+    world->written[world->written_count++] = (write_t){ .pos = pos, .old = tile, .tile = tile };
     return true;
 }
 

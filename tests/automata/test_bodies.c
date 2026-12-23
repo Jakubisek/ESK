@@ -383,6 +383,40 @@ static void test_kept_random(void)
 }
 
 
+/*
+    A body whose tiles are hidden (as a replayed region's are) is forgotten, and a full rebuild
+    agrees, since it walks the bonding blocks the world tracks. Hidden writes move its tiles
+    without the bodies noticing; once its cells are revealed, the next update finds its body
+    again, where its tiles are now.
+*/
+static void test_forget(void)
+{
+    automata_t *a = kept_world();
+    pos_t here = { 100, 100 }, far = { 200, 100 };
+    put(&a->world, here, "MBM");
+    put(&a->world, far, "NBN");
+    check(update_matches(a) && a->bodies.count == 2, "two bodies");
+    size_t far_id, still;
+    bodies_find(&a->bodies, far, &far_id);
+
+    pos_t cells[4] = { here, at(here, 1, 0), at(here, 2, 0), at(here, 3, 0) };
+    for (int i = 0; i < 3; i++) world_hide(&a->world, cells[i]);
+    check(bodies_forget(&a->bodies, cells, 3) && a->bodies.count == 1 && !bodies_find(&a->bodies, here, nullptr)
+          && bodies_find(&a->bodies, far, &still) && still == far_id, "a hidden body is forgotten, the other one kept");
+    check(update_matches(a) && a->bodies.count == 1, "and a full rebuild does not find it either");
+
+    // the hidden body moves one cell right, unseen
+    bool ok = world_set_hidden(&a->world, cells[3], T_MATTER) && world_set_hidden(&a->world, cells[2], T_BOND)
+              && world_set_hidden(&a->world, cells[1], T_MATTER) && world_set_hidden(&a->world, cells[0], T_EMPTY);
+    check(ok && update_matches(a) && a->bodies.count == 1, "hidden writes go unnoticed");
+    for (int i = 0; i < 4 && ok; i++) ok = world_reveal(&a->world, cells[i]);
+    check(ok && update_matches(a) && a->bodies.count == 2 && bodies_find(&a->bodies, cells[2], &still)
+          && bodies_size(&a->bodies, still) == 3 && !bodies_find(&a->bodies, here, nullptr),
+          "revealed, it is found again where it is now");
+    automata_free(a);
+}
+
+
 int main(void)
 {
     test_bonds();
@@ -391,6 +425,7 @@ int main(void)
     test_random_worlds();
     test_kept();
     test_kept_random();
+    test_forget();
 
     if (failures > 0) {
         fprintf(stderr, "bodies: %zu of %zu checks FAILED\n", failures, checks);

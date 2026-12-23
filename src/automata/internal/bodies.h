@@ -157,6 +157,22 @@ bool bodies_find(const bodies_t *bodies, pos_t pos, size_t *body);
 
 
 /**
+ * Forgets the bodies that hold any of the given cells, as if their tiles were not there. The
+ * cache calls it when a region starts replaying: its tiles are hidden from the world's tracked
+ * sets (world_hide()), so a full rebuild would not find their bodies either. When the region
+ * is dropped, its cells are revealed (world_reveal()), and the next update fills its bodies
+ * again.
+ *
+ * @param bodies the tick's bodies (no bonds cut)
+ * @param cells the cells
+ * @param count how many there are
+ * @return true on success, false if memory ran out (the bodies are then rebuilt in full by the
+ *         next find_bodies())
+ */
+bool bodies_forget(bodies_t *bodies, const pos_t *cells, size_t count);
+
+
+/**
  * The tile a mover is known by: the first member of the body that holds `pos`, or the tile at
  * `pos` itself if it is loose. Every tile of one body gives the same answer, and every phase
  * that keeps something per mover (the step cache, the wishes) uses this, so they all agree on

@@ -278,6 +278,35 @@ static void test_limits(void)
 }
 
 
+/*
+    The player stands still beside a body, so both are one cached region. An action that
+    changes nothing (a push into a row of score blocks, which cannot move and cannot be
+    grabbed) leaves the region cached: the
+    player is just a tile that stays put. A failed push that grabs changes no cell either, but
+    the region holding the grabbed tile is dropped, and it is not cached again while the
+    player holds the tile.
+*/
+static void test_grab(void)
+{
+    automata_t *a = create(EMPTY_16, CACHE_ON,
+        "SS@BB\n");
+    if (a == nullptr) {
+        check(false, "the world is created");
+        return;
+    }
+    events_t e;
+    check(run(a, 2 * CACHE_WINDOW + 2, UINT64_MAX) && cached_at(a, at(0, 0), 1) && cached_at(a, at(1, 0), 1),
+          "the player and the body are cached together");
+    check(automata_step_action(a, DIR_LEFT, RULES_NORMAL, UINT64_MAX, &e) == STEP_OK && !a->grabbing
+          && cached_at(a, at(1, 0), 1) && a->cache.dropped == 0, "a push that does nothing leaves them cached");
+    check(automata_step_action(a, DIR_RIGHT, RULES_NORMAL, UINT64_MAX, &e) == STEP_OK && a->grabbing
+          && !cached_at(a, at(1, 0), 1) && a->cache.dropped == 1, "a push that grabs drops them");
+    check(run(a, 3 * CACHE_WINDOW, UINT64_MAX) && a->grabbing && !cached_at(a, at(1, 0), 1),
+          "and they are not cached while the player holds the tile");
+    automata_free(a);
+}
+
+
 // the entry of the confirmed region at `pos`, or SIZE_MAX
 static size_t entry_at(const automata_t *a, pos_t pos)
 {
@@ -441,9 +470,10 @@ static void test_memory(void)
     }
     check(run(off, 3 * CACHE_WINDOW, UINT64_MAX) && run(on, 3 * CACHE_WINDOW, UINT64_MAX)
           && automata_memory(on) > automata_memory(off) && on->cache.bytes > 0, "the cache's memory is counted");
+    // compared at the same phase of the machine (period 9): the world's chunks follow its tiles
     size_t held = automata_memory(on);
-    check(run(on, 4 * CACHE_WINDOW, UINT64_MAX) && automata_memory(on) == held, "and does not grow once the machine is cached");
-    check(run(off, 4 * CACHE_WINDOW, UINT64_MAX) && automata_hash(on) == automata_hash(off), "caching does not change the world");
+    check(run(on, 9 * 30, UINT64_MAX) && automata_memory(on) == held, "and does not grow once the machine is cached");
+    check(run(off, 9 * 30, UINT64_MAX) && automata_hash(on) == automata_hash(off), "caching does not change the world");
     automata_free(off);
     automata_free(on);
 }
@@ -457,6 +487,7 @@ int main(void)
     test_action_drops();
     test_spawn_budget();
     test_limits();
+    test_grab();
     test_sharing();
     test_sharing_phases();
     test_no_sharing_near_border();
