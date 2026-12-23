@@ -19,7 +19,8 @@
 # src/render) becomes a static archive, every test file tests/<lib>/test_*.c an
 # executable linked against its library. Everything built goes under build/.
 # A library's public headers sit at the top of its directory; src/automata/internal
-# holds the automata's private files, and check-includes keeps them private.
+# holds the automata's private files (src/automata/internal/cache those of the cache
+# of periodic regions), and check-includes keeps them private.
 
 # C23 with _BitInt (used by arrows.h): GCC 14 or newer, clang 19 or newer
 STD     := c23
@@ -43,7 +44,7 @@ endif
 
 # ---- the automata library ----------------------------------------------------
 
-AUTOMATA_SRC := $(wildcard src/automata/*.c src/automata/internal/*.c)
+AUTOMATA_SRC := $(wildcard src/automata/*.c src/automata/internal/*.c src/automata/internal/*/*.c)
 AUTOMATA_OBJ := $(AUTOMATA_SRC:src/%.c=$(BUILD)/%.o)
 AUTOMATA_LIB := $(BUILD)/libautomata.a
 
@@ -99,7 +100,7 @@ clean:
 
 # one entry per source file, with the flags of the release build
 # clangd also uses them for the headers next to those files (so headers are read as C23)
-ALL_SRC := $(wildcard src/*/*.c src/*/*/*.c tests/*/*.c)
+ALL_SRC := $(wildcard src/*/*.c src/*/*/*.c src/*/*/*/*.c tests/*/*.c)
 
 compile_commands.json:
 	@{ echo '['; sep=''; \

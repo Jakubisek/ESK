@@ -1,7 +1,7 @@
 #include "automata/automata.h"
 #include "automata/internal/actions.h"
 #include "automata/internal/bodies.h"
-#include "automata/internal/cache.h"
+#include "automata/internal/cache/cache.h"
 #include "automata/internal/contests.h"
 #include "automata/internal/corrosion.h"
 #include "automata/internal/interact.h"

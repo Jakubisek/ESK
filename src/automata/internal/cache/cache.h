@@ -4,7 +4,7 @@
 #include "automata/automata.h"
 #include "automata/internal/events.h"
 #include "automata/internal/hmap.h"
-#include "automata/internal/regions.h"
+#include "automata/internal/cache/regions.h"
 #include "automata/internal/world.h"
 
 /**
@@ -58,6 +58,9 @@
     every cached region's band cells, so a write elsewhere costs one lookup).
 
     Worlds with a matter background are never cached: untouched matter is not an empty band.
+
+    The code is split by task across src/automata/internal/cache (parts.h lists the files);
+    this header is what the rest of the automata uses.
 
     TODO: confirmed regions are only followed so far, never replayed, so the cache only costs
           time for now

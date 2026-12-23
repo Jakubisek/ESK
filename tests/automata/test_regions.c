@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "automata/internal/regions.h"
+#include "automata/internal/cache/regions.h"
 #include "automata/internal/world.h"
 
 static size_t failures = 0;

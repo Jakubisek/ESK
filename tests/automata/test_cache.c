@@ -11,7 +11,7 @@
 
 #include "automata/automata.h"
 #include "automata/tiles.h"
-#include "automata/internal/cache.h"
+#include "automata/internal/cache/cache.h"
 #include "automata/internal/state.h"
 #include "automata/internal/util.h"
 

@@ -1,6 +1,6 @@
 #include "automata/internal/bodies.h"
 #include "automata/automata.h"
-#include "automata/internal/cache.h"
+#include "automata/internal/cache/cache.h"
 #include "automata/internal/state.h"
 #include "automata/internal/util.h"
 #include "automata/internal/world.h"

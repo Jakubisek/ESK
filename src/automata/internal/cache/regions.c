@@ -1,4 +1,4 @@
-#include "automata/internal/regions.h"
+#include "automata/internal/cache/regions.h"
 #include "automata/internal/util.h"
 
 #include <stdlib.h>
