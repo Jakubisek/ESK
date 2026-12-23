@@ -281,6 +281,22 @@ static bool no_events(const events_t *e)
     Whole ticks through the public interface. The worlds have no player of their own, so their
     top left corner lands on the origin; every expected world is the evaluator's.
 */
+// the memory count grows with the world, and covers at least the automata itself
+static void test_memory(void)
+{
+    automata_t *small = create(EMPTY_16, "P\n");
+    automata_t *large = create(EMPTY_16, "PNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMBPNMB\n");
+    check(small != nullptr && large != nullptr && automata_memory(small) >= sizeof(struct automata)
+          && automata_memory(large) > automata_memory(small), "the memory count grows with the world");
+    events_t e;
+    size_t before = large ? automata_memory(large) : 0;
+    check(large != nullptr && automata_step_world(large, UINT64_MAX, &e) == STEP_OK && automata_memory(large) > before,
+          "a tick's working memory is counted");
+    automata_free(small);
+    automata_free(large);
+}
+
+
 static void test_step_world(void)
 {
     pos_t o = EMPTY_16.origin;
@@ -353,6 +369,7 @@ int main(void)
     test_start_without_player();
     test_refused_starts();
     test_coordinates();
+    test_memory();
     test_step_world();
     test_grab_and_failure();
 

@@ -6,8 +6,8 @@
 //   bench WORLD.txt TICKS  one world file (format: tests/worlds/README.md)
 //
 // Each case runs twice from the same start: once through automata_step_world(),
-// which gives the times per tick, and once phase by phase, which gives the
-// split. The two must reach the same world after every tick (compared by hash),
+// which gives the times per tick and the memory held (automata_memory()), and
+// once phase by phase, which gives the split. The two must reach the same world after every tick (compared by hash),
 // so the split always describes the real tick.
 
 #define _POSIX_C_SOURCE 199309L     // clock_gettime(), a monotonic clock
@@ -230,11 +230,14 @@ static void run(const char *name, start_t s, unsigned ticks)
     double *times = malloc(ticks * sizeof *times), spent[PHASES] = { 0 };
     if (times == nullptr) fail("out of memory", nullptr);
 
+    size_t peak = automata_memory(a);
     for (unsigned k = 0; k < ticks; k++) {
         events_t e;
         double t0 = now();
         if (automata_step_world(a, UINT64_MAX, &e) != STEP_OK) fail("a tick failed", name);
         times[k] = now() - t0;
+        size_t held = automata_memory(a);
+        if (held > peak) peak = held;
         timed_tick(b, spent);
         if (automata_hash(a) != automata_hash(b)) fail("the phases did not reach the tick's world", name);
     }
@@ -251,6 +254,7 @@ static void run(const char *name, start_t s, unsigned ticks)
     printf("%s: %u ticks, %llu tiles at the end\n", name, ticks, (unsigned long long)tiles);
     printf("  per tick: mean %.3f ms, median %.3f, min %.3f, max %.3f (first %.3f, last %.3f)\n",
            total / ticks * 1e3, times[ticks / 2] * 1e3, times[0] * 1e3, times[ticks - 1] * 1e3, first * 1e3, last * 1e3);
+    printf("  memory: %.2f MB held at the end, %.2f MB at most\n", automata_memory(a) / 1048576.0, peak / 1048576.0);
     printf("  split:");
     for (int p = 0; p < PHASES; p++) printf(" %s %.0f%%%s", PHASE_NAMES[p], spent[p] / split * 100, p + 1 < PHASES ? "," : "\n");
     free(times);

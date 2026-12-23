@@ -87,6 +87,13 @@ pos_t automata_player(const automata_t *a);
 bool automata_grab(const automata_t *a, pos_t *at);
 uint64_t automata_count(const automata_t *a, tile_t t);
 uint64_t automata_hash(const automata_t *a);
+
+/**
+ * How many bytes the automata holds allocated: the world and all its working memory, as
+ * requested from malloc (the allocator's own overhead is not counted). Working memory is kept
+ * from tick to tick, so after a busy tick this stays at its peak.
+ */
+size_t automata_memory(const automata_t *a);
 setup_t automata_setup(const automata_t *a);
 
 /**

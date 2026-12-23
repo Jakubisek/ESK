@@ -48,6 +48,15 @@ void hmap_free(hmap_t *map);
 
 
 /**
+ * How many bytes the map holds allocated (its slots, used or not).
+ *
+ * @param map the map
+ * @return the bytes, 0 for a map that never stored anything
+ */
+size_t hmap_memory(const hmap_t *map);
+
+
+/**
  * Looks up a key.
  *
  * @param map the map to search

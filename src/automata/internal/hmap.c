@@ -173,3 +173,9 @@ size_t hmap_next(const hmap_t *map, size_t slot)
     while (slot < map->cap && !map->used[slot]) slot++;
     return slot;
 }
+
+
+size_t hmap_memory(const hmap_t *map)
+{
+    return map->cap * (sizeof *map->keys + sizeof *map->values + sizeof *map->used);
+}
