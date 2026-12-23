@@ -47,6 +47,7 @@ struct automata {
     corrosion_t corrosion;          ///< corrode(): the cells corrosion spreads into this tick
     event_log_t event_log;          ///< the events of the current step, with their places
     cache_t cache;                  ///< cache_observe(): the periodic regions, and the regions observed for them
+    uint64_t phase_ns[PHASE_COUNT]; ///< tick(): how long each phase of the last tick took
 };
 
 #endif // STATE_H

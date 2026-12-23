@@ -266,6 +266,15 @@ void cache_log_cleared(cache_t *cache);
 
 
 /**
+ * Fills in the cache's part of automata_stats().
+ *
+ * @param cache the cache
+ * @param stats the statistics
+ */
+void cache_stats(const cache_t *cache, automata_stats_t *stats);
+
+
+/**
  * How many bytes the cache holds allocated (for automata_memory()).
  *
  * @param cache the cache

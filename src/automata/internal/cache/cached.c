@@ -166,6 +166,25 @@ bool drop_near(cache_t *c, world_t *world, pos_t pos)
 // ---------------------------------------------------------------------------------------------
 // memory
 
+// replayed regions are the confirmed ones (they are replayed from the next tick on)
+void cache_stats(const cache_t *c, automata_stats_t *stats)
+{
+    for (size_t e = 0; e < c->entries_count; e++) stats->entries += c->entries[e].period > 0;
+    for (size_t i = 0; i < c->cached_count; i++) {
+        const cached_t *cached = &c->cached[i];
+        if (!cached->live) continue;
+        if (cached->recording) {
+            stats->recording++;
+            continue;
+        }
+        stats->replayed++;
+        stats->replayed_tiles += c->entries[cached->entry].base_count;
+    }
+    stats->dropped = c->dropped;
+    stats->cache_memory = cache_memory(c);
+}
+
+
 size_t cache_memory(const cache_t *c)
 {
     size_t bytes = hmap_memory(&c->foot_seen) + c->foot_cap * sizeof *c->foot + hmap_memory(&c->regions.region)

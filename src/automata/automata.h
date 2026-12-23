@@ -115,6 +115,48 @@ size_t automata_memory(const automata_t *a);
 setup_t automata_setup(const automata_t *a);
 
 /**
+ * The parts of a tick, as automata_stats() times them.
+ */
+typedef enum {
+    PHASE_BODIES,           ///< the bodies (and hiding newly replayed regions)
+    PHASE_INTERACTIONS,
+    PHASE_WISHES,
+    PHASE_CONTESTS,
+    PHASE_SPAWNS,           ///< finding the spawn candidates (and checking the budget)
+    PHASE_MOVING,
+    PHASE_SPAWNING,
+    PHASE_CORROSION,
+    PHASE_REPLAY,           ///< replaying the cached regions
+    PHASE_CACHE,            ///< observing the tick for the cache
+    PHASE_COUNT
+} phase_t;
+
+/**
+ * What an automata reports about itself, for the engines' statistics.
+ */
+typedef struct {
+    uint64_t phase_ns[PHASE_COUNT];     ///< the last tick's time in each phase, in nanoseconds
+    size_t memory;                      ///< automata_memory()
+    uint64_t tiles;                     ///< tiles in the world (the player and the border not counted)
+    size_t replayed;                    ///< regions replayed instead of calculated
+    size_t recording;                   ///< regions being recorded
+    size_t entries;                     ///< cache entries (identical regions share one)
+    uint64_t replayed_tiles;            ///< tiles in replayed regions
+    uint64_t dropped;                   ///< cached regions dropped so far
+    size_t cache_memory;                ///< what the cache holds, included in `memory`
+} automata_stats_t;
+
+/**
+ * Fills in what an automata reports about itself.
+ */
+void automata_stats(const automata_t *a, automata_stats_t *stats);
+
+/**
+ * A phase's name, for showing it ("bodies", "moving", ...).
+ */
+const char *automata_phase_name(phase_t phase);
+
+/**
  * Encodes the world as a snapshot, in the format described in src/automata/FORMAT.md.
  * @param out receives the snapshot, allocated here; the caller frees it with free()
  * @param len receives its length in bytes

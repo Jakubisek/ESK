@@ -17,6 +17,7 @@
 
 #include <assert.h>
 #include <stdlib.h>
+#include <time.h>
 
 
 static bool check_start(const world_t *world, size_t w, size_t h, const tile_t *start, size_t *player)
@@ -122,23 +123,61 @@ void automata_free(automata_t *a)
     The grab ends when its tile moved or changed during the tick, so a grabbed tile pushed away,
     fused or corroded is no longer held. The cache observes the finished tick, grab included.
 */
+// a clock for timing the phases (monotonic where the C library offers one)
+static uint64_t now_ns(void)
+{
+    struct timespec ts;
+#ifdef TIME_MONOTONIC
+    timespec_get(&ts, TIME_MONOTONIC);
+#else
+    timespec_get(&ts, TIME_UTC);
+#endif
+    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
+
+
+// adds the time since `since` to a phase, and returns the time now (the start of the next phase)
+static uint64_t lap(automata_t *a, phase_t phase, uint64_t since)
+{
+    uint64_t now = now_ns();
+    a->phase_ns[phase] += now - since;
+    return now;
+}
+
+
 static bool tick(automata_t *a, uint64_t max_spawns, events_t *events)
 {
     tile_t grabbed = a->grabbing ? world_get(&a->world, a->grab) : T_EMPTY;
+    for (phase_t p = 0; p < PHASE_COUNT; p++) a->phase_ns[p] = 0;
+    uint64_t t = now_ns();
 
     bool again = true;
     while (again) {
-        if (!find_bodies(a) || !cache_hide(a) || !find_interactions(a)) return false;
+        if (!find_bodies(a) || !cache_hide(a)) return false;
+        t = lap(a, PHASE_BODIES, t);
+        if (!find_interactions(a)) return false;
+        t = lap(a, PHASE_INTERACTIONS, t);
         step_cache_reset(&a->steps);
-        if (!decide_wishes(a) || !hold_contests(a) || !find_spawns(a)) return false;
-        if (!cache_budget(a, max_spawns, &again)) return false;
+        if (!decide_wishes(a)) return false;
+        t = lap(a, PHASE_WISHES, t);
+        if (!hold_contests(a)) return false;
+        t = lap(a, PHASE_CONTESTS, t);
+        if (!find_spawns(a) || !cache_budget(a, max_spawns, &again)) return false;
+        t = lap(a, PHASE_SPAWNS, t);
     }
-    if (!move_tiles(a, events) || !spawn(a, max_spawns, events) || !corrode(a, events)) return false;
+    if (!move_tiles(a, events)) return false;
+    t = lap(a, PHASE_MOVING, t);
+    if (!spawn(a, max_spawns, events)) return false;
+    t = lap(a, PHASE_SPAWNING, t);
+    if (!corrode(a, events)) return false;
+    t = lap(a, PHASE_CORROSION, t);
     if (!cache_replay(a, events)) return false;
+    t = lap(a, PHASE_REPLAY, t);
 
     if (a->grabbing && (hmap_get(&a->spawning.moved, pos_key(a->grab), nullptr)
                         || world_get(&a->world, a->grab) != grabbed)) a->grabbing = false;
     if (!cache_observe(a, true)) return false;
+    lap(a, PHASE_CACHE, t);
     assert(world_total(&a->world, T_PLAYER) == 1);
     return true;
 }
@@ -249,4 +288,27 @@ uint64_t automata_hash(const automata_t *a)
 setup_t automata_setup(const automata_t *a)
 {
     return a->world.setup;
+}
+
+
+void automata_stats(const automata_t *a, automata_stats_t *stats)
+{
+    *stats = (automata_stats_t){ .memory = automata_memory(a) };
+    for (phase_t p = 0; p < PHASE_COUNT; p++) stats->phase_ns[p] = a->phase_ns[p];
+    for (tile_t t = T_EMPTY + 1; t < T_COUNT; t++) {
+        if (t != T_BORDER && t != T_PLAYER) stats->tiles += world_total(&a->world, t);
+    }
+    cache_stats(&a->cache, stats);
+}
+
+
+const char *automata_phase_name(phase_t phase)
+{
+    static const char *const NAMES[PHASE_COUNT] = {
+        [PHASE_BODIES] = "bodies", [PHASE_INTERACTIONS] = "interactions", [PHASE_WISHES] = "wishes",
+        [PHASE_CONTESTS] = "contests", [PHASE_SPAWNS] = "spawns", [PHASE_MOVING] = "moving",
+        [PHASE_SPAWNING] = "spawning", [PHASE_CORROSION] = "corrosion", [PHASE_REPLAY] = "replay",
+        [PHASE_CACHE] = "cache",
+    };
+    return phase < PHASE_COUNT ? NAMES[phase] : "?";
 }

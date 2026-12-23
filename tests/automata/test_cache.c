@@ -301,6 +301,32 @@ static void test_replay(void)
 }
 
 
+// what automata_stats() reports: the cache's regions and entries, the tiles, the phases' times
+static void test_stats(void)
+{
+    automata_t *a = create(EMPTY_16, CACHE_ON,
+        "@..........\n"
+        "...........\n"
+        "...........\n"
+        "...BN...BN.\n"
+        "...MM...MM.\n");
+    if (a == nullptr) {
+        check(false, "the world is created");
+        return;
+    }
+    automata_stats_t s;
+    check(run(a, 3 * CACHE_WINDOW, UINT64_MAX), "the world runs");
+    automata_stats(a, &s);
+    check(s.tiles == 8 && s.replayed == 3 && s.recording == 0 && s.entries == 2 && s.replayed_tiles == 9,
+          "two identical bodies and the player replayed, from two entries");
+    check(s.memory == automata_memory(a) && s.cache_memory > 0 && s.cache_memory < s.memory, "the cache's memory is part of the whole");
+    uint64_t total = 0;
+    for (phase_t p = 0; p < PHASE_COUNT; p++) total += s.phase_ns[p];
+    check(total > 0 && strcmp(automata_phase_name(PHASE_MOVING), "moving") == 0, "the last tick's phases are timed, and named");
+    automata_free(a);
+}
+
+
 // an entry that does not fit within max_bytes is not kept, and nothing at all with caching off
 static void test_limits(void)
 {
@@ -554,6 +580,7 @@ int main(void)
     test_spawn_budget();
     test_limits();
     test_grab();
+    test_stats();
     test_replay();
     test_sharing();
     test_sharing_phases();
