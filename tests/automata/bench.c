@@ -275,7 +275,8 @@ static void run(const char *name, start_t s, unsigned ticks)
     memory limit), for `ticks` ticks. Both must reach the same world after every tick. Reports
     the time per tick of both (the cache only observes so far, so this is its overhead), and
     at the end what the cache holds: the entries and cached regions, how much of the world
-    they cover, their memory, and how many cached regions were dropped or mispredicted.
+    they cover, their memory, how many regions took an existing entry, and how many cached
+    regions were dropped or mispredicted.
 */
 static void cache_report(const char *name, start_t s, unsigned ticks)
 {
@@ -302,7 +303,7 @@ static void cache_report(const char *name, start_t s, unsigned ticks)
         if (!c->cached[i].live || c->cached[i].recording) continue;
         const cache_entry_t *entry = &c->entries[c->cached[i].entry];
         cached++;
-        cells += c->cached[i].count;
+        cells += entry->cells_count;
         tiles += entry->base_count;
         if (entry->period <= 32) by_period[entry->period]++;
     }
@@ -311,13 +312,13 @@ static void cache_report(const char *name, start_t s, unsigned ticks)
 
     printf("%s: %u ticks\n", name, ticks);
     printf("  per tick: %.3f ms without the cache, %.3f ms with it\n", spent_off / ticks * 1e3, spent_on / ticks * 1e3);
-    printf("  cached: %zu regions (%zu entries), %zu footprint cells, %.0f%% of the %llu tiles; by period:",
+    printf("  cached: %zu regions (%zu entries), %zu cycle cells, %.0f%% of the %llu tiles; by period:",
            cached, entries, cells, all ? 100.0 * tiles / all : 0.0, (unsigned long long)all);
     for (int p = 1; p <= 32; p++) if (by_period[p] > 0) printf(" %d: %zu", p, by_period[p]);
-    printf("\n  memory: %.3f MB in entries and cells, %.2f MB for the whole cache, %.2f MB for the automata\n",
+    printf("\n  memory: %.3f MB in the entries, %.2f MB for the whole cache, %.2f MB for the automata\n",
            c->bytes / 1048576.0, cache_memory(c) / 1048576.0, automata_memory(on) / 1048576.0);
-    printf("  dropped: %llu, not confirmed: %llu, mispredicted: %llu\n", (unsigned long long)c->dropped,
-           (unsigned long long)c->unconfirmed, (unsigned long long)c->mispredicted);
+    printf("  shared: %llu, dropped: %llu, not confirmed: %llu, mispredicted: %llu\n", (unsigned long long)c->shared,
+           (unsigned long long)c->dropped, (unsigned long long)c->unconfirmed, (unsigned long long)c->mispredicted);
     automata_free(off);
     automata_free(on);
 }

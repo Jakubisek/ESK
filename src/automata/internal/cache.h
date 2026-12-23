@@ -31,8 +31,24 @@
       came back exactly, and a region's tick depends only on the region while its band is
       empty, so it repeats those p ticks for as long as its band stays empty.
 
-    An entry is relative to its region's anchor (the first of its tiles in row order), so that
-    identical regions can share one later.
+    A confirmed region's cells are no longer its footprint but its cycle cells: every cell it
+    holds or changes during its cycle. (Its footprint may hold cells it only passed through
+    before it settled into its cycle; they are empty and stay empty.) Its band is then every
+    cell within 2 of its cycle cells.
+
+    Sharing: everything in an entry is relative to an anchor, and a region's future depends
+    only on its state (taken relative to any of its cells), so identical regions can share one
+    entry, even at different points of the cycle. Every phase of an entry has a hash of its
+    state, taken relative to that phase's first tile in row order (which is not always the
+    anchor, since a tile may leave the first row during the cycle), and the offset of that
+    first tile from the anchor. A region whose state hashes to the same value, relative to its
+    own first tile, is compared with that phase in full; if they are equal, the region uses the
+    entry from that phase on, with its anchor where it puts the phase's first tile on its own.
+    A candidate is matched this way before it records (and then needs no recording), and again
+    when it is confirmed (identical regions often start recording at the same time). Regions
+    within 2 of the border band never share: the border shapes them, but is not in their state.
+    (Regions across the world's seam may not find their twins, since their first tile in row
+    order is elsewhere; that only costs a missed share.)
 
     A confirmed region is followed every tick: its changes and events must be exactly those
     its entry predicts. Debug builds assert it; release builds drop the region if not (which
@@ -44,7 +60,7 @@
     Worlds with a matter background are never cached: untouched matter is not an empty band.
 
     TODO: confirmed regions are only followed so far, never replayed, so the cache only costs
-          time for now; identical regions do not share an entry yet
+          time for now
 */
 
 /// the ticks of one window (see the file overview)
@@ -62,7 +78,8 @@ typedef struct {
     One recorded cycle of a periodic region, relative to its anchor. Phase k is the state k
     ticks after the state in `base`; the tick from phase k to the next one changes the cells
     changes[first[k]] to changes[first[k + 1] - 1], sorted by position, and has the events
-    events[k].
+    events[k]. While it is recorded, only `base`, `changes`, `first` and `events` are filled
+    (up to the phases recorded so far); the rest is added when it is confirmed.
 */
 typedef struct {
     size_t period;          ///< ticks in the cycle (0: the entry's number is free)
@@ -73,18 +90,28 @@ typedef struct {
     size_t changes_cap;
     size_t *first;          ///< per phase, where its changes start (period + 1 of them)
     events_t *events;       ///< per phase, the events of its tick
+    pos_t *cells;           ///< the cycle cells
+    size_t cells_count;
+    pos_t *band;            ///< the band: every cell within 2 of a cycle cell, but not one
+    size_t band_count;
+    pos_t *first_tile;      ///< per phase, the offset of its first tile in row order
+    uint64_t *state_hash;   ///< per phase, the hash of its state relative to its first tile
+    bool shareable;         ///< other regions may use it (it is not near the border band)
+    size_t users;           ///< how many confirmed regions use it (a recording region owns its entry alone)
 } cache_entry_t;
 
 /**
-    One recording or confirmed region: its cells, and where in its entry's cycle it is.
+    One recording or confirmed region: which entry describes it, and where in its cycle it is.
+    A confirmed region's cells and band are its entry's, placed at its anchor; a recording
+    region has its own (its footprint, and the band of its footprint).
 */
 typedef struct {
     size_t entry;           ///< its entry's number
     size_t phase;           ///< the phase it is in now (while recording: the ticks recorded)
     pos_t anchor;           ///< where its anchor is in the world
-    pos_t *cells;           ///< its footprint
+    pos_t *cells;           ///< while recording: its footprint
     size_t count;
-    pos_t *band;            ///< its band: the cells within 2 of its footprint, but not in it
+    pos_t *band;            ///< while recording: the cells within 2 of its footprint, but not in it
     size_t band_count;
     bool recording;         ///< its entry is still being recorded
     bool live;              ///< false once dropped (the number is free)
@@ -148,11 +175,13 @@ typedef struct {
     size_t cached_cap;
     hmap_t cached_cell;         ///< every cell of a live cached region -> the cached region's number
     hmap_t cached_band;         ///< every band cell of a live cached region -> how many such bands hold it
-    size_t bytes;               ///< what the confirmed regions and their entries hold, against max_bytes
+    hmap_t by_state;            ///< a phase's state hash -> its entry * CACHE_WINDOW + the phase (shareable entries only)
+    size_t bytes;               ///< what the confirmed regions' entries hold, against max_bytes
     // ---- statistics, for the bench and the tests ----
     uint64_t dropped;           ///< recording or confirmed regions dropped because something reached them
     uint64_t unconfirmed;       ///< recorded regions whose state did not come back, or that did not fit max_bytes
     uint64_t mispredicted;      ///< confirmed regions whose tick differed from their entry (never in a correct automata)
+    uint64_t shared;            ///< regions that took an existing entry instead of keeping their own
 } cache_t;
 
 

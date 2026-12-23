@@ -278,6 +278,156 @@ static void test_limits(void)
 }
 
 
+// the entry of the confirmed region at `pos`, or SIZE_MAX
+static size_t entry_at(const automata_t *a, pos_t pos)
+{
+    uint64_t number;
+    if (!hmap_get(&a->cache.cached_cell, pos_key(pos), &number) || a->cache.cached[number].recording) return SIZE_MAX;
+    return a->cache.cached[number].entry;
+}
+
+
+/*
+    Two identical bodies share one entry; dropping one of them leaves the entry to the other.
+    Both are recorded at once, and the second one to be confirmed takes the first one's entry.
+*/
+static void test_sharing(void)
+{
+    automata_t *a = create(EMPTY_16, CACHE_ON,
+        "@..........\n"
+        "...........\n"
+        "...........\n"
+        "...BN...BN.\n"
+        "...MM...MM.\n");
+    if (a == nullptr) {
+        check(false, "the world is created");
+        return;
+    }
+    check(run(a, 2 * CACHE_WINDOW + 2, UINT64_MAX), "the world runs");
+    size_t e = entry_at(a, at(3, 3));
+    check(e != SIZE_MAX && entry_at(a, at(8, 3)) == e && a->cache.entries[e].users == 2 && a->cache.shared == 1,
+          "two identical bodies share one entry");
+    check(a->cache.entries[e].cells_count == 4 && a->cache.entries[e].band_count == 6 * 6 - 4,
+          "its cells are the body's 4 cells, its band the 2 cells around them");
+    size_t bytes = a->cache.bytes;
+    check(world_set(&a->world, at(10, 2), T_MATTER) && cache_observe(a, true) && entry_at(a, at(8, 3)) == SIZE_MAX
+          && entry_at(a, at(3, 3)) == e && a->cache.entries[e].users == 1 && a->cache.bytes == bytes,
+          "dropping one leaves the entry to the other, which still counts against max_bytes");
+    check(world_set(&a->world, at(1, 2), T_MATTER) && cache_observe(a, true) && entry_at(a, at(3, 3)) == SIZE_MAX
+          && a->cache.entries[e].period == 0 && a->cache.bytes < bytes, "dropping the other frees the entry and its bytes");
+    automata_free(a);
+}
+
+
+/*
+    A copy of the score_v2 machine (period 3) placed beside the same machine one tick further
+    on shares its entry, one phase apart. The machine's first tile in row order moves during
+    its cycle, so the copy is matched at a phase whose first tile is not the anchor.
+*/
+static const char *SCORE_MACHINE =
+    "....MMMMMMMMMN.NS......\n"
+    "....B........BM........\n"
+    "...BM....PBP..B........\n"
+    "..BN..BBNB.BBNMBM......\n"
+    "..M.NBM...S.....B......\n"
+    "..B..FB.N.N..NB.M......\n"
+    "..BGM.FBS.....G.B......\n"
+    "..GMMN.F.BNB.N.MG......\n"
+    "..BGMMP..F.F.SC.S......\n"
+    "..GMMMNGGWWFFFC.N......\n"
+    "..BGMM..S.W...F........\n"
+    "...B..F.N.W...BBN......\n"
+    "...M..B...W.....M......\n"
+    "...B..NBN.W.....M......\n"
+    "...MBN....W.....M......\n"
+    "...B..NBN.W.....M......\n"
+    "...M..B...W.SN.NM......\n"
+    "...B..F.N.W....B.W.....\n"
+    "..BGMM..SG.P.FBM.W.....\n"
+    "..GMMMNGG..MN.FB.W.....\n"
+    "..BGMMP..G.MMM.NM......\n"
+    "..GMMN.F.B.GMG..N......\n"
+    "..BGM.FBMBMBGBBMB......\n"
+    "..B..FB................\n"
+    "..M..BMBN..............\n"
+    "..B..N..P..............\n"
+    "SNNBN.NSB..............\n"
+    ".....S.MB..............\n";
+
+static void test_sharing_phases(void)
+{
+    // the machine alone, one tick on, read back with room around it
+    enum { W = 23, H = 28, PAD = 4, GAP = 6 };
+    automata_t *one = create(EMPTY_16, CACHE_OFF, SCORE_MACHINE);
+    events_t e;
+    if (one == nullptr || automata_step_world(one, UINT64_MAX, &e) != STEP_OK) {
+        check(false, "the machine runs");
+        automata_free(one);
+        return;
+    }
+    // the world: the machine, then the machine one tick on, side by side
+    size_t w = PAD + W + GAP + W + PAD, h = PAD + H + PAD;
+    tile_t *tiles = calloc(w * h, sizeof *tiles);
+    tile_t *later = calloc((W + 2 * PAD) * (H + 2 * PAD), sizeof *later);
+    automata_read_rect(one, at(-PAD, -PAD), W + 2 * PAD, H + 2 * PAD, later);
+    automata_free(one);
+    size_t n = 0;
+    for (const char *p = SCORE_MACHINE; *p != '\0'; p++) {
+        if (*p == '\n') continue;
+        tiles[(PAD + n / W) * w + PAD + n % W] = tile_from_letter(*p);
+        n++;
+    }
+    for (size_t y = 0; y < H + 2 * PAD; y++) {
+        for (size_t x = 0; x < W + 2 * PAD; x++) {
+            tile_t tile = later[y * (W + 2 * PAD) + x];
+            if (tile != T_PLAYER) tiles[y * w + W + GAP + x] = tile;
+        }
+    }
+    automata_t *a = automata_create(EMPTY_16, CACHE_ON, w, h, tiles);
+    free(tiles);
+    free(later);
+    if (a == nullptr) {
+        check(false, "the world is created");
+        return;
+    }
+    // the machines' top left M, placed at the origin plus their place in the start
+    pos_t first = at(PAD + 4, PAD), second = at(PAD + W + GAP + 4, PAD);
+    check(run(a, 3 * CACHE_WINDOW, UINT64_MAX) && a->cache.mispredicted == 0, "the world runs");
+    size_t ea = entry_at(a, first), eb = entry_at(a, second);
+    uint64_t na = 0, nb = 0;
+    hmap_get(&a->cache.cached_cell, pos_key(first), &na);
+    hmap_get(&a->cache.cached_cell, pos_key(second), &nb);
+    check(ea != SIZE_MAX && ea == eb && a->cache.shared >= 1, "the two machines share one entry");
+    const cache_entry_t *entry = ea != SIZE_MAX ? &a->cache.entries[ea] : nullptr;
+    check(entry != nullptr && entry->period == 3 && (a->cache.cached[na].phase + 1) % 3 == a->cache.cached[nb].phase,
+          "one phase apart");
+    bool moves = false;
+    for (size_t k = 0; entry != nullptr && k < entry->period; k++) moves = moves || !pos_equal(entry->first_tile[k], (pos_t){ 0 });
+    check(moves, "and the entry's first tile moves during the cycle");
+    check(run(a, 100, UINT64_MAX) && a->cache.mispredicted == 0, "both keep doing what the shared entry says");
+    automata_free(a);
+}
+
+
+// a region within 2 of the border band keeps its own entry, an identical one elsewhere does not share it
+static void test_no_sharing_near_border(void)
+{
+    setup_t setup = EMPTY_16;
+    setup.origin = (pos_t){ 5, 100 };
+    automata_t *a = create(setup, CACHE_ON, "BN........BN\nMM........MM\n");
+    if (a == nullptr) {
+        check(false, "the world is created");
+        return;
+    }
+    pos_t near = { 5, 100 }, far = { 15, 100 };
+    check(run(a, 2 * CACHE_WINDOW + 2, UINT64_MAX) && entry_at(a, near) != SIZE_MAX && entry_at(a, far) != SIZE_MAX,
+          "both bodies are cached");
+    check(entry_at(a, near) != entry_at(a, far) && !a->cache.entries[entry_at(a, near)].shareable,
+          "but the one beside the border has an entry of its own, which nothing shares");
+    automata_free(a);
+}
+
+
 // the cache's memory is counted, and stays the same once everything is cached
 static void test_memory(void)
 {
@@ -307,6 +457,9 @@ int main(void)
     test_action_drops();
     test_spawn_budget();
     test_limits();
+    test_sharing();
+    test_sharing_phases();
+    test_no_sharing_near_border();
     test_memory();
 
     if (failures > 0) {
