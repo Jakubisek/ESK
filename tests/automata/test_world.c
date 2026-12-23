@@ -313,9 +313,14 @@ static void test_written(void)
     world_set(&world, a, T_MATTER);     // no change: not listed
     world_set(&world, a, T_EMPTY);      // listed again
     size_t count;
-    const pos_t *log = world_written(&world, &count);
-    check(count == 3 && pos_equal(log[0], a) && pos_equal(log[1], b) && pos_equal(log[2], a),
+    const write_t *log = world_written(&world, &count);
+    check(count == 3 && pos_equal(log[0].pos, a) && pos_equal(log[1].pos, b) && pos_equal(log[2].pos, a),
           "every change is logged in order, a write without a change is not");
+    check(log[0].old == T_EMPTY && log[0].tile == T_MATTER && log[1].tile == T_POS
+          && log[2].old == T_MATTER && log[2].tile == T_EMPTY, "with the tile before and after");
+
+    // the world's hash is the XOR of world_cell_hash() over its cells
+    check(world.hash == world_cell_hash(b, T_POS), "a world's hash is the XOR of its cells' contributions");
     world_clear_written(&world);
     world_written(&world, &count);
     check(count == 0, "clearing empties the log");

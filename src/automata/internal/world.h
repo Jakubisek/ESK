@@ -22,6 +22,15 @@ typedef struct {
 } chunk_t;
 
 /**
+    One change of one cell, as the log of written cells holds it (see world_written()).
+*/
+typedef struct {
+    pos_t pos;          ///< the cell
+    tile_t old;         ///< what it held before
+    tile_t tile;        ///< what it holds after
+} write_t;
+
+/**
     The storage of the automata: which tile is in which cell. Private to the automata.
 
     The world is a torus of 2^side_bits cells on each side. Every position is taken
@@ -48,7 +57,7 @@ typedef struct {
     pos_t player;                   ///< where T_PLAYER was last written
     uint64_t hash;                  ///< see world_set()
     hmap_t tracked[T_COUNT];        ///< for each tracked tile (world_tracks()): the positions holding it
-    pos_t *written;                 ///< every cell changed since world_clear_written(), see world_written()
+    write_t *written;               ///< every change since world_clear_written(), see world_written()
     size_t written_count;
     size_t written_cap;
     // ---- a cache of the last chunk looked up (see find_chunk() in world.c) ----
@@ -219,16 +228,29 @@ bool world_next_of(const world_t *world, tile_t tile, size_t *cursor, pos_t *pos
 
 
 /**
- * The log of written cells: every cell whose tile changed since the log was last cleared, in
- * the order of the writes. A cell written several times is listed several times; a write that
- * changes nothing is not listed. Phases that keep something from tick to tick read it to find
- * where the world changed.
+ * The log of written cells: every change of a cell's tile since the log was last cleared, in
+ * the order of the writes, with the tile before and after. A cell written several times is
+ * listed several times; a write that changes nothing is not listed. Phases that keep something
+ * from tick to tick read it to find where, and how, the world changed.
  *
  * @param world the world
  * @param count receives the number of entries
  * @return the entries, valid until the next write or world_clear_written()
  */
-const pos_t *world_written(const world_t *world, size_t *count);
+const write_t *world_written(const world_t *world, size_t *count);
+
+
+/**
+ * What one cell adds to the world's hash (see world_set()): the hash is the XOR of this over
+ * every cell that differs from its background, so the XOR over any set of cells is that set's
+ * own hash, and a change of a cell from `old` to `tile` changes it by the XOR of both (when
+ * neither is the background).
+ *
+ * @param pos the cell
+ * @param tile what it holds
+ * @return its contribution
+ */
+uint64_t world_cell_hash(pos_t pos, tile_t tile);
 
 
 /**

@@ -79,7 +79,7 @@ static chunk_t *create_chunk(world_t *world, pos_t pos)
     The hash of the world is the XOR of one pseudo-random number for every cell that
     differs from its background, and this is that number for `tile` at `pos`.
 */
-static uint64_t cell_hash(pos_t pos, tile_t tile)
+uint64_t world_cell_hash(pos_t pos, tile_t tile)
 {
     return mix(mix(pos_key(pos)) + tile);
 }
@@ -199,7 +199,7 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
 
     // the only steps that can fail come first, so a failed write leaves the world as it was
     // (making room in the log changes nothing the world holds)
-    pos_t *log = reserve(world->written, &world->written_cap, world->written_count + 1, sizeof *log);
+    write_t *log = reserve(world->written, &world->written_cap, world->written_count + 1, sizeof *log);
     if (log == nullptr) return false;
     world->written = log;
     if (world_tracks(tile) && !hmap_put(&world->tracked[tile], pos_key(pos), 0)) return false;
@@ -218,14 +218,14 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
 
     // a cell contributes only while it differs from its background
     // then repeated XOR reverts hash to its previous state
-    if (old != background) world->hash ^= cell_hash(pos, old);
-    if (tile != background) world->hash ^= cell_hash(pos, tile);
+    if (old != background) world->hash ^= world_cell_hash(pos, old);
+    if (tile != background) world->hash ^= world_cell_hash(pos, tile);
 
     world->totals[old]--;
     world->totals[tile]++;
     if (tile == T_PLAYER) world->player = pos;
     *cell = tile;
-    world->written[world->written_count++] = pos;
+    world->written[world->written_count++] = (write_t){ .pos = pos, .old = old, .tile = tile };
 
     // a chunk returned to its initial state: drop it from hmap
     if (chunk->changed == 0) {
@@ -271,7 +271,7 @@ bool world_next(const world_t *world, world_cursor_t *cursor, pos_t *pos, tile_t
 }
 
 
-const pos_t *world_written(const world_t *world, size_t *count)
+const write_t *world_written(const world_t *world, size_t *count)
 {
     *count = world->written_count;
     return world->written;

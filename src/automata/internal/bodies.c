@@ -218,11 +218,11 @@ static bool add_seed(bodies_t *bodies, pos_t pos)
 static bool update_bodies(const world_t *world, bodies_t *bodies)
 {
     size_t count;
-    const pos_t *log = world_written(world, &count);
+    const write_t *log = world_written(world, &count);
     bodies->seeds_count = 0;
     for (size_t i = 0; i < count; i++) {
         for (int k = -1; k < 4; k++) {
-            pos_t cell = k < 0 ? log[i] : world_step(world, log[i], (dir_t)k);
+            pos_t cell = k < 0 ? log[i].pos : world_step(world, log[i].pos, (dir_t)k);
             if (!add_seed(bodies, cell)) return false;
             size_t id;
             if (!bodies_find(bodies, cell, &id)) continue;
