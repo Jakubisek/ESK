@@ -1,5 +1,6 @@
 #include "automata/internal/spawning.h"
 #include "automata/internal/contests.h"
+#include "automata/internal/events.h"
 #include "automata/internal/lines.h"
 #include "automata/internal/state.h"
 #include "automata/internal/steps.h"
@@ -81,11 +82,12 @@ bool spawn(automata_t *a, uint64_t max_spawns, events_t *events)
     if (spawns > max_spawns) return true;     // all or nothing
 
     for (size_t i = 0; i < s->count; i++) {
-        if (world_get(&a->world, s->candidates[i]) != T_EMPTY) continue;
-        if (!world_set(&a->world, s->candidates[i], T_MATTER)) return false;
+        pos_t cell = s->candidates[i];
+        if (world_get(&a->world, cell) != T_EMPTY) continue;
+        if (!world_set(&a->world, cell, T_MATTER)) return false;
+        if (!event_add(&a->event_log, events, cell, EVENT_CREATED, T_MATTER)) return false;
+        if (!event_add(&a->event_log, events, cell, EVENT_SPAWN, T_MATTER)) return false;
     }
-    events->created[T_MATTER] += spawns;
-    events->spawns += spawns;
     return true;
 }
 

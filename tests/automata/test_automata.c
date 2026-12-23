@@ -316,6 +316,54 @@ static void test_cache_setup(void)
 }
 
 
+// every counted event is also logged with its place, and the log matches the counts
+static bool log_matches(const automata_t *a, const events_t *e)
+{
+    events_t again = { 0 };
+    for (size_t i = 0; i < a->event_log.count; i++) {
+        const event_t *ev = &a->event_log.items[i];
+        if (ev->kind == EVENT_DESTROYED) again.destroyed[ev->tile]++;
+        if (ev->kind == EVENT_CREATED) again.created[ev->tile]++;
+        if (ev->kind == EVENT_SPAWN) again.spawns++;
+    }
+    again.player_moved = e->player_moved;
+    return memcmp(&again, e, sizeof again) == 0;
+}
+
+
+static void test_event_log(void)
+{
+    pos_t o = EMPTY_16.origin;
+    events_t e;
+    automata_t *a = create(EMPTY_16, "CFNNFC\n");
+    check(a != nullptr && automata_step_world(a, UINT64_MAX, &e) == STEP_OK && log_matches(a, &e)
+          && a->event_log.count == 6, "a tick's events are logged, as many as counted");
+    bool placed = a != nullptr;
+    for (size_t i = 0; placed && i < a->event_log.count; i++) {
+        pos_t p = a->event_log.items[i].pos;
+        placed = pos_equal(p, o) || pos_equal(p, at(o, 5, 0));    // both happen where the C were
+    }
+    check(placed, "fusion events happen where the near victims were");
+    automata_free(a);
+
+    // the generator spawns matter at (1,1), and the C above corrodes it there in the same tick
+    a = create(EMPTY_16, ".C....\nMGBN.P\n");
+    bool ok = a != nullptr && automata_step_world(a, UINT64_MAX, &e) == STEP_OK && log_matches(a, &e)
+              && a->event_log.count == 4;
+    for (size_t i = 0; ok && i < a->event_log.count; i++) ok = pos_equal(a->event_log.items[i].pos, at(o, 1, 1));
+    check(ok, "spawn and corrosion events are logged at their cell");
+    check(a != nullptr && automata_step_world(a, UINT64_MAX, &e) == STEP_OK && log_matches(a, &e),
+          "the log holds only the last step's events");
+    automata_free(a);
+
+    a = create(EMPTY_16, "@FS.\n");
+    check(a != nullptr && automata_step_action(a, DIR_RIGHT, RULES_NORMAL, UINT64_MAX, &e) == STEP_OK
+          && log_matches(a, &e) && a->event_log.count == 1 && pos_equal(a->event_log.items[0].pos, at(o, 2, 0)),
+          "an action's events are logged too");
+    automata_free(a);
+}
+
+
 static void test_step_world(void)
 {
     pos_t o = EMPTY_16.origin;
@@ -390,6 +438,7 @@ int main(void)
     test_coordinates();
     test_memory();
     test_cache_setup();
+    test_event_log();
     test_step_world();
     test_grab_and_failure();
 

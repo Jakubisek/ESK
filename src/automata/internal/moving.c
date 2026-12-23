@@ -188,11 +188,10 @@ static bool find_victims(automata_t *a)
 
 
 // replaces a tile, and counts the old one as destroyed and the new one as created
-static bool convert(world_t *world, pos_t pos, tile_t tile, events_t *events)
+static bool convert(automata_t *a, pos_t pos, tile_t tile, events_t *events)
 {
-    events->destroyed[world_get(world, pos)]++;
-    events->created[tile]++;
-    return world_set(world, pos, tile);
+    return event_add(&a->event_log, events, pos, EVENT_DESTROYED, world_get(&a->world, pos))
+           && event_add(&a->event_log, events, pos, EVENT_CREATED, tile) && world_set(&a->world, pos, tile);
 }
 
 
@@ -208,7 +207,7 @@ static bool fuse(automata_t *a, events_t *events)
     for (size_t i = 0; i < m->lifted_count; i++) {
         const lifted_t *block = &m->lifted[i];
         if (block->tile != T_FUSION || !hmap_get(&m->near, pos_key(block->to), nullptr)) continue;
-        events->destroyed[world_get(&a->world, block->to)]++;
+        if (!event_add(&a->event_log, events, block->to, EVENT_DESTROYED, world_get(&a->world, block->to))) return false;
         if (!world_set(&a->world, block->to, T_EMPTY)) return false;
     }
 
@@ -217,7 +216,7 @@ static bool fuse(automata_t *a, events_t *events)
         if (far->blocks != 1 || hmap_get(&m->near, pos_key(far->at), nullptr)) continue;
         tile_t product;
         if (tile_recipe(far->near, world_get(&a->world, far->at), &product)
-            && !convert(&a->world, far->at, product, events)) return false;
+            && !convert(a, far->at, product, events)) return false;
     }
     return true;
 }
@@ -232,7 +231,7 @@ static bool fuse_and_place(automata_t *a, events_t *events)
     moving_t *m = &a->moving;
     if (!find_victims(a) || !fuse(a, events) || !place(a)) return false;
     for (size_t i = 0; i < m->ate_count; i++) {
-        if (!convert(&a->world, m->lifted[m->ate_corrosion[i]].to, T_SCORE, events)) return false;
+        if (!convert(a, m->lifted[m->ate_corrosion[i]].to, T_SCORE, events)) return false;
     }
     return true;
 }

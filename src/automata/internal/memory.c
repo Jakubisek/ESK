@@ -81,5 +81,6 @@ size_t automata_memory(const automata_t *a)
            + wishes_memory(&a->wishes) + contests_memory(&a->contests) + moving_memory(&a->moving)
            + a->spawning.cap * sizeof *a->spawning.candidates + hmap_memory(&a->spawning.seen)
            + hmap_memory(&a->spawning.moved)
-           + a->corrosion.cap * sizeof *a->corrosion.cells + hmap_memory(&a->corrosion.seen);
+           + a->corrosion.cap * sizeof *a->corrosion.cells + hmap_memory(&a->corrosion.seen)
+           + a->event_log.cap * sizeof *a->event_log.items;
 }

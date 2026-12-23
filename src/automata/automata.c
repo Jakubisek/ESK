@@ -101,6 +101,7 @@ void automata_free(automata_t *a)
     moving_free(&a->moving);
     spawning_free(&a->spawning);
     corrosion_free(&a->corrosion);
+    event_log_free(&a->event_log);
     free(a);
 }
 
@@ -136,6 +137,7 @@ static bool tick(automata_t *a, uint64_t max_spawns, events_t *events)
 step_status_t automata_step_world(automata_t *a, uint64_t max_spawns, events_t *events)
 {
     *events = (events_t){ 0 };
+    a->event_log.count = 0;
     if (a->failed) return STEP_INVALID_STATE;
     if (!tick(a, max_spawns, events)) {
         a->failed = true;
@@ -152,6 +154,7 @@ step_status_t automata_step_world(automata_t *a, uint64_t max_spawns, events_t *
 step_status_t automata_step_action(automata_t *a, dir_t d, rules_t rules, uint64_t max_spawns, events_t *events)
 {
     *events = (events_t){ 0 };
+    a->event_log.count = 0;
     if (a->failed) return STEP_INVALID_STATE;
     if (!player_action(a, d, rules, max_spawns, events)) {
         a->failed = true;

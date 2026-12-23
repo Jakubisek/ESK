@@ -5,6 +5,7 @@
 #include "automata/internal/bodies.h"
 #include "automata/internal/contests.h"
 #include "automata/internal/corrosion.h"
+#include "automata/internal/events.h"
 #include "automata/internal/interact.h"
 #include "automata/internal/moving.h"
 #include "automata/internal/spawning.h"
@@ -43,6 +44,7 @@ struct automata {
     moving_t moving;                ///< move_tiles(): the stages and the lifted tiles
     spawning_t spawning;            ///< find_spawns(), spawn(): the generators of this tick
     corrosion_t corrosion;          ///< corrode(): the cells corrosion spreads into this tick
+    event_log_t event_log;          ///< the events of the current step, with their places
 };
 
 #endif // STATE_H

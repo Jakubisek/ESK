@@ -1,4 +1,5 @@
 #include "automata/internal/corrosion.h"
+#include "automata/internal/events.h"
 #include "automata/internal/lines.h"
 #include "automata/internal/state.h"
 #include "automata/internal/util.h"
@@ -45,9 +46,10 @@ bool corrode(automata_t *a, events_t *events)
     }
 
     for (size_t i = 0; i < c->count; i++) {
-        events->destroyed[world_get(world, c->cells[i])]++;
-        events->created[T_CORR]++;
-        if (!world_set(world, c->cells[i], T_CORR)) return false;
+        pos_t cell = c->cells[i];
+        if (!event_add(&a->event_log, events, cell, EVENT_DESTROYED, world_get(world, cell))) return false;
+        if (!event_add(&a->event_log, events, cell, EVENT_CREATED, T_CORR)) return false;
+        if (!world_set(world, cell, T_CORR)) return false;
     }
     return true;
 }

@@ -1,4 +1,5 @@
 #include "automata/internal/actions.h"
+#include "automata/internal/events.h"
 #include "automata/internal/lines.h"
 #include "automata/internal/moving.h"
 #include "automata/internal/state.h"
@@ -109,13 +110,12 @@ static bool pull(automata_t *a, pos_t cell, dir_t dir, rules_t rules, uint64_t m
     events->player_moved = true;
 
     if (copies) {
-        events->created[behind]++;
-        return world_set(world, cell, behind);
+        return event_add(&a->event_log, events, cell, EVENT_CREATED, behind) && world_set(world, cell, behind);
     }
     if (!spawns || max_spawns < 1) return true;
     if (!world_set(world, cell, T_MATTER)) return false;
-    events->created[T_MATTER]++;
-    events->spawns++;
+    if (!event_add(&a->event_log, events, cell, EVENT_CREATED, T_MATTER)) return false;
+    if (!event_add(&a->event_log, events, cell, EVENT_SPAWN, T_MATTER)) return false;
     return true;
 }
 
