@@ -163,8 +163,14 @@ void cut_bodies_free(cut_bodies_t *cut)
 }
 
 
+/*
+    The bodies are rebuilt from the whole world, so the log of written cells is not needed:
+    it is cleared, so that it only ever holds what changed since the last bodies were found.
+    TODO: kept bodies will read the log to rebuild only the bodies near a change
+*/
 bool find_bodies(automata_t *a)
 {
+    world_clear_written(&a->world);
     return bodies_build(&a->world, nullptr, &a->bodies);
 }
 

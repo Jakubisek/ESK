@@ -302,6 +302,27 @@ static void test_tracked(tile_t background)
 }
 
 
+// the log of written cells lists every change, in order, and nothing else
+static void test_written(void)
+{
+    world_t world;
+    world_init(&world, (setup_t){ .side_bits = 16, .background = T_EMPTY });
+    pos_t a = { 10, 10 }, b = { 300, 7 };
+    world_set(&world, a, T_MATTER);
+    world_set(&world, b, T_POS);
+    world_set(&world, a, T_MATTER);     // no change: not listed
+    world_set(&world, a, T_EMPTY);      // listed again
+    size_t count;
+    const pos_t *log = world_written(&world, &count);
+    check(count == 3 && pos_equal(log[0], a) && pos_equal(log[1], b) && pos_equal(log[2], a),
+          "every change is logged in order, a write without a change is not");
+    world_clear_written(&world);
+    world_written(&world, &count);
+    check(count == 0, "clearing empties the log");
+    world_free(&world);
+}
+
+
 int main(void)
 {
     test_rejected_setups();
@@ -309,6 +330,7 @@ int main(void)
     test_chunk_cache();
     test_tracked(T_EMPTY);
     test_tracked(T_MATTER);
+    test_written();
     test_setup((setup_t){ .side_bits = 16, .border = 8, .background = T_MATTER }, "2^16, border 8, matter");
     test_setup((setup_t){ .side_bits = 32, .border = 0, .background = T_EMPTY }, "2^32, no border, empty");
     test_setup((setup_t){ .side_bits = 32, .border = 3, .background = T_EMPTY }, "2^32, border 3, empty");

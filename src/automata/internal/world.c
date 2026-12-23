@@ -118,6 +118,7 @@ void world_free(world_t *world)
     }
     hmap_free(&world->chunks);
     for (tile_t t = 0; t < T_COUNT; t++) hmap_free(&world->tracked[t]);
+    free(world->written);
     *world = (world_t){ 0 };
 }
 
@@ -197,6 +198,10 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
     if (old == tile) return true;
 
     // the only steps that can fail come first, so a failed write leaves the world as it was
+    // (making room in the log changes nothing the world holds)
+    pos_t *log = reserve(world->written, &world->written_cap, world->written_count + 1, sizeof *log);
+    if (log == nullptr) return false;
+    world->written = log;
     if (world_tracks(tile) && !hmap_put(&world->tracked[tile], pos_key(pos), 0)) return false;
     if (chunk == nullptr) {
         chunk = create_chunk(world, pos);
@@ -220,6 +225,7 @@ bool world_set(world_t *world, pos_t pos, tile_t tile)
     world->totals[tile]++;
     if (tile == T_PLAYER) world->player = pos;
     *cell = tile;
+    world->written[world->written_count++] = pos;
 
     // a chunk returned to its initial state: drop it from hmap
     if (chunk->changed == 0) {
@@ -262,6 +268,19 @@ bool world_next(const world_t *world, world_cursor_t *cursor, pos_t *pos, tile_t
         cursor->cell = 0;
         cursor->slot++;
     }
+}
+
+
+const pos_t *world_written(const world_t *world, size_t *count)
+{
+    *count = world->written_count;
+    return world->written;
+}
+
+
+void world_clear_written(world_t *world)
+{
+    world->written_count = 0;
 }
 
 

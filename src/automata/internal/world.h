@@ -48,6 +48,9 @@ typedef struct {
     pos_t player;                   ///< where T_PLAYER was last written
     uint64_t hash;                  ///< see world_set()
     hmap_t tracked[T_COUNT];        ///< for each tracked tile (world_tracks()): the positions holding it
+    pos_t *written;                 ///< every cell changed since world_clear_written(), see world_written()
+    size_t written_count;
+    size_t written_cap;
     // ---- a cache of the last chunk looked up (see find_chunk() in world.c) ----
     bool cached;                    ///< whether the two fields below hold a lookup
     uint64_t cached_key;            ///< the chunk key of the last lookup
@@ -213,6 +216,27 @@ static inline bool world_tracks(tile_t tile)
  * @note the order follows the set's hash map, so it is arbitrary: nothing may depend on it
  */
 bool world_next_of(const world_t *world, tile_t tile, size_t *cursor, pos_t *pos);
+
+
+/**
+ * The log of written cells: every cell whose tile changed since the log was last cleared, in
+ * the order of the writes. A cell written several times is listed several times; a write that
+ * changes nothing is not listed. Phases that keep something from tick to tick read it to find
+ * where the world changed.
+ *
+ * @param world the world
+ * @param count receives the number of entries
+ * @return the entries, valid until the next write or world_clear_written()
+ */
+const pos_t *world_written(const world_t *world, size_t *count);
+
+
+/**
+ * Empties the log of written cells (keeping its memory).
+ *
+ * @param world the world
+ */
+void world_clear_written(world_t *world);
 
 
 /**
