@@ -10,7 +10,7 @@
 //           coordinates, HEAVY and LIGHT the counts of its step's cost, OUTCOME
 //           what its contest decided: ok, row (row blocked) or lost.
 //
-//   run_world WORLD.txt --cells TICKS [-i KEYS]
+//   run_world WORLD.txt --cells TICKS [-i KEYS] [--reload | --cache]
 //
 // --cells   the world after each action of the -i keys (< > ^ v, and . for a
 //           tick) and each of the first TICKS ticks (the keys' ticks included):
@@ -23,6 +23,11 @@
 //           replaced by one decoded from its own snapshot. The snapshot must
 //           decode, encode to the same bytes again and keep the hash, or the
 //           runner fails; the listing must then not change at all.
+//
+// --cache   (after the other options) the automata caches periodic regions
+//           (max_period 32, no memory limit). The listing must not change at
+//           all, and the runner fails if a cached region ever did something
+//           else than its cache entry predicted.
 //
 // The world file format is described in tests/worlds/README.md.
 
@@ -305,11 +310,12 @@ int main(int argc, char **argv)
 {
     bool wishes = argc == 3 && strcmp(argv[2], "--wishes") == 0;
     bool reloads = argc > 4 && strcmp(argv[argc - 1], "--reload") == 0;
-    int args = reloads ? argc - 1 : argc;
+    bool caches = argc > 4 && strcmp(argv[argc - 1], "--cache") == 0;
+    int args = reloads || caches ? argc - 1 : argc;
     bool cells = (args == 4 || (args == 6 && strcmp(argv[4], "-i") == 0)) && strcmp(argv[2], "--cells") == 0;
     if (!wishes && !cells) {
         fprintf(stderr, "usage: run_world WORLD.txt --wishes\n"
-                        "       run_world WORLD.txt --cells TICKS [-i KEYS] [--reload]\n");
+                        "       run_world WORLD.txt --cells TICKS [-i KEYS] [--reload | --cache]\n");
         return EXIT_FAILURE;
     }
     char *text = read_file(argv[1]);
@@ -319,12 +325,14 @@ int main(int argc, char **argv)
     // the origin in the middle of the world, so the player of a world without one (put at
     // 0,0 with no border) is as far from it as possible
     setup_t setup = { .origin = { 1u << 15, 1u << 15 }, .border = 0, .side_bits = 16, .background = T_EMPTY };
-    automata_t *a = automata_create(setup, CACHE_OFF, s.w, s.h, s.tiles);
+    cache_setup_t cache = caches ? (cache_setup_t){ .max_period = 32, .max_bytes = SIZE_MAX } : CACHE_OFF;
+    automata_t *a = automata_create(setup, cache, s.w, s.h, s.tiles);
     free(s.tiles);
     if (a == nullptr) fail("the automata refused the world", argv[1]);
 
     if (wishes) print_wishes(a, &s);
     else a = print_cells(a, &s, strtoul(argv[3], nullptr, 10), args == 6 ? argv[5] : "", reloads);
+    if (a->cache.mispredicted > 0) fail("a cached region did something else than its entry predicted", nullptr);
     automata_free(a);
     return EXIT_SUCCESS;
 }

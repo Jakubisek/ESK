@@ -4,9 +4,10 @@
 //
 //   bench                  every built-in case
 //   bench WORLD.txt TICKS  one world file (format: tests/worlds/README.md)
-//   bench --regions [WORLD.txt]
-//                          how the built-in cases (or one world file) split into
-//                          regions, and which regions are periodic (no timing)
+//   bench --cache [WORLD.txt TICKS]
+//                          the built-in cases (or one world file) with caching
+//                          off and on: the time per tick of both, and what the
+//                          cache holds at the end
 //
 // Each case runs twice from the same start: once through automata_step_world(),
 // which gives the times per tick and the memory held (automata_memory()), and
@@ -23,11 +24,11 @@
 #include "automata/automata.h"
 #include "automata/tiles.h"
 #include "automata/internal/bodies.h"
+#include "automata/internal/cache.h"
 #include "automata/internal/contests.h"
 #include "automata/internal/corrosion.h"
 #include "automata/internal/interact.h"
 #include "automata/internal/moving.h"
-#include "automata/internal/regions.h"
 #include "automata/internal/spawning.h"
 #include "automata/internal/state.h"
 #include "automata/internal/util.h"
@@ -148,10 +149,10 @@ static start_t long_row(size_t n)
 }
 
 
-static automata_t *create(start_t s)
+static automata_t *create(start_t s, cache_setup_t cache)
 {
     setup_t setup = { .origin = { 1u << 15, 1u << 15 }, .border = 0, .side_bits = 16, .background = T_EMPTY };
-    automata_t *a = automata_create(setup, CACHE_OFF, s.w, s.h, s.tiles);
+    automata_t *a = automata_create(setup, cache, s.w, s.h, s.tiles);
     if (a == nullptr) fail("the automata refused a start", nullptr);
     return a;
 }
@@ -231,7 +232,7 @@ static int compare_doubles(const void *pa, const void *pb)
 
 static void run(const char *name, start_t s, unsigned ticks)
 {
-    automata_t *a = create(s), *b = create(s);
+    automata_t *a = create(s, CACHE_OFF), *b = create(s, CACHE_OFF);
     free(s.tiles);
     double *times = malloc(ticks * sizeof *times), spent[PHASES] = { 0 };
     if (times == nullptr) fail("out of memory", nullptr);
@@ -270,147 +271,70 @@ static void run(const char *name, start_t s, unsigned ticks)
 
 
 /*
-    The region measurement, in three stretches of ticks: a warm-up, so machines settle; a
-    window whose footprint (every tile at its start, every cell written during it) is grouped
-    into regions; and a second window of the same length, which follows each region's hash
-    tick by tick (from the log of written cells) and looks for its period.
-
-    A write in the second window outside every footprint cell means the world reached beyond
-    the first window's footprint. Every region within 2 cells of such a write counts as
-    disturbed: it could not have been replayed. The cache estimate is what replaying would
-    store for the periodic regions: one entry per write, during one period.
+    The cache measurement: the same start twice, with caching off and on (max_period 32, no
+    memory limit), for `ticks` ticks. Both must reach the same world after every tick. Reports
+    the time per tick of both (the cache only observes so far, so this is its overhead), and
+    at the end what the cache holds: the entries and cached regions, how much of the world
+    they cover, their memory, and how many cached regions were dropped or mispredicted.
 */
-enum { WARM = 60, WINDOW = 64, MAX_PERIOD = 32 };
-
-static void regions_report(const char *name, start_t s)
+static void cache_report(const char *name, start_t s, unsigned ticks)
 {
-    automata_t *a = create(s);
+    automata_t *off = create(s, CACHE_OFF);
+    automata_t *on = create(s, (cache_setup_t){ .max_period = 32, .max_bytes = SIZE_MAX });
     free(s.tiles);
-    events_t e;
-    for (int k = 0; k < WARM; k++) {
-        if (automata_step_world(a, UINT64_MAX, &e) != STEP_OK) fail("a tick failed", name);
+    double spent_off = 0, spent_on = 0;
+    for (unsigned k = 0; k < ticks; k++) {
+        events_t e;
+        double t0 = now();
+        if (automata_step_world(off, UINT64_MAX, &e) != STEP_OK) fail("a tick failed", name);
+        double t1 = now();
+        if (automata_step_world(on, UINT64_MAX, &e) != STEP_OK) fail("a tick failed", name);
+        double t2 = now();
+        spent_off += t1 - t0;
+        spent_on += t2 - t1;
+        if (automata_hash(off) != automata_hash(on)) fail("caching changed the world", name);
     }
 
-    // the first window's footprint, each cell once
-    hmap_t seen = { 0 };
-    pos_t *foot = nullptr;
-    size_t count = 0, cap = 0;
-    world_cursor_t cursor = { 0 };
-    pos_t pos;
-    tile_t tile;
-    #define ADD_FOOT(p) do { \
-        if (!hmap_get(&seen, pos_key(p), nullptr)) { \
-            if (!hmap_put(&seen, pos_key(p), 0)) fail("out of memory", nullptr); \
-            if (count == cap) foot = realloc(foot, (cap = cap ? cap * 2 : 1024) * sizeof *foot); \
-            if (foot == nullptr) fail("out of memory", nullptr); \
-            foot[count++] = (p); \
-        } } while (0)
-    while (world_next(&a->world, &cursor, &pos, &tile)) {
-        if (tile != T_PLAYER) ADD_FOOT(pos);
+    const cache_t *c = &on->cache;
+    size_t entries = 0, cached = 0, cells = 0, tiles = 0, by_period[33] = { 0 };
+    for (size_t e = 0; e < c->entries_count; e++) entries += c->entries[e].period > 0;
+    for (size_t i = 0; i < c->cached_count; i++) {
+        if (!c->cached[i].live || c->cached[i].recording) continue;
+        const cache_entry_t *entry = &c->entries[c->cached[i].entry];
+        cached++;
+        cells += c->cached[i].count;
+        tiles += entry->base_count;
+        if (entry->period <= 32) by_period[entry->period]++;
     }
-    for (int k = 0; k < WINDOW; k++) {
-        if (automata_step_world(a, UINT64_MAX, &e) != STEP_OK) fail("a tick failed", name);
-        size_t n;
-        const write_t *log = world_written(&a->world, &n);
-        for (size_t i = 0; i < n; i++) ADD_FOOT(log[i].pos);
-    }
-    #undef ADD_FOOT
-    regions_t regions = { 0 };
-    if (!regions_group(&regions, &a->world, foot, count)) fail("out of memory", nullptr);
-    size_t R = regions.count;
+    uint64_t all = 0;
+    for (tile_t t = T_EMPTY + 1; t < T_COUNT; t++) all += t == T_BORDER ? 0 : automata_count(on, t);
 
-    // the second window: hashes per region and tick, writes per region and tick, disturbances
-    uint64_t *hash = calloc(R * (WINDOW + 1), sizeof *hash);
-    uint64_t *writes = calloc(R * WINDOW, sizeof *writes);
-    bool *disturbed = calloc(R + 1, sizeof *disturbed);
-    size_t *tiles = calloc(R + 1, sizeof *tiles);
-    if (hash == nullptr || writes == nullptr || disturbed == nullptr || tiles == nullptr) fail("out of memory", nullptr);
-    tile_t background = a->world.setup.background;
-    for (size_t i = 0; i < count; i++) {
-        size_t r;
-        regions_find(&regions, foot[i], &r);
-        tile_t t = world_get(&a->world, foot[i]);
-        if (t != background) {
-            hash[r * (WINDOW + 1)] ^= world_cell_hash(foot[i], t);
-            tiles[r]++;
-        }
-    }
-    uint64_t outside = 0;
-    for (int k = 0; k < WINDOW; k++) {
-        for (size_t r = 0; r < R; r++) hash[r * (WINDOW + 1) + k + 1] = hash[r * (WINDOW + 1) + k];
-        if (automata_step_world(a, UINT64_MAX, &e) != STEP_OK) fail("a tick failed", name);
-        size_t n;
-        const write_t *log = world_written(&a->world, &n);
-        for (size_t i = 0; i < n; i++) {
-            size_t r;
-            if (regions_find(&regions, log[i].pos, &r)) {
-                uint64_t *h = &hash[r * (WINDOW + 1) + k + 1];
-                if (log[i].old != background) *h ^= world_cell_hash(log[i].pos, log[i].old);
-                if (log[i].tile != background) *h ^= world_cell_hash(log[i].pos, log[i].tile);
-                writes[r * WINDOW + k]++;
-                continue;
-            }
-            outside++;
-            for (int dy = -2; dy <= 2; dy++) {
-                for (int dx = -2; dx <= 2; dx++) {
-                    pos_t near = world_wrap(&a->world, (pos_t){ log[i].pos.x + (coord_t)dx, log[i].pos.y + (coord_t)dy });
-                    if (regions_find(&regions, near, &r)) disturbed[r] = true;
-                }
-            }
-        }
-    }
-
-    // periods: the smallest p whose hashes repeat across the whole second window
-    size_t by_period[MAX_PERIOD + 1] = { 0 }, none = 0, broken = 0, largest = 0;
-    uint64_t periodic_tiles = 0, all_tiles = 0, cache_entries = 0;
-    for (size_t r = 0; r < R; r++) {
-        all_tiles += tiles[r];
-        if (regions.sizes[r] > largest) largest = regions.sizes[r];
-        if (disturbed[r]) { broken++; continue; }
-        const uint64_t *h = &hash[r * (WINDOW + 1) + 1];
-        int period = 0;
-        for (int p = 1; p <= MAX_PERIOD && period == 0; p++) {
-            bool repeats = true;
-            for (int t = p; t < WINDOW && repeats; t++) repeats = h[t] == h[t - p];
-            if (repeats) period = p;
-        }
-        if (period == 0) { none++; continue; }
-        by_period[period]++;
-        periodic_tiles += tiles[r];
-        for (int t = WINDOW - period; t < WINDOW; t++) cache_entries += writes[r * WINDOW + t];
-    }
-
-    printf("%s: %zu regions (largest %zu footprint cells), %llu tiles\n", name, R, largest, (unsigned long long)all_tiles);
-    printf("  periodic: %.0f%% of the tiles; by period:", all_tiles ? 100.0 * periodic_tiles / all_tiles : 0.0);
-    for (int p = 1; p <= MAX_PERIOD; p++) if (by_period[p] > 0) printf(" %d: %zu", p, by_period[p]);
-    printf("\n  not periodic within %d ticks: %zu, disturbed (the world reached past the footprint): %zu (%llu writes outside)\n",
-           MAX_PERIOD, none, broken, (unsigned long long)outside);
-    printf("  cache for the periodic regions: %llu writes per period in all, about %.2f MB\n",
-           (unsigned long long)cache_entries, cache_entries * (double)sizeof(write_t) / 1048576.0);
-
-    free(hash);
-    free(writes);
-    free(disturbed);
-    free(tiles);
-    free(foot);
-    hmap_free(&seen);
-    regions_free(&regions);
-    automata_free(a);
+    printf("%s: %u ticks\n", name, ticks);
+    printf("  per tick: %.3f ms without the cache, %.3f ms with it\n", spent_off / ticks * 1e3, spent_on / ticks * 1e3);
+    printf("  cached: %zu regions (%zu entries), %zu footprint cells, %.0f%% of the %llu tiles; by period:",
+           cached, entries, cells, all ? 100.0 * tiles / all : 0.0, (unsigned long long)all);
+    for (int p = 1; p <= 32; p++) if (by_period[p] > 0) printf(" %d: %zu", p, by_period[p]);
+    printf("\n  memory: %.3f MB in entries and cells, %.2f MB for the whole cache, %.2f MB for the automata\n",
+           c->bytes / 1048576.0, cache_memory(c) / 1048576.0, automata_memory(on) / 1048576.0);
+    printf("  dropped: %llu, not confirmed: %llu, mispredicted: %llu\n", (unsigned long long)c->dropped,
+           (unsigned long long)c->unconfirmed, (unsigned long long)c->mispredicted);
+    automata_free(off);
+    automata_free(on);
 }
 
 
 int main(int argc, char **argv)
 {
-    if (argc >= 2 && strcmp(argv[1], "--regions") == 0) {
-        if (argc == 3) {
-            regions_report(argv[2], load(argv[2]));
+    if (argc >= 2 && strcmp(argv[1], "--cache") == 0) {
+        if (argc == 4) {
+            cache_report(argv[2], load(argv[2]), (unsigned)strtoul(argv[3], nullptr, 10));
             return EXIT_SUCCESS;
         }
         start_t machine = load("tests/worlds/machines/3t_score_v2.txt");
-        regions_report("score_v2 machines, 16 x 16 grid", grid(machine, 16, 16, 4));
+        cache_report("score_v2 machines, 16 x 16 grid", grid(machine, 16, 16, 4), 320);
         free(machine.tiles);
-        regions_report("static bodies beside 4 machines", static_field());
-        regions_report("square of P, 32 x 32", square(T_POS, 32));
+        cache_report("static bodies beside 4 machines", static_field(), 320);
+        cache_report("square of P, 32 x 32", square(T_POS, 32), 320);
         return EXIT_SUCCESS;
     }
     if (argc == 3) {
@@ -419,7 +343,8 @@ int main(int argc, char **argv)
     }
     if (argc != 1) {
         fprintf(stderr, "usage: bench               every built-in case\n"
-                        "       bench WORLD.txt TICKS one world file\n");
+                        "       bench WORLD.txt TICKS one world file\n"
+                        "       bench --cache [WORLD.txt TICKS]\n");
         return EXIT_FAILURE;
     }
 

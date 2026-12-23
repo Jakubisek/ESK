@@ -60,7 +60,7 @@ typedef enum {
  * and are never saved in a snapshot. All zero (CACHE_OFF) turns caching off.
  */
 typedef struct {
-    uint32_t max_period;    ///< the longest period, in ticks, a region may have to be cached
+    uint32_t max_period;    ///< the longest period, in ticks, a region may have to be cached (at most 64 is used)
     size_t max_bytes;       ///< the most memory all cached regions may hold together
 } cache_setup_t;
 

@@ -3,6 +3,7 @@
 
 #include "automata/automata.h"
 #include "automata/internal/bodies.h"
+#include "automata/internal/cache.h"
 #include "automata/internal/contests.h"
 #include "automata/internal/corrosion.h"
 #include "automata/internal/events.h"
@@ -45,6 +46,7 @@ struct automata {
     spawning_t spawning;            ///< find_spawns(), spawn(): the generators of this tick
     corrosion_t corrosion;          ///< corrode(): the cells corrosion spreads into this tick
     event_log_t event_log;          ///< the events of the current step, with their places
+    cache_t cache;                  ///< cache_observe(): the periodic regions, and the regions observed for them
 };
 
 #endif // STATE_H

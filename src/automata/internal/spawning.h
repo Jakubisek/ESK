@@ -31,6 +31,7 @@ typedef struct {
     size_t cap;
     hmap_t seen;        ///< the candidates, to count each once
     hmap_t moved;       ///< every tile the winners move (its cell before moving)
+    bool refused;       ///< spawn(): the budget refused this tick's spawns
 } spawning_t;
 
 

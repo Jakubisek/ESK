@@ -1,5 +1,6 @@
 #include "automata/automata.h"
 #include "automata/internal/bodies.h"
+#include "automata/internal/cache.h"
 #include "automata/internal/contests.h"
 #include "automata/internal/corrosion.h"
 #include "automata/internal/hmap.h"
@@ -42,7 +43,7 @@ static size_t steps_memory(const steps_t *s)
 }
 
 
-static size_t cache_memory(const step_cache_t *c)
+static size_t step_cache_memory(const step_cache_t *c)
 {
     size_t bytes = steps_memory(&c->built) + c->start_cap * sizeof *c->start;
     for (dir_t d = DIR_UP; d <= DIR_RIGHT; d++) {
@@ -77,10 +78,10 @@ static size_t moving_memory(const moving_t *m)
 size_t automata_memory(const automata_t *a)
 {
     return sizeof *a + world_memory(&a->world) + bodies_memory(&a->bodies)
-           + a->interactions.cap * sizeof *a->interactions.items + cache_memory(&a->steps)
+           + a->interactions.cap * sizeof *a->interactions.items + step_cache_memory(&a->steps)
            + wishes_memory(&a->wishes) + contests_memory(&a->contests) + moving_memory(&a->moving)
            + a->spawning.cap * sizeof *a->spawning.candidates + hmap_memory(&a->spawning.seen)
            + hmap_memory(&a->spawning.moved)
            + a->corrosion.cap * sizeof *a->corrosion.cells + hmap_memory(&a->corrosion.seen)
-           + a->event_log.cap * sizeof *a->event_log.items;
+           + a->event_log.cap * sizeof *a->event_log.items + cache_memory(&a->cache);
 }

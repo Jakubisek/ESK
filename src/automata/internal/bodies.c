@@ -1,5 +1,6 @@
 #include "automata/internal/bodies.h"
 #include "automata/automata.h"
+#include "automata/internal/cache.h"
 #include "automata/internal/state.h"
 #include "automata/internal/util.h"
 #include "automata/internal/world.h"
@@ -273,6 +274,7 @@ bool find_bodies(automata_t *a)
     bodies->kept = false;
     if (kept ? !update_bodies(&a->world, bodies) : !bodies_build(&a->world, nullptr, bodies)) return false;
     world_clear_written(&a->world);
+    cache_log_cleared(&a->cache);
     bodies->kept = true;
     assert(matches_rebuild(&a->world, bodies));
     return true;

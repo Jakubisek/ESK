@@ -76,10 +76,11 @@ bool find_spawns(automata_t *a)
 */
 bool spawn(automata_t *a, uint64_t max_spawns, events_t *events)
 {
-    const spawning_t *s = &a->spawning;
+    spawning_t *s = &a->spawning;
     uint64_t spawns = 0;
     for (size_t i = 0; i < s->count; i++) spawns += world_get(&a->world, s->candidates[i]) == T_EMPTY;
-    if (spawns > max_spawns) return true;     // all or nothing
+    s->refused = spawns > max_spawns;
+    if (s->refused) return true;     // all or nothing
 
     for (size_t i = 0; i < s->count; i++) {
         pos_t cell = s->candidates[i];

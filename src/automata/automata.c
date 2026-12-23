@@ -1,6 +1,7 @@
 #include "automata/automata.h"
 #include "automata/internal/actions.h"
 #include "automata/internal/bodies.h"
+#include "automata/internal/cache.h"
 #include "automata/internal/contests.h"
 #include "automata/internal/corrosion.h"
 #include "automata/internal/interact.h"
@@ -102,6 +103,7 @@ void automata_free(automata_t *a)
     spawning_free(&a->spawning);
     corrosion_free(&a->corrosion);
     event_log_free(&a->event_log);
+    cache_free(&a->cache);
     free(a);
 }
 
@@ -122,6 +124,7 @@ static bool tick(automata_t *a, uint64_t max_spawns, events_t *events)
     step_cache_reset(&a->steps);
     if (!decide_wishes(a) || !hold_contests(a) || !find_spawns(a)) return false;
     if (!move_tiles(a, events) || !spawn(a, max_spawns, events) || !corrode(a, events)) return false;
+    if (!cache_observe(a, true)) return false;
 
     if (a->grabbing && (hmap_get(&a->spawning.moved, pos_key(a->grab), nullptr)
                         || world_get(&a->world, a->grab) != grabbed)) a->grabbing = false;
@@ -156,7 +159,7 @@ step_status_t automata_step_action(automata_t *a, dir_t d, rules_t rules, uint64
     *events = (events_t){ 0 };
     a->event_log.count = 0;
     if (a->failed) return STEP_INVALID_STATE;
-    if (!player_action(a, d, rules, max_spawns, events)) {
+    if (!player_action(a, d, rules, max_spawns, events) || !cache_observe(a, false)) {
         a->failed = true;
         return STEP_OUT_OF_MEMORY;
     }

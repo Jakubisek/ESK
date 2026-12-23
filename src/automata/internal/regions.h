@@ -19,8 +19,8 @@
     Regions may have any shape: concave, branching, with holes (another region may even sit in
     a hole, separated by its own band).
 
-    TODO: so far only grouping, used by the bench to measure how worlds split into regions;
-    periodic regions will be cached and replayed (cache_setup_t)
+    The cache (cache.h) groups the footprint of each window into regions, and caches the
+    periodic ones.
 */
 
 /**
