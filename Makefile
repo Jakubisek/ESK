@@ -3,7 +3,7 @@
 #
 # ESK build
 #
-#   make            build everything (for now: the automata and engines' libraries, and the tests)
+#   make            build everything (for now: the libraries and the tests)
 #   make test       build and run all tests
 #   make DEBUG=1    the same with sanitizers, debug info and assertions, in build/debug
 #   make test CHUNK_BITS=2
@@ -69,6 +69,18 @@ $(COMMON_LIB): $(COMMON_OBJ)
 	@rm -f $@
 	$(AR) qcs $@ $^
 
+# ---- the render library (the only part that uses curses) -----------------------
+
+RENDER_SRC := $(wildcard src/render/*.c)
+RENDER_OBJ := $(RENDER_SRC:src/%.c=$(BUILD)/%.o)
+RENDER_LIB := $(BUILD)/libesk_render.a
+CURSES     := -lncurses
+
+$(RENDER_LIB): $(RENDER_OBJ)
+	@mkdir -p $(@D)
+	@rm -f $@
+	$(AR) qcs $@ $^
+
 # ---- tests -------------------------------------------------------------------
 
 AUTOMATA_TESTS := $(patsubst tests/%.c,$(BUILD)/tests/%,$(wildcard tests/automata/test_*.c))
@@ -95,7 +107,7 @@ $(BUILD)/%.o: src/%.c
 .PHONY: all test crosscheck fuzz bench clean check-includes compile_commands.json
 .DEFAULT_GOAL := all
 
-all: check-includes $(AUTOMATA_LIB) $(COMMON_LIB) $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RUN_WORLD) $(BENCH)
+all: check-includes $(AUTOMATA_LIB) $(COMMON_LIB) $(RENDER_LIB) $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RUN_WORLD) $(BENCH)
 
 test: check-includes $(AUTOMATA_TESTS) $(COMMON_TESTS)
 	@for t in $(AUTOMATA_TESTS) $(COMMON_TESTS); do $$t || exit 1; done
@@ -143,4 +155,4 @@ compile_commands.json:
 	   done; printf '\n]\n'; } > $@
 	@echo "wrote $@ ($(words $(ALL_SRC)) files)"
 
--include $(AUTOMATA_OBJ:.o=.d) $(COMMON_OBJ:.o=.d) $(AUTOMATA_TESTS:=.d) $(COMMON_TESTS:=.d) $(RUN_WORLD).d $(BENCH).d
+-include $(AUTOMATA_OBJ:.o=.d) $(COMMON_OBJ:.o=.d) $(RENDER_OBJ:.o=.d) $(AUTOMATA_TESTS:=.d) $(COMMON_TESTS:=.d) $(RUN_WORLD).d $(BENCH).d
