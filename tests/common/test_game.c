@@ -1,0 +1,254 @@
+/*
+    Tests for engines/common: the step log, games (slots, speeds, fast-forward, score,
+    recovery, replaying the proof) and world files (saving, loading, refusing damaged ones).
+*/
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "automata/automata.h"
+#include "automata/tiles.h"
+#include "engines/common/game.h"
+#include "engines/common/log.h"
+#include "engines/common/save.h"
+
+static size_t failures = 0;
+static size_t checks = 0;
+
+
+static void check(bool ok, const char *what)
+{
+    checks++;
+    if (ok) return;
+    failures++;
+    if (failures <= 10) fprintf(stderr, "FAILED: %s\n", what);
+}
+
+
+// a game whose world starts as the text (one row), with the player at the middle of a 2^7 world
+static bool game_of(game_t *game, game_mode_t mode, const char *row)
+{
+    size_t w = strlen(row);
+    tile_t tiles[64];
+    for (size_t i = 0; i < w; i++) tiles[i] = tile_from_letter(row[i]);
+    setup_t setup = { .origin = { 64, 64 }, .border = 0, .side_bits = 7, .background = T_EMPTY };
+    return game_from_start(game, mode, setup, w, 1, tiles);
+}
+
+
+// runs slots with one input; counts the ticks
+static unsigned slots(game_t *game, input_t input, unsigned count)
+{
+    unsigned ticks = 0;
+    slot_result_t r;
+    for (unsigned i = 0; i < count; i++) {
+        if (game_slot(game, input, &r) != STEP_OK) return 0;
+        ticks += r.ticked;
+    }
+    return ticks;
+}
+
+
+// the log: actions, runs of ticks merged, walking and seeking, and checking saved tokens
+static void test_log(void)
+{
+    step_log_t log = { 0 };
+    bool ok = log_action(&log, DIR_LEFT) && log_tick(&log) && log_tick(&log) && log_tick(&log) && log_action(&log, DIR_UP)
+              && log_tick(&log);
+    check(ok && log.count == 4 && log.tokens[0] == DIR_LEFT && log.tokens[1] == LOG_RUN + 2 && log.tokens[2] == DIR_UP
+          && log.tokens[3] == LOG_RUN && log.ticks == 4 && log.actions == 2, "ticks without actions between them make one run");
+
+    log_cursor_t cursor = { 0 };
+    step_t step;
+    char walked[16] = { 0 };
+    for (int i = 0; log_next(&log, &cursor, &step) && i < 15; i++) walked[i] = step.tick ? 't' : "^v<>"[step.dir];
+    check(strcmp(walked, "<ttt^t") == 0, "a walk hands out every step in order");
+    cursor = log_seek(&log, 2);
+    check(log_next(&log, &cursor, &step) && step.tick && log_next(&log, &cursor, &step) && step.tick
+          && log_next(&log, &cursor, &step) && !step.tick && step.dir == DIR_UP, "seeking can stop inside a run");
+
+    step_log_t copy;
+    check(log_from_tokens(&copy, log.tokens, log.count) && copy.ticks == 4 && copy.actions == 2, "saved tokens are taken back");
+    log_free(&copy);
+    uint64_t two_runs[] = { DIR_RIGHT, LOG_RUN, LOG_RUN + 1 };
+    check(!log_from_tokens(&copy, two_runs, 3), "two runs in a row are refused (a log has one form only)");
+    log_free(&log);
+}
+
+
+// a new game: the starting kit around the player, in a borderless 128 x 128 world
+static void test_new(void)
+{
+    game_t game;
+    check(game_new(&game, MODE_FREEPLAY, 7), "a new game");
+    pos_t p = automata_player(game.automata);
+    pos_t f = { p.x - 2, p.y - 2 }, g = { p.x + 2, p.y + 2 }, wrapped = { p.x + 128, p.y };
+    check(p.x == 64 && p.y == 64 && automata_get(game.automata, f) == T_FUSION && automata_get(game.automata, g) == T_GEN
+          && automata_count(game.automata, T_MATTER) == 2, "the starting kit lies around the player, in the middle");
+    check(automata_get(game.automata, wrapped) == T_PLAYER && automata_count(game.automata, T_BORDER) == 0,
+          "the world wraps around, without a border");
+    check(game.score == 0 && game.speed == SPEED_NORMAL && game.log.count == 0, "it starts with no score, at normal speed");
+    game_free(&game);
+}
+
+
+/*
+    Slots: normal speed ticks every 8 slots (200 ms of 25 ms), fast every 2, slow every 400. An
+    action is taken in its slot. Fast-forward ticks as soon as fast would, and holding it is
+    exactly the fast speed.
+*/
+static void test_slots(void)
+{
+    check(game_speed_slots(SPEED_NORMAL) == 8 && game_speed_slots(SPEED_FAST) == 2 && game_speed_slots(SPEED_SLOW) == 400,
+          "the speeds in slots");
+    game_t game;
+    if (!game_new(&game, MODE_FREEPLAY, 7)) {
+        check(false, "a new game");
+        return;
+    }
+    check(slots(&game, INPUT_NONE, 7) == 0 && slots(&game, INPUT_NONE, 1) == 1, "normal speed: a tick after 8 slots");
+    slot_result_t r;
+    pos_t before = automata_player(game.automata);
+    check(game_slot(&game, INPUT_RIGHT, &r) == STEP_OK && r.acted && !r.ticked && r.action.player_moved
+          && automata_player(game.automata).x == before.x + 1, "an action is taken in its slot");
+    check(game_slot(&game, INPUT_FORWARD, &r) == STEP_OK && r.ticked, "fast-forward ticks as soon as fast would (2 slots in)");
+    check(game_slot(&game, INPUT_FORWARD, &r) == STEP_OK && !r.ticked && game_slot(&game, INPUT_NONE, &r) == STEP_OK && r.ticked,
+          "but not sooner, and asking once is enough");
+    check(slots(&game, INPUT_FORWARD, 20) == 10, "holding fast-forward runs exactly at the fast speed");
+    game.speed = SPEED_FAST;
+    check(slots(&game, INPUT_FORWARD, 20) == 10 && slots(&game, INPUT_NONE, 20) == 10, "at the fast speed it changes nothing");
+    game.speed = SPEED_SLOW;
+    check(slots(&game, INPUT_NONE, 399) == 0 && slots(&game, INPUT_NONE, 1) == 1, "slow speed: a tick after 400 slots");
+    check(game.log.actions == 1 && game.log.ticks == 1 + 1 + 1 + 10 + 20 + 1, "every action and tick is logged");
+    game_free(&game);
+}
+
+
+// score: 1000 per score block destroyed, by the player's push as by the world; none in creative
+static void test_score(void)
+{
+    game_t game;
+    slot_result_t r;
+    check(game_of(&game, MODE_FREEPLAY, "@FS.") && game_slot(&game, INPUT_RIGHT, &r) == STEP_OK
+          && r.action.destroyed[T_SCORE] == 1 && game.score == SCORE_PER_BLOCK, "a score block pushed into fusion: 1000");
+    game_free(&game);
+    check(game_of(&game, MODE_CREATIVE, "@FS.") && game_slot(&game, INPUT_RIGHT, &r) == STEP_OK
+          && r.action.destroyed[T_SCORE] == 1 && game.score == 0, "creative keeps no score");
+    game_free(&game);
+}
+
+
+// a random session: actions and fast-forward among empty slots
+static bool play(game_t *game, unsigned count, unsigned seed)
+{
+    static const input_t INPUTS[] = { INPUT_NONE, INPUT_NONE, INPUT_NONE, INPUT_UP, INPUT_DOWN, INPUT_LEFT, INPUT_RIGHT, INPUT_FORWARD };
+    slot_result_t r;
+    for (unsigned i = 0; i < count; i++) {
+        seed = seed * 1103515245 + 12345;
+        if (game_slot(game, INPUTS[(seed >> 16) % 8], &r) != STEP_OK) return false;
+    }
+    return true;
+}
+
+
+// the proof replays to the same world and score; rebuilding from the checkpoint changes nothing
+static void test_proof_and_recovery(void)
+{
+    game_t game;
+    if (!game_new(&game, MODE_FREEPLAY, 7)) {
+        check(false, "a new game");
+        return;
+    }
+    game.speed = SPEED_FAST;
+    uint64_t hash, score;
+    check(play(&game, 3000, 7) && game_replay(game.start, game.start_len, game.mode, &game.log, &hash, &score)
+          && hash == automata_hash(game.automata) && score == game.score, "the proof replays to the same world and score");
+    check(game.checkpoint_steps > 0 || game.log.ticks + game.log.actions < CHECKPOINT_STEPS, "checkpoints are taken as the game goes");
+    uint64_t before = automata_hash(game.automata);
+    check(game_recover(&game) && automata_hash(game.automata) == before && game.score == score,
+          "rebuilding from the checkpoint gives the same world");
+    check(play(&game, 500, 8) && game_replay(game.start, game.start_len, game.mode, &game.log, &hash, &score)
+          && hash == automata_hash(game.automata), "and the game goes on as before");
+    game_free(&game);
+}
+
+
+// saving and loading: everything comes back, and the loaded game goes on as the original
+static void test_save_load(void)
+{
+    game_t game, loaded;
+    if (!game_new(&game, MODE_FREEPLAY, 7)) {
+        check(false, "a new game");
+        return;
+    }
+    game.speed = SPEED_FAST;
+    const char *path = "build/test_world.esk";
+    const char *error = play(&game, 2000, 3) ? game_save(&game, path) : "play failed";
+    check(error == nullptr, error ? error : "a game is saved");
+    error = game_load(&loaded, path);
+    check(error == nullptr, error ? error : "and loaded");
+    if (error != nullptr) {
+        game_free(&game);
+        return;
+    }
+    check(automata_hash(loaded.automata) == automata_hash(game.automata) && loaded.score == game.score
+          && loaded.mode == game.mode && loaded.speed == game.speed && loaded.log.count == game.log.count
+          && memcmp(loaded.log.tokens, game.log.tokens, game.log.count * sizeof *game.log.tokens) == 0
+          && loaded.start_len == game.start_len && memcmp(loaded.start, game.start, game.start_len) == 0,
+          "with its world, score, mode, speed and proof");
+    loaded.slots = game.slots;
+    loaded.forward = game.forward;
+    check(play(&game, 1000, 9) && play(&loaded, 1000, 9) && automata_hash(loaded.automata) == automata_hash(game.automata)
+          && loaded.score == game.score, "the loaded game goes on exactly as the original");
+    game_free(&loaded);
+    remove(path);
+
+    // damaged files are refused: every byte changed, the file cut short, other rules
+    uint8_t *bytes;
+    size_t len;
+    if (!game_to_bytes(&game, &bytes, &len)) {
+        check(false, "a game to bytes");
+        game_free(&game);
+        return;
+    }
+    bool refused = true;
+    for (size_t i = 0; i < len && refused; i++) {
+        bytes[i] ^= 0x41;
+        refused = game_from_bytes(&loaded, bytes, len) != nullptr;
+        bytes[i] ^= 0x41;
+    }
+    check(refused, "a file with any byte changed is refused");
+    for (size_t cut = 0; cut < len && refused; cut += 1 + cut / 8) refused = game_from_bytes(&loaded, bytes, cut) != nullptr;
+    check(refused, "a file cut short is refused");
+    check(game_from_bytes(&loaded, bytes, len) == nullptr, "the file itself is taken");
+    game_free(&loaded);
+
+    // the game rules are the header's first value (after the magic, the version, and the
+    // section's type and length); another one, with a matching checksum, is refused
+    bytes[14] = GAME_RULES + 1;
+    uint64_t h = 0xcbf29ce484222325;
+    for (size_t i = 0; i < len - 8; i++) h = (h ^ bytes[i]) * 0x100000001b3;
+    for (int i = 0; i < 8; i++) bytes[len - 8 + i] = (uint8_t)(h >> (8 * i));
+    const char *why = game_from_bytes(&loaded, bytes, len);
+    check(why != nullptr && strstr(why, "rules") != nullptr, "a file made under other rules is refused, and says so");
+    free(bytes);
+    game_free(&game);
+}
+
+
+int main(void)
+{
+    test_log();
+    test_new();
+    test_slots();
+    test_score();
+    test_proof_and_recovery();
+    test_save_load();
+
+    if (failures > 0) {
+        fprintf(stderr, "game: %zu of %zu checks FAILED\n", failures, checks);
+        return EXIT_FAILURE;
+    }
+    printf("game: all %zu checks passed\n", checks);
+    return EXIT_SUCCESS;
+}

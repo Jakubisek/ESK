@@ -1,0 +1,81 @@
+#ifndef SAVE_H
+#define SAVE_H
+
+#include "engines/common/game.h"
+
+/**
+    @file
+    World files: one file holds one game, its current world and its whole proof.
+
+        "ESKWORLD"          8 bytes, the magic
+        version             4 bytes, little endian (SAVE_VERSION)
+        sections            each a type byte, its length (a varint) and its contents:
+          1 header          varints: game rules, automata rules, score, ticks, actions;
+                            then bytes: mode, speed
+          2 world           the current world (a snapshot, see src/automata/FORMAT.md)
+          3 proof           the start's length (a varint), the start (a snapshot), the number
+                            of log tokens (a varint), the tokens (varints, see log.h)
+        0 end               a type byte alone
+        checksum            8 bytes, little endian: FNV-1a (64 bit) of everything before
+
+    A varint is LEB128: 7 bits per byte, low bits first, the high bit set on every byte but the
+    last, in as few bytes as the value needs. The sections come in this order, each exactly
+    once; a later version may add sections (checkpoints for seeking, say), and then raises
+    the version. The game reads exactly SAVE_VERSION and refuses anything else, as it refuses a
+    file made under other rules (its proof would replay differently); converting old files is
+    left to tools outside the game.
+
+    The header's score, ticks and actions, and the world, could all be had by replaying the
+    proof; they are saved so that loading is instant. Loading checks that the counts match the
+    log, and that both snapshots decode.
+
+    A file is written to a temporary file beside it first (a dot, its name and ".tmp"), which
+    then replaces it, so a failed save never damages the last good one.
+*/
+
+/// the version of the world file format
+constexpr uint32_t SAVE_VERSION = 1;
+
+
+/**
+ * Saves a game to a file.
+ *
+ * @param game the game
+ * @param path the file
+ * @return nullptr on success, otherwise why it failed (a message for the player)
+ */
+const char *game_save(const game_t *game, const char *path);
+
+
+/**
+ * Loads a game from a file.
+ *
+ * @param game the game to fill (its previous contents are ignored; it is left empty on failure)
+ * @param path the file
+ * @return nullptr on success, otherwise why it failed (a message for the player)
+ */
+const char *game_load(game_t *game, const char *path);
+
+
+/**
+ * The file contents of a game (what game_save() writes), for the tests and for exporting.
+ *
+ * @param game the game
+ * @param out receives the bytes, which the caller frees
+ * @param len receives their number
+ * @return true on success, false if memory ran out
+ */
+bool game_to_bytes(const game_t *game, uint8_t **out, size_t *len);
+
+
+/**
+ * A game from file contents (what game_load() reads).
+ *
+ * @param game the game to fill (left empty on failure)
+ * @param in the bytes
+ * @param len their number
+ * @return nullptr on success, otherwise why they were refused
+ */
+const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len);
+
+#endif // SAVE_H

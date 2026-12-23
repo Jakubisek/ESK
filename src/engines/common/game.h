@@ -1,0 +1,186 @@
+#ifndef GAME_H
+#define GAME_H
+
+#include "automata/automata.h"
+#include "engines/common/log.h"
+
+/**
+    @file
+    A game: a world, the rules of play around it (mode, score) and its timing, shared by every
+    engine. No clock and no terminal: the engine's loop calls game_slot() once per slot (every
+    SLOT_MS) with the input of that slot, and draws what the game holds.
+
+    Time is counted in slots. Each speed is a number of slots between ticks (its delay rounded
+    to whole slots). In every slot the player may act once; a tick comes at the end of a slot,
+    so before every tick there was at least one slot to act in. Fast-forward (F) asks for the
+    next tick as soon as the fast speed would allow it: holding it runs the world exactly at
+    the fast speed, never faster, so no score depends on holding a key.
+
+    Every step is logged (log.h). The log, the world it started from, the game's mode and the
+    rules (GAME_RULES and AUTOMATA_RULES) make the proof of a game: replaying the log from the
+    start under the same rules gives the same world and the same score. The goal is not part
+    of it: a proof says what was reached, whatever the goal.
+*/
+
+/// the length of one slot, in milliseconds: how often the engine takes input
+constexpr unsigned SLOT_MS = 25;
+
+/// the version of the rules of play (score, modes): a proof replays only under the same one
+constexpr uint32_t GAME_RULES = 1;
+
+/// the score of every score block destroyed, by the player or by the world
+constexpr uint64_t SCORE_PER_BLOCK = 1000;
+
+/// how a game's automata caches periodic regions (an engine setting, never saved)
+constexpr cache_setup_t GAME_CACHE = { .max_period = 32, .max_bytes = (size_t)256 << 20 };
+
+/// steps between two checkpoints the game can rebuild its world from (see game_recover())
+constexpr uint64_t CHECKPOINT_STEPS = 4096;
+
+/**
+    The modes of play. The values are saved: never change one.
+*/
+typedef enum : uint8_t {
+    MODE_FREEPLAY = 0,  ///< score counts, generators make only matter
+    MODE_CREATIVE = 1,  ///< no score, a generator pulled away copies any regular tile
+    MODE_COUNT
+} game_mode_t;
+
+/**
+    The world's speeds. The values are saved: never change one.
+*/
+typedef enum : uint8_t {
+    SPEED_SLOW = 0,     ///< a tick every 10 s
+    SPEED_NORMAL = 1,   ///< a tick every 200 ms
+    SPEED_FAST = 2,     ///< a tick every 50 ms
+    SPEED_COUNT
+} speed_t;
+
+/**
+    The input of one slot.
+*/
+typedef enum : uint8_t {
+    INPUT_NONE,
+    INPUT_UP,
+    INPUT_DOWN,
+    INPUT_LEFT,
+    INPUT_RIGHT,
+    INPUT_FORWARD,      ///< F: the next tick as soon as the fast speed allows
+} input_t;
+
+/**
+    What one slot did.
+*/
+typedef struct {
+    bool acted;         ///< the player's action was taken
+    bool ticked;        ///< the world ticked at the end of the slot
+    events_t action;    ///< the action's events, if acted
+    events_t tick;      ///< the tick's events, if ticked
+} slot_result_t;
+
+/**
+    One game.
+*/
+typedef struct {
+    automata_t *automata;
+    game_mode_t mode;
+    speed_t speed;
+    uint64_t score;
+    unsigned slots;         ///< slots since the last tick
+    bool forward;           ///< fast-forward was asked for since the last tick
+    // ---- the proof ----
+    uint8_t *start;         ///< the world the log starts from (a snapshot, automata_encode())
+    size_t start_len;
+    step_log_t log;
+    // ---- for rebuilding the world after a failed step ----
+    uint8_t *checkpoint;    ///< a snapshot of the world after `checkpoint_steps` steps
+    size_t checkpoint_len;
+    uint64_t checkpoint_steps;
+    uint64_t checkpoint_score;
+} game_t;
+
+
+/**
+ * The delay of a speed in slots: its delay rounded to whole slots, at least one.
+ *
+ * @param speed the speed
+ * @return the slots from one tick to the next
+ */
+unsigned game_speed_slots(speed_t speed);
+
+
+/**
+ * A new game in a new world of 2^side_bits x 2^side_bits cells, without a border: the starting
+ * kit (a fusion block, two matter blocks and a generator on the corners of a 5 x 5 square)
+ * around the player, who stands at the middle of the world.
+ *
+ * @param game the game to fill (its previous contents are ignored)
+ * @param mode the mode of play
+ * @param side_bits the world's size
+ * @return true on success, false if memory ran out (the game is then empty)
+ */
+bool game_new(game_t *game, game_mode_t mode, uint8_t side_bits);
+
+
+/**
+ * A new game whose world starts as given (for tests and for worlds made elsewhere, such as
+ * the tutorial's levels).
+ *
+ * @param game the game to fill (its previous contents are ignored)
+ * @param mode the mode of play
+ * @param setup the world's setup
+ * @param w the start's width
+ * @param h its height
+ * @param tiles its tiles, as automata_create() takes them
+ * @return true on success, false if the world was refused or memory ran out (the game is
+ *         then empty)
+ */
+bool game_from_start(game_t *game, game_mode_t mode, setup_t setup, size_t w, size_t h, const tile_t *tiles);
+
+
+/**
+ * One slot: the player's action if the input is one, then the tick if one is due.
+ *
+ * @param game the game
+ * @param input the slot's input
+ * @param result receives what the slot did
+ * @return STEP_OK, or why a step could not be calculated even after rebuilding the world
+ *         (the game is then unusable: save nothing, and load it again)
+ */
+step_status_t game_slot(game_t *game, input_t input, slot_result_t *result);
+
+
+/**
+ * Rebuilds the world from the last checkpoint and the steps logged since, after a failed
+ * step left it unusable. game_slot() does it on its own; it is public for the tests.
+ *
+ * @param game the game
+ * @return true on success, false if memory ran out
+ */
+bool game_recover(game_t *game);
+
+
+/**
+ * Replays a proof: the steps of a log from a start, under the current rules, in a world of
+ * its own. Used to verify a game and its saves.
+ *
+ * @param start the start snapshot
+ * @param start_len its length
+ * @param mode the mode of play
+ * @param log the log
+ * @param hash receives the hash of the world at the end (automata_hash())
+ * @param score receives the score at the end
+ * @return true on success, false if the start is refused or memory ran out
+ */
+bool game_replay(const uint8_t *start, size_t start_len, game_mode_t mode, const step_log_t *log,
+                 uint64_t *hash, uint64_t *score);
+
+
+/**
+ * Releases the memory of a game, which is left empty.
+ *
+ * @param game the game
+ */
+void game_free(game_t *game);
+
+#endif // GAME_H

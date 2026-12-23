@@ -3,7 +3,7 @@
 #
 # ESK build
 #
-#   make            build everything (for now: the automata library and the tests)
+#   make            build everything (for now: the automata and engines' libraries, and the tests)
 #   make test       build and run all tests
 #   make DEBUG=1    the same with sanitizers, debug info and assertions, in build/debug
 #   make test CHUNK_BITS=2
@@ -58,6 +58,17 @@ $(AUTOMATA_LIB): $(AUTOMATA_OBJ)
 	@rm -f $@
 	$(AR) qcs $@ $^
 
+# ---- the engines' common library ---------------------------------------------
+
+COMMON_SRC := $(wildcard src/engines/common/*.c)
+COMMON_OBJ := $(COMMON_SRC:src/%.c=$(BUILD)/%.o)
+COMMON_LIB := $(BUILD)/libesk_common.a
+
+$(COMMON_LIB): $(COMMON_OBJ)
+	@mkdir -p $(@D)
+	@rm -f $@
+	$(AR) qcs $@ $^
+
 # ---- tests -------------------------------------------------------------------
 
 AUTOMATA_TESTS := $(patsubst tests/%.c,$(BUILD)/tests/%,$(wildcard tests/automata/test_*.c))
@@ -69,6 +80,12 @@ $(BUILD)/tests/automata/%: tests/automata/%.c $(AUTOMATA_LIB)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $< $(AUTOMATA_LIB) $(LDFLAGS)
 
+COMMON_TESTS := $(patsubst tests/%.c,$(BUILD)/tests/%,$(wildcard tests/common/test_*.c))
+
+$(BUILD)/tests/common/%: tests/common/%.c $(COMMON_LIB) $(AUTOMATA_LIB)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -o $@ $< $(COMMON_LIB) $(AUTOMATA_LIB) $(LDFLAGS)
+
 # ---- common rules ------------------------------------------------------------
 
 $(BUILD)/%.o: src/%.c
@@ -78,10 +95,10 @@ $(BUILD)/%.o: src/%.c
 .PHONY: all test crosscheck fuzz bench clean check-includes compile_commands.json
 .DEFAULT_GOAL := all
 
-all: check-includes $(AUTOMATA_LIB) $(AUTOMATA_TESTS) $(RUN_WORLD) $(BENCH)
+all: check-includes $(AUTOMATA_LIB) $(COMMON_LIB) $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RUN_WORLD) $(BENCH)
 
-test: check-includes $(AUTOMATA_TESTS)
-	@for t in $(AUTOMATA_TESTS); do $$t || exit 1; done
+test: check-includes $(AUTOMATA_TESTS) $(COMMON_TESTS)
+	@for t in $(AUTOMATA_TESTS) $(COMMON_TESTS); do $$t || exit 1; done
 
 crosscheck: $(RUN_WORLD)
 	@sh tools/crosscheck.sh $(RUN_WORLD)
@@ -126,4 +143,4 @@ compile_commands.json:
 	   done; printf '\n]\n'; } > $@
 	@echo "wrote $@ ($(words $(ALL_SRC)) files)"
 
--include $(AUTOMATA_OBJ:.o=.d) $(AUTOMATA_TESTS:=.d) $(RUN_WORLD).d $(BENCH).d
+-include $(AUTOMATA_OBJ:.o=.d) $(COMMON_OBJ:.o=.d) $(AUTOMATA_TESTS:=.d) $(COMMON_TESTS:=.d) $(RUN_WORLD).d $(BENCH).d

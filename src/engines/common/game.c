@@ -1,0 +1,201 @@
+#include "engines/common/game.h"
+#include "automata/tiles.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/// the delay of each speed, in milliseconds
+static const unsigned SPEED_MS[SPEED_COUNT] = { [SPEED_SLOW] = 10000, [SPEED_NORMAL] = 200, [SPEED_FAST] = 50 };
+
+
+unsigned game_speed_slots(speed_t speed)
+{
+    unsigned slots = (SPEED_MS[speed] + SLOT_MS / 2) / SLOT_MS;
+    return slots > 0 ? slots : 1;
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// steps
+
+// the score a step's events give: every score block destroyed, in modes that keep a score
+static uint64_t score_of(game_mode_t mode, const events_t *events)
+{
+    return mode == MODE_CREATIVE ? 0 : events->destroyed[T_SCORE] * SCORE_PER_BLOCK;
+}
+
+
+/*
+    One step on an automata, with the rules of the mode. Spawns are not limited yet (there is
+    no economy): every tick may spawn as much as its generators want.
+*/
+static step_status_t apply(automata_t *a, game_mode_t mode, step_t step, events_t *events, uint64_t *score)
+{
+    step_status_t status = step.tick ? automata_step_world(a, UINT64_MAX, events)
+                                     : automata_step_action(a, step.dir, mode == MODE_CREATIVE ? RULES_CREATIVE : RULES_NORMAL,
+                                                            UINT64_MAX, events);
+    if (status == STEP_OK) *score += score_of(mode, events);
+    return status;
+}
+
+
+// a snapshot of the world, kept for game_recover(); a failure only keeps the older one
+static void take_checkpoint(game_t *game)
+{
+    uint8_t *bytes;
+    size_t len;
+    if (!automata_encode(game->automata, &bytes, &len)) return;
+    free(game->checkpoint);
+    game->checkpoint = bytes;
+    game->checkpoint_len = len;
+    game->checkpoint_steps = game->log.ticks + game->log.actions;
+    game->checkpoint_score = game->score;
+}
+
+
+/*
+    Replays the steps of a log from a cursor on an automata, adding their score. Stops at the
+    first step that fails.
+*/
+static step_status_t replay_from(automata_t *a, game_mode_t mode, const step_log_t *log, log_cursor_t cursor, uint64_t *score)
+{
+    step_t step;
+    events_t events;
+    while (log_next(log, &cursor, &step)) {
+        step_status_t status = apply(a, mode, step, &events, score);
+        if (status != STEP_OK) return status;
+    }
+    return STEP_OK;
+}
+
+
+bool game_recover(game_t *game)
+{
+    automata_t *a = automata_decode(game->checkpoint, game->checkpoint_len, GAME_CACHE);
+    if (a == nullptr) return false;
+    uint64_t score = game->checkpoint_score;
+    if (replay_from(a, game->mode, &game->log, log_seek(&game->log, game->checkpoint_steps), &score) != STEP_OK) {
+        automata_free(a);
+        return false;
+    }
+    automata_free(game->automata);
+    game->automata = a;
+    game->score = score;
+    return true;
+}
+
+
+/*
+    One step of the game: calculated, scored and logged. Room in the log is made first, so a
+    step that was calculated is always logged. A step that fails leaves the automata unusable;
+    the world is then rebuilt (game_recover()) and the step tried once more, which may succeed
+    now that the rebuilt world holds less memory.
+*/
+static step_status_t step_game(game_t *game, step_t step, events_t *events)
+{
+    if (!log_reserve(&game->log)) return STEP_OUT_OF_MEMORY;
+    step_status_t status = apply(game->automata, game->mode, step, events, &game->score);
+    if (status != STEP_OK) {
+        if (!game_recover(game)) return STEP_OUT_OF_MEMORY;
+        status = apply(game->automata, game->mode, step, events, &game->score);
+        if (status != STEP_OK) return status;
+    }
+    if (step.tick) log_tick(&game->log);
+    else log_action(&game->log, step.dir);
+    if (game->log.ticks + game->log.actions - game->checkpoint_steps >= CHECKPOINT_STEPS) take_checkpoint(game);
+    return STEP_OK;
+}
+
+
+/*
+    The action first, then the tick if one is due: after the speed's delay, or after the fast
+    speed's delay once fast-forward was asked for. Slots are counted from the last tick, so a
+    tick always ends a slot that came after the previous tick.
+*/
+step_status_t game_slot(game_t *game, input_t input, slot_result_t *result)
+{
+    *result = (slot_result_t){ 0 };
+    game->slots++;
+    if (input >= INPUT_UP && input <= INPUT_RIGHT) {
+        static const dir_t DIRS[] = { [INPUT_UP] = DIR_UP, [INPUT_DOWN] = DIR_DOWN, [INPUT_LEFT] = DIR_LEFT, [INPUT_RIGHT] = DIR_RIGHT };
+        step_status_t status = step_game(game, (step_t){ .tick = false, .dir = DIRS[input] }, &result->action);
+        if (status != STEP_OK) return status;
+        result->acted = true;
+    }
+    if (input == INPUT_FORWARD) game->forward = true;
+
+    bool due = game->slots >= game_speed_slots(game->speed)
+               || (game->forward && game->slots >= game_speed_slots(SPEED_FAST));
+    if (!due) return STEP_OK;
+    step_status_t status = step_game(game, (step_t){ .tick = true }, &result->tick);
+    if (status != STEP_OK) return status;
+    result->ticked = true;
+    game->slots = 0;
+    game->forward = false;
+    return STEP_OK;
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// creating and replaying
+
+/*
+    The world as it starts is the proof's start, and the first checkpoint too. The speed starts
+    at normal.
+*/
+bool game_from_start(game_t *game, game_mode_t mode, setup_t setup, size_t w, size_t h, const tile_t *tiles)
+{
+    *game = (game_t){ .mode = mode, .speed = SPEED_NORMAL };
+    game->automata = automata_create(setup, GAME_CACHE, w, h, tiles);
+    if (game->automata == nullptr || !automata_encode(game->automata, &game->start, &game->start_len)) {
+        game_free(game);
+        return false;
+    }
+    game->checkpoint = malloc(game->start_len);
+    if (game->checkpoint == nullptr) {
+        game_free(game);
+        return false;
+    }
+    memcpy(game->checkpoint, game->start, game->start_len);
+    game->checkpoint_len = game->start_len;
+    return true;
+}
+
+
+bool game_new(game_t *game, game_mode_t mode, uint8_t side_bits)
+{
+    static const char KIT[] =
+        "F...M"
+        "....."
+        "..@.."
+        "....."
+        "M...G";
+    tile_t tiles[25];
+    for (size_t i = 0; i < 25; i++) tiles[i] = tile_from_letter(KIT[i]);
+    coord_t middle = (coord_t)1 << (side_bits - 1);
+    setup_t setup = { .origin = { middle, middle }, .border = 0, .side_bits = side_bits, .background = T_EMPTY };
+    return game_from_start(game, mode, setup, 5, 5, tiles);
+}
+
+
+bool game_replay(const uint8_t *start, size_t start_len, game_mode_t mode, const step_log_t *log,
+                 uint64_t *hash, uint64_t *score)
+{
+    automata_t *a = automata_decode(start, start_len, GAME_CACHE);
+    if (a == nullptr) return false;
+    *score = 0;
+    bool ok = replay_from(a, mode, log, (log_cursor_t){ 0 }, score) == STEP_OK;
+    if (ok) *hash = automata_hash(a);
+    automata_free(a);
+    return ok;
+}
+
+
+void game_free(game_t *game)
+{
+    automata_free(game->automata);
+    free(game->start);
+    free(game->checkpoint);
+    log_free(&game->log);
+    *game = (game_t){ 0 };
+}

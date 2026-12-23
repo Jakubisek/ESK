@@ -5,6 +5,10 @@
 #include <stdint.h>
 
 typedef struct automata automata_t;  ///< opaque
+
+/// the version of the rules: goes up whenever the same steps could give a different world,
+/// so a proof (an engine's log of steps) replays only under the version it was made with
+constexpr uint32_t AUTOMATA_RULES = 1;
 typedef uint32_t coord_t;
 
 typedef struct { coord_t x, y; } pos_t;
