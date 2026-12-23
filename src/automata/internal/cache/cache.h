@@ -50,20 +50,30 @@
     (Regions across the world's seam may not find their twins, since their first tile in row
     order is elsewhere; that only costs a missed share.)
 
-    A confirmed region is followed every tick: its changes and events must be exactly those
-    its entry predicts. Debug builds assert it; release builds drop the region if not (which
-    never happens in a correct automata). Like an observed region, a recording or confirmed
-    region is dropped when its band is written, when an action writes near it, or when the
-    budget refuses a spawn in it; but at once, so its band is watched every tick (a map of
-    every cached region's band cells, so a write elsewhere costs one lookup).
+    Replay: a confirmed region is no longer calculated. From the next tick on, its tiles are
+    hidden from the phases (they leave the world's tracked sets, from which every phase
+    starts, and their bodies are forgotten), and each tick writes its phase's changes instead
+    (hidden too) and adds its phase's events. This is exact because nothing crosses an empty
+    band in one tick: every tile the phases calculate is at least 3 cells from a replayed
+    region's cycle cells, which no force, row, bond, warp corridor or motion reaches, so the
+    phases calculate the same for their tiles whether the replayed tiles are there or not,
+    and the other way round. The only thing a replayed region shares with the rest is the
+    spawn budget (see cache_budget()).
+
+    Like an observed region, a recording or confirmed region is dropped when its band is
+    written, when an action writes near it, when the budget refuses a spawn in it, or when the
+    player holds one of its tiles; but at once, so its band is watched every tick (a map of
+    every cached region's band cells, so a write elsewhere costs one lookup). A dropped
+    replayed region's tiles are revealed again, so the next tick calculates them. That tick
+    was right to be replayed: an intruder in the band only reaches the region a tick later.
+    The honest phases never write into a replayed region's cells (they would have written its
+    band first); debug builds assert it, and release builds drop such a region.
 
     Worlds with a matter background are never cached: untouched matter is not an empty band.
 
     The code is split by task across src/automata/internal/cache (parts.h lists the files);
     this header is what the rest of the automata uses.
 
-    TODO: confirmed regions are only followed so far, never replayed, so the cache only costs
-          time for now
 */
 
 /// the ticks of one window (see the file overview)
@@ -117,6 +127,7 @@ typedef struct {
     pos_t *band;            ///< while recording: the cells within 2 of its footprint, but not in it
     size_t band_count;
     bool recording;         ///< its entry is still being recorded
+    bool hidden;            ///< confirmed, and its tiles are hidden from the phases (see cache_hide())
     bool live;              ///< false once dropped (the number is free)
 } cached_t;
 
@@ -169,6 +180,8 @@ typedef struct {
     size_t owned_cap;           ///< the capacity of both
     size_t *starts;             ///< per cached region (and one more), where its group starts
     size_t starts_cap;
+    pos_t *scratch;             ///< a confirmed region's cells in the world, for hiding it
+    size_t scratch_cap;
     // ---- the cache itself ----
     cache_entry_t *entries;
     size_t entries_count;
@@ -183,7 +196,7 @@ typedef struct {
     // ---- statistics, for the bench and the tests ----
     uint64_t dropped;           ///< recording or confirmed regions dropped because something reached them
     uint64_t unconfirmed;       ///< recorded regions whose state did not come back, or that did not fit max_bytes
-    uint64_t mispredicted;      ///< confirmed regions whose tick differed from their entry (never in a correct automata)
+    uint64_t overwritten;       ///< replayed regions the phases wrote into (never in a correct automata)
     uint64_t shared;            ///< regions that took an existing entry instead of keeping their own
 } cache_t;
 
@@ -199,6 +212,48 @@ typedef struct {
  * @return true on success, false if memory ran out
  */
 bool cache_observe(automata_t *a, bool ticked);
+
+
+/**
+ * Hides the regions confirmed since the last tick from the phases of this one: their tiles
+ * leave the world's tracked sets (world_hide()) and their bodies are forgotten
+ * (bodies_forget()), so the phases never see them, and replay moves them instead. Called
+ * right after find_bodies(), which has just consumed the log of written cells: the log still
+ * held the writes of the regions' last calculated tick, and an update from it would have
+ * filled their bodies again.
+ *
+ * @param a the automata
+ * @return true on success, false if memory ran out
+ */
+bool cache_hide(automata_t *a);
+
+
+/**
+ * Checks the spawn budget before anything moves: the spawns the replayed regions will make in
+ * this tick, and the spawns the phases may make (their candidates, an upper bound), must fit
+ * within it together. If they may not, every replayed region that spawns in this tick is
+ * dropped (its tiles are revealed), so the phases calculate it and the budget is applied to
+ * all of them by the usual rule; the phases from find_bodies() to find_spawns() must then run
+ * again.
+ *
+ * @param a the automata, with this tick's spawn candidates found (find_spawns())
+ * @param max_spawns the tick's budget
+ * @param again receives whether the phases must run again
+ * @return true on success, false if memory ran out
+ */
+bool cache_budget(automata_t *a, uint64_t max_spawns, bool *again);
+
+
+/**
+ * Replays this tick of every replayed region: writes its phase's changes (hidden, see
+ * world_set_hidden()), adds its phase's events to the tick's events, and moves it on to its
+ * next phase. Replayed events are counted, but not logged with their places.
+ *
+ * @param a the automata, after the phases changed the world (corrode())
+ * @param events the tick's events
+ * @return true on success, false if memory ran out
+ */
+bool cache_replay(automata_t *a, events_t *events);
 
 
 /**

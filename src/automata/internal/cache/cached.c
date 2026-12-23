@@ -131,12 +131,17 @@ static void release_cached(cache_t *c, const world_t *world, size_t number)
 }
 
 
-// drops a cached region from the cache: it joins the footprint with all its cells, and is released
-bool drop_cached(cache_t *c, const world_t *world, size_t number)
+/*
+    Drops a cached region from the cache: it joins the footprint with all its cells, a hidden
+    (replayed) region's tiles are revealed, so the next tick calculates them, and it is
+    released.
+*/
+bool drop_cached(cache_t *c, world_t *world, size_t number)
 {
     const cached_t *cached = &c->cached[number];
     for (size_t i = 0; i < region_size(c, cached, false); i++) {
-        if (!add_foot(c, region_cell(c, world, cached, false, i))) return false;
+        pos_t cell = region_cell(c, world, cached, false, i);
+        if (!add_foot(c, cell) || (cached->hidden && !world_reveal(world, cell))) return false;
     }
     release_cached(c, world, number);
     return true;
@@ -144,7 +149,7 @@ bool drop_cached(cache_t *c, const world_t *world, size_t number)
 
 
 // every cached region within 2 cells of `pos` (in both directions) is dropped
-bool drop_near(cache_t *c, const world_t *world, pos_t pos)
+bool drop_near(cache_t *c, world_t *world, pos_t pos)
 {
     for (int dy = -2; dy <= 2; dy++) {
         for (int dx = -2; dx <= 2; dx++) {
@@ -168,6 +173,7 @@ size_t cache_memory(const cache_t *c)
                    + c->region_cap * (sizeof *c->disturbed + (CACHE_WINDOW + 1) * sizeof *c->hashes)
                    + c->nets_cap * sizeof *c->nets + hmap_memory(&c->net_index)
                    + 2 * c->owned_cap * sizeof *c->owned + c->starts_cap * sizeof *c->starts
+                   + c->scratch_cap * sizeof *c->scratch
                    + c->entries_cap * sizeof *c->entries + c->cached_cap * sizeof *c->cached + hmap_memory(&c->cached_cell)
                    + hmap_memory(&c->cached_band) + hmap_memory(&c->by_state);
     for (size_t e = 0; e < c->entries_count; e++) {
@@ -195,6 +201,7 @@ void cache_free(cache_t *c)
     free(c->owned);
     free(c->grouped);
     free(c->starts);
+    free(c->scratch);
     free(c->entries);
     free(c->cached);
     hmap_free(&c->cached_cell);

@@ -13,7 +13,7 @@
 #     decoded from its own snapshot, gives exactly the same listing,
 #   - that a long run (LONG ticks, long enough for the cache to find, record
 #     and follow periodic regions) gives the same listing with caching on as
-#     with caching off, and that no cached region mispredicted; its keys are
+#     with caching off, and that no tick wrote into a replayed region; its keys are
 #     the world's keys, then 130 ticks (so the cache can cache regions), then
 #     the world's keys again, so the player's actions also reach cached regions.
 #   tools/crosscheck.sh RUN_WORLD [FOLDER...]

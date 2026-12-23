@@ -9,26 +9,6 @@
 // ---------------------------------------------------------------------------------------------
 // following the cached regions
 
-// whether a confirmed region's tick did exactly what its entry predicts for its phase
-static bool as_predicted(const cache_entry_t *entry, size_t phase, const owned_t *group, size_t count)
-{
-    const rel_cell_t *expected = &entry->changes[entry->first[phase]];
-    size_t expected_count = entry->first[phase + 1] - entry->first[phase], changes = 0;
-    events_t events = { 0 };
-    for (size_t i = 0; i < count; i++) {
-        if (group[i].event) {
-            count_event(&events, group[i].kind, group[i].cell.tile);
-            continue;
-        }
-        // the cells of one tick's changes are all different, so finding each is enough
-        const rel_cell_t *found = bsearch(&group[i].cell, expected, expected_count, sizeof *expected, compare_rel);
-        if (found == nullptr || found->tile != group[i].cell.tile) return false;
-        changes++;
-    }
-    return changes == expected_count && memcmp(&events, &entry->events[phase], sizeof events) == 0;
-}
-
-
 // adds one change or event of a cached region to the scratch list
 static bool add_owned(cache_t *c, size_t *n, owned_t owned)
 {
@@ -49,14 +29,14 @@ static bool add_owned(cache_t *c, size_t *n, owned_t owned)
 /*
     The tick of every recording or confirmed region: its changes (relative to its anchor) and
     its events, grouped by cached region (counted per region first, then each one put in its
-    region's group, as a counting sort does). A recording region records its group; a
-    confirmed one must have done exactly what its entry predicts, and moves on to its next
-    phase.
+    region's group, as a counting sort does). A recording region records its group. A
+    confirmed region is replayed, so the phases never wrote into it, and its group is empty
+    (cache_replay() moves it on to its next phase).
 */
 bool follow_cached(automata_t *a)
 {
     cache_t *c = &a->cache;
-    const world_t *world = &a->world;
+    world_t *world = &a->world;
     size_t n = 0;
     for (size_t i = 0; i < c->nets_count; i++) {
         const net_t *net = &c->nets[i];
@@ -93,14 +73,10 @@ bool follow_cached(automata_t *a)
             if (!record_tick(a, number, group, count)) return false;
             continue;
         }
-        const cache_entry_t *entry = &c->entries[cached->entry];
-        bool same = as_predicted(entry, cached->phase, group, count);
-        assert(same);
-        if (same) {
-            cached->phase = (cached->phase + 1) % entry->period;
-            continue;
-        }
-        c->mispredicted++;
+        // a replayed region: the phases never write into its cells (see cache.h)
+        assert(count == 0);
+        if (count == 0) continue;
+        c->overwritten++;
         if (!drop_cached(c, world, number)) return false;
     }
     return true;

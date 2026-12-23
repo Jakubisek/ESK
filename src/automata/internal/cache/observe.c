@@ -251,9 +251,9 @@ static void update_hashes(cache_t *c, tile_t background)
     1. A spawn the budget refused depended on the rest of the world: the regions where it
        would have happened are disturbed or dropped. This comes first, since such a region
        did not follow its cycle in this tick.
-    2. A tick's cached regions are followed, while all the others are still there: a
-       confirmed region whose tick went wrong must count as mispredicted, not as dropped by
-       its own wrong write.
+    2. A tick's recording regions record it, while all the others are still there: a
+       replayed region the phases wrote into (never in a correct automata) must count as
+       overwritten, not as dropped by that write.
     3. Every changed cell outside the cached regions joins the footprint (which also tells
        which observed regions had their band written, see band_written()). A change in a
        cached region's band drops the cached regions near it. An action is never part of a
@@ -268,7 +268,7 @@ static void update_hashes(cache_t *c, tile_t background)
 bool cache_observe(automata_t *a, bool ticked)
 {
     cache_t *c = &a->cache;
-    const world_t *world = &a->world;
+    world_t *world = &a->world;
     if (a->cache_setup.max_period == 0 || world->setup.background != T_EMPTY) return true;
     if (!c->started) {
         // the first window starts here, with what the world holds now

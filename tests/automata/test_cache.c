@@ -2,8 +2,7 @@
     Tests for automata/internal/cache: which regions get cached, when, and what drops them.
     Worlds are written as text, one letter per tile, rows separated by newlines; the player is
     '@'. Every test runs whole ticks and actions through automata.h, with caching on, and
-    looks at the cache afterwards. Debug builds also assert, on every tick, that each cached
-    region did exactly what its entry predicts.
+    looks at the cache afterwards; replay is compared with the same world calculated.
 */
 #include <stdio.h>
 #include <stdlib.h>
@@ -111,7 +110,7 @@ static void test_static_body(void)
     }
     check(body != nullptr && a->cache.entries[body->entry].base_count == 2 && a->cache.entries[body->entry].changes_count == 0,
           "the body's anchor is its first tile, its base holds its two tiles, and it changes nothing");
-    check(run(a, 300, UINT64_MAX) && confirmed(a, nullptr) == 2 && a->cache.dropped == 0 && a->cache.mispredicted == 0,
+    check(run(a, 300, UINT64_MAX) && confirmed(a, nullptr) == 2 && a->cache.dropped == 0 && a->cache.overwritten == 0,
           "they stay cached, and are never found again");
     automata_free(a);
 }
@@ -136,7 +135,7 @@ static void test_oscillator(void)
     hmap_get(&a->cache.cached_cell, pos_key(at(3, 3)), &number);
     const cache_entry_t *entry = &a->cache.entries[a->cache.cached[number].entry];
     check(entry->first[1] > 0 && entry->first[2] > entry->first[1], "both of its ticks change cells");
-    check(run(a, 200, UINT64_MAX) && a->cache.mispredicted == 0, "and it keeps doing what the entry says");
+    check(run(a, 200, UINT64_MAX) && a->cache.overwritten == 0, "and it keeps being replayed");
     automata_free(a);
 }
 
@@ -232,6 +231,73 @@ static void test_spawn_budget(void)
     size_t dropped = a->cache.dropped;
     check(run(a, 9, 0) && !cached_at(a, at(2, -7), 9) && a->cache.dropped > dropped, "a refused spawn drops it");
     automata_free(a);
+
+    // replayed, against the same machine calculated: a budget that holds every spawn keeps it
+    // replayed, a budget of none hands it back to the phases, and the worlds stay the same
+    automata_t *on = create(EMPTY_16, CACHE_ON, GENERATOR_MACHINE);
+    automata_t *off = create(EMPTY_16, CACHE_OFF, GENERATOR_MACHINE);
+    if (on == nullptr || off == nullptr) {
+        check(false, "the worlds are created");
+        automata_free(on);
+        automata_free(off);
+        return;
+    }
+    check(run(on, 3 * CACHE_WINDOW, 10) && run(off, 3 * CACHE_WINDOW, 10) && cached_at(on, at(2, -7), 9)
+          && automata_hash(on) == automata_hash(off), "a machine replayed under a budget that holds its spawns");
+    events_t e_on, e_off;
+    bool same = true;
+    for (int k = 0; k < 9 && same; k++) {
+        same = automata_step_world(on, 0, &e_on) == STEP_OK && automata_step_world(off, 0, &e_off) == STEP_OK
+               && automata_hash(on) == automata_hash(off) && memcmp(&e_on, &e_off, sizeof e_on) == 0;
+    }
+    check(same && !cached_at(on, at(2, -7), 9), "with no budget it is calculated again, with the same world and events");
+    automata_free(on);
+    automata_free(off);
+}
+
+
+/*
+    Replay: a replayed region's tiles are hidden from the phases (no interaction is found for
+    its force blocks), while the world, its events and the score stay exactly those of the
+    same world calculated. When the player's step drops the region, its tiles are calculated
+    again, from where replay left them.
+*/
+static void test_replay(void)
+{
+    automata_t *on = create(EMPTY_16, CACHE_ON, OSCILLATOR);
+    automata_t *off = create(EMPTY_16, CACHE_OFF, OSCILLATOR);
+    if (on == nullptr || off == nullptr) {
+        check(false, "the worlds are created");
+        automata_free(on);
+        automata_free(off);
+        return;
+    }
+    bool same = true;
+    events_t e_on, e_off;
+    for (unsigned k = 0; k < 3 * CACHE_WINDOW && same; k++) {
+        same = automata_step_world(on, UINT64_MAX, &e_on) == STEP_OK && automata_step_world(off, UINT64_MAX, &e_off) == STEP_OK
+               && automata_hash(on) == automata_hash(off) && memcmp(&e_on, &e_off, sizeof e_on) == 0;
+    }
+    check(same && cached_at(on, at(3, 3), 2), "the oscillator is replayed, with the same world and events as calculated");
+    size_t cursor = 0;
+    pos_t pos;
+    check(on->interactions.count == 0 && off->interactions.count > 0 && !world_next_of(&on->world, T_POS, &cursor, &pos),
+          "its force blocks are hidden from the phases");
+
+    // the player walks down and right, next to it: its band is written, and it is calculated again
+    static const dir_t walk[] = { DIR_DOWN, DIR_DOWN, DIR_RIGHT };
+    for (int k = 0; k < 3 && same; k++) {
+        same = automata_step_action(on, walk[k], RULES_NORMAL, UINT64_MAX, &e_on) == STEP_OK
+               && automata_step_action(off, walk[k], RULES_NORMAL, UINT64_MAX, &e_off) == STEP_OK;
+    }
+    check(same && !cached_at(on, at(3, 3), 2), "a step into its band drops it");
+    for (int k = 0; k < 20 && same; k++) {
+        same = automata_step_world(on, UINT64_MAX, &e_on) == STEP_OK && automata_step_world(off, UINT64_MAX, &e_off) == STEP_OK
+               && automata_hash(on) == automata_hash(off);
+    }
+    check(same && on->interactions.count == off->interactions.count, "and it goes on calculated, as if it had never been replayed");
+    automata_free(on);
+    automata_free(off);
 }
 
 
@@ -421,7 +487,7 @@ static void test_sharing_phases(void)
     }
     // the machines' top left M, placed at the origin plus their place in the start
     pos_t first = at(PAD + 4, PAD), second = at(PAD + W + GAP + 4, PAD);
-    check(run(a, 3 * CACHE_WINDOW, UINT64_MAX) && a->cache.mispredicted == 0, "the world runs");
+    check(run(a, 3 * CACHE_WINDOW, UINT64_MAX) && a->cache.overwritten == 0, "the world runs");
     size_t ea = entry_at(a, first), eb = entry_at(a, second);
     uint64_t na = 0, nb = 0;
     hmap_get(&a->cache.cached_cell, pos_key(first), &na);
@@ -433,7 +499,7 @@ static void test_sharing_phases(void)
     bool moves = false;
     for (size_t k = 0; entry != nullptr && k < entry->period; k++) moves = moves || !pos_equal(entry->first_tile[k], (pos_t){ 0 });
     check(moves, "and the entry's first tile moves during the cycle");
-    check(run(a, 100, UINT64_MAX) && a->cache.mispredicted == 0, "both keep doing what the shared entry says");
+    check(run(a, 100, UINT64_MAX) && a->cache.overwritten == 0, "both keep being replayed from the shared entry");
     automata_free(a);
 }
 
@@ -488,6 +554,7 @@ int main(void)
     test_spawn_budget();
     test_limits();
     test_grab();
+    test_replay();
     test_sharing();
     test_sharing_phases();
     test_no_sharing_near_border();

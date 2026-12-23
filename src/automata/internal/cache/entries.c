@@ -340,7 +340,7 @@ bool start_recording(automata_t *a, size_t period, const pos_t *cells, size_t co
 static bool confirm(automata_t *a, size_t number)
 {
     cache_t *c = &a->cache;
-    const world_t *world = &a->world;
+    world_t *world = &a->world;
     cached_t *cached = &c->cached[number];
     size_t own = cached->entry;
     cache_entry_t *entry = &c->entries[own];

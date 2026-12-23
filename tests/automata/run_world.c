@@ -26,8 +26,8 @@
 //
 // --cache   (after the other options) the automata caches periodic regions
 //           (max_period 32, no memory limit). The listing must not change at
-//           all, and the runner fails if a cached region ever did something
-//           else than its cache entry predicted.
+//           all, and the runner fails if a tick ever wrote into a replayed
+//           region (which a correct automata never does).
 //
 // The world file format is described in tests/worlds/README.md.
 
@@ -332,7 +332,7 @@ int main(int argc, char **argv)
 
     if (wishes) print_wishes(a, &s);
     else a = print_cells(a, &s, strtoul(argv[3], nullptr, 10), args == 6 ? argv[5] : "", reloads);
-    if (a->cache.mispredicted > 0) fail("a cached region did something else than its entry predicted", nullptr);
+    if (a->cache.overwritten > 0) fail("a tick wrote into a replayed region", nullptr);
     automata_free(a);
     return EXIT_SUCCESS;
 }

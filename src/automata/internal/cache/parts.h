@@ -14,8 +14,10 @@
     - entries.c records, completes and matches entries (sharing);
     - cached.c maps the cells and bands of cached regions, releases and drops them, and
       counts and frees the cache's memory;
-    - follow.c compares every tick of the cached regions with their entries (and records the
-      ticks of the recording ones).
+    - follow.c records the ticks of the recording regions (and checks that the phases never
+      wrote into a replayed one);
+    - replay.c hides confirmed regions from the phases, checks the spawn budget, and replays
+      them.
 
     See cache.h for how the cache works.
 */
@@ -149,22 +151,24 @@ bool find_band(const world_t *world, const pos_t *cells, size_t count, pos_t **b
 size_t free_cached_number(const cache_t *c);
 
 /**
- * Drops a cached region: it joins the footprint with all its cells, and is released.
+ * Drops a cached region: it joins the footprint with all its cells, its tiles are revealed if
+ * it was hidden (replayed), and it is released.
  * @return true on success, false if memory ran out
  */
-bool drop_cached(cache_t *c, const world_t *world, size_t number);
+bool drop_cached(cache_t *c, world_t *world, size_t number);
 
 /**
  * Drops every cached region within 2 cells of `pos` (in both directions).
  * @return true on success, false if memory ran out
  */
-bool drop_near(cache_t *c, const world_t *world, pos_t pos);
+bool drop_near(cache_t *c, world_t *world, pos_t pos);
 
 
 // ---- follow.c ---------------------------------------------------------------------------------
 
 /**
- * Follows the tick that just ended in every recording or confirmed region (see follow.c).
+ * Records the tick that just ended in every recording region, and checks that the phases
+ * wrote into no replayed region (see follow.c).
  * @return true on success, false if memory ran out
  */
 bool follow_cached(automata_t *a);

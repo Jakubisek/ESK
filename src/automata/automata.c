@@ -113,6 +113,12 @@ void automata_free(automata_t *a)
     its working memory from the phases before it; moving, spawning and corrosion change the
     world. Spawning needs the world before moving, so its candidates are found first.
 
+    The cache replays the periodic regions it confirmed: their tiles are hidden from the phases
+    (cache_hide(), right after the bodies), and replayed after corrosion (cache_replay()). If
+    the spawn budget might not hold both the replayed spawns and the phases' own, the replayed
+    regions that spawn are given back to the phases, which then run again from the start (at
+    most once: no replayed region spawns any more).
+
     The grab ends when its tile moved or changed during the tick, so a grabbed tile pushed away,
     fused or corroded is no longer held. The cache observes the finished tick, grab included.
 */
@@ -120,10 +126,15 @@ static bool tick(automata_t *a, uint64_t max_spawns, events_t *events)
 {
     tile_t grabbed = a->grabbing ? world_get(&a->world, a->grab) : T_EMPTY;
 
-    if (!find_bodies(a) || !find_interactions(a)) return false;
-    step_cache_reset(&a->steps);
-    if (!decide_wishes(a) || !hold_contests(a) || !find_spawns(a)) return false;
+    bool again = true;
+    while (again) {
+        if (!find_bodies(a) || !cache_hide(a) || !find_interactions(a)) return false;
+        step_cache_reset(&a->steps);
+        if (!decide_wishes(a) || !hold_contests(a) || !find_spawns(a)) return false;
+        if (!cache_budget(a, max_spawns, &again)) return false;
+    }
     if (!move_tiles(a, events) || !spawn(a, max_spawns, events) || !corrode(a, events)) return false;
+    if (!cache_replay(a, events)) return false;
 
     if (a->grabbing && (hmap_get(&a->spawning.moved, pos_key(a->grab), nullptr)
                         || world_get(&a->world, a->grab) != grabbed)) a->grabbing = false;

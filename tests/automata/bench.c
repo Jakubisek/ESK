@@ -273,17 +273,18 @@ static void run(const char *name, start_t s, unsigned ticks)
 /*
     The cache measurement: the same start twice, with caching off and on (max_period 32, no
     memory limit), for `ticks` ticks. Both must reach the same world after every tick. Reports
-    the time per tick of both (the cache only observes so far, so this is its overhead), and
+    the time per tick of both (over all ticks, and over the second half, once the cache has
+    settled: it needs two windows before it caches anything), and
     at the end what the cache holds: the entries and cached regions, how much of the world
     they cover, their memory, how many regions took an existing entry, and how many cached
-    regions were dropped or mispredicted.
+    regions were dropped (or overwritten, which never happens in a correct automata).
 */
 static void cache_report(const char *name, start_t s, unsigned ticks)
 {
     automata_t *off = create(s, CACHE_OFF);
     automata_t *on = create(s, (cache_setup_t){ .max_period = 32, .max_bytes = SIZE_MAX });
     free(s.tiles);
-    double spent_off = 0, spent_on = 0;
+    double spent_off = 0, spent_on = 0, late_off = 0, late_on = 0;
     for (unsigned k = 0; k < ticks; k++) {
         events_t e;
         double t0 = now();
@@ -293,6 +294,10 @@ static void cache_report(const char *name, start_t s, unsigned ticks)
         double t2 = now();
         spent_off += t1 - t0;
         spent_on += t2 - t1;
+        if (k >= ticks / 2) {
+            late_off += t1 - t0;
+            late_on += t2 - t1;
+        }
         if (automata_hash(off) != automata_hash(on)) fail("caching changed the world", name);
     }
 
@@ -311,14 +316,15 @@ static void cache_report(const char *name, start_t s, unsigned ticks)
     for (tile_t t = T_EMPTY + 1; t < T_COUNT; t++) all += t == T_BORDER ? 0 : automata_count(on, t);
 
     printf("%s: %u ticks\n", name, ticks);
-    printf("  per tick: %.3f ms without the cache, %.3f ms with it\n", spent_off / ticks * 1e3, spent_on / ticks * 1e3);
+    printf("  per tick: %.3f ms without the cache, %.3f ms with it; in the second half: %.3f ms and %.3f ms\n",
+           spent_off / ticks * 1e3, spent_on / ticks * 1e3, late_off / (ticks - ticks / 2) * 1e3, late_on / (ticks - ticks / 2) * 1e3);
     printf("  cached: %zu regions (%zu entries), %zu cycle cells, %.0f%% of the %llu tiles; by period:",
            cached, entries, cells, all ? 100.0 * tiles / all : 0.0, (unsigned long long)all);
     for (int p = 1; p <= 32; p++) if (by_period[p] > 0) printf(" %d: %zu", p, by_period[p]);
     printf("\n  memory: %.3f MB in the entries, %.2f MB for the whole cache, %.2f MB for the automata\n",
            c->bytes / 1048576.0, cache_memory(c) / 1048576.0, automata_memory(on) / 1048576.0);
-    printf("  shared: %llu, dropped: %llu, not confirmed: %llu, mispredicted: %llu\n", (unsigned long long)c->shared,
-           (unsigned long long)c->dropped, (unsigned long long)c->unconfirmed, (unsigned long long)c->mispredicted);
+    printf("  shared: %llu, dropped: %llu, not confirmed: %llu, overwritten: %llu\n", (unsigned long long)c->shared,
+           (unsigned long long)c->dropped, (unsigned long long)c->unconfirmed, (unsigned long long)c->overwritten);
     automata_free(off);
     automata_free(on);
 }
@@ -332,10 +338,10 @@ int main(int argc, char **argv)
             return EXIT_SUCCESS;
         }
         start_t machine = load("tests/worlds/machines/3t_score_v2.txt");
-        cache_report("score_v2 machines, 16 x 16 grid", grid(machine, 16, 16, 4), 320);
+        cache_report("score_v2 machines, 16 x 16 grid", grid(machine, 16, 16, 4), 640);
         free(machine.tiles);
-        cache_report("static bodies beside 4 machines", static_field(), 320);
-        cache_report("square of P, 32 x 32", square(T_POS, 32), 320);
+        cache_report("static bodies beside 4 machines", static_field(), 640);
+        cache_report("square of P, 32 x 32", square(T_POS, 32), 640);
         return EXIT_SUCCESS;
     }
     if (argc == 3) {
