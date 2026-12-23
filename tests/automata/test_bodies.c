@@ -254,7 +254,8 @@ static bool agrees(const bodies_t *b, const int *label, int n, long *seen)
         else if (seen[label[i]] != (long)body) ok = false;      // one reference body, two numbers
     }
     // the member lists hold exactly the cells that map to each body
-    for (size_t body = 0; body < b->count && ok; body++) {
+    for (size_t body = 0; body < b->ids && ok; body++) {
+        if (bodies_size(b, body) == 0) continue;    // a free number
         const pos_t *m = bodies_members(b, body);
         for (size_t k = 0; k < bodies_size(b, body); k++) {
             size_t found;

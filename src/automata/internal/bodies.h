@@ -30,15 +30,32 @@
 */
 
 /**
+    One body: its members, in its own array, which stays allocated (for the next body to get
+    the same number) when the body is dissolved.
+*/
+typedef struct {
+    pos_t *members;     ///< the members, in no particular order
+    size_t count;       ///< how many members; 0 while the number is free
+    size_t cap;
+} body_t;
+
+/**
     The bodies of the world at one moment. Only bodies of two or more tiles are stored.
+
+    Body numbers are reused: a dissolved body's number goes on a stack of free numbers, and a
+    new body takes a free number before a new one. So the numbers never exceed the most bodies
+    that existed at one time, however long bodies keep splitting and joining.
 */
 typedef struct {
     hmap_t index;       ///< cell -> body number, for every tile in a stored body
-    pos_t *members;     ///< the members of every body, body by body
-    size_t *first;      ///< body b is members[first[b]] up to members[first[b + 1] - 1]
-    size_t count;       ///< how many bodies
-    size_t members_cap;
-    size_t first_cap;
+    body_t *bodies;     ///< by number; a free number has no members
+    size_t ids;         ///< numbers handed out so far: every body number is below this
+    size_t slots;       ///< entries of bodies ever set up (at least ids): their arrays are kept
+    size_t bodies_cap;
+    size_t count;       ///< how many bodies exist
+    size_t *free_ids;   ///< numbers of dissolved bodies, reused first
+    size_t free_count;
+    size_t free_cap;
 } bodies_t;
 
 /**
@@ -138,7 +155,7 @@ pos_t bodies_mover(const bodies_t *bodies, pos_t pos);
  * How many tiles a body has.
  *
  * @param bodies the bodies
- * @param body a body number below bodies->count
+ * @param body the number of an existing body
  * @return the number of members, at least 2
  */
 size_t bodies_size(const bodies_t *bodies, size_t body);
@@ -148,7 +165,7 @@ size_t bodies_size(const bodies_t *bodies, size_t body);
  * The members of a body.
  *
  * @param bodies the bodies
- * @param body a body number below bodies->count
+ * @param body the number of an existing body
  * @return the first of bodies_size() members, in no particular order
  */
 const pos_t *bodies_members(const bodies_t *bodies, size_t body);

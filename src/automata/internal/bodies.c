@@ -32,72 +32,102 @@ static bool bonded(const world_t *world, pos_t a, tile_t ta, pos_t b, tile_t tb,
 }
 
 
-// appends a member to the body being filled and records which body it belongs to
-static bool add_member(bodies_t *bodies, size_t *total, pos_t pos, size_t body)
+// a number for a new body: the last one freed, or a new one
+static bool new_id(bodies_t *bodies, size_t *id)
 {
-    pos_t *members = reserve(bodies->members, &bodies->members_cap, *total + 1, sizeof *members);
-    if (members == nullptr) return false;
-    bodies->members = members;
-    members[(*total)++] = pos;
-    return hmap_put(&bodies->index, pos_key(pos), body);
+    if (bodies->free_count > 0) {
+        *id = bodies->free_ids[--bodies->free_count];
+    } else {
+        if (bodies->ids == bodies->slots) {     // an entry never used before
+            body_t *grown = reserve(bodies->bodies, &bodies->bodies_cap, bodies->slots + 1, sizeof *grown);
+            if (grown == nullptr) return false;
+            bodies->bodies = grown;
+            bodies->bodies[bodies->slots++] = (body_t){ 0 };
+        }
+        *id = bodies->ids++;
+    }
+    bodies->count++;
+    return true;
 }
 
 
 /*
-    A flood fill from one bonding block that is not in a body yet. The members array is also
-    the fill's queue: the body's members are appended as they are found, and the fill walks
-    them in order, looking at each member's four real neighbours for new bonds, until it
-    reaches the end of what has been found. Then the body is complete, and its members already
-    sit together in the array, after every body found before it.
+    Dissolves a body: its members leave the index and its number goes on the free stack. The
+    member array keeps its memory for whichever body gets the number next.
+*/
+static bool release_id(bodies_t *bodies, size_t id)
+{
+    size_t *grown = reserve(bodies->free_ids, &bodies->free_cap, bodies->free_count + 1, sizeof *grown);
+    if (grown == nullptr) return false;
+    bodies->free_ids = grown;
+    body_t *body = &bodies->bodies[id];
+    for (size_t i = 0; i < body->count; i++) hmap_remove(&bodies->index, pos_key(body->members[i]));
+    body->count = 0;
+    bodies->free_ids[bodies->free_count++] = id;
+    bodies->count--;
+    return true;
+}
+
+
+// appends a member to a body and records which body it belongs to
+static bool add_member(bodies_t *bodies, size_t id, pos_t pos)
+{
+    body_t *body = &bodies->bodies[id];
+    pos_t *members = reserve(body->members, &body->cap, body->count + 1, sizeof *members);
+    if (members == nullptr) return false;
+    body->members = members;
+    members[body->count++] = pos;
+    return hmap_put(&bodies->index, pos_key(pos), id);
+}
+
+
+/*
+    A flood fill from one bonding block that is not in a body yet, into a body with a new
+    number. The body's member array is also the fill's queue: members are appended as they are
+    found, and the fill walks them in order, looking at each member's four real neighbours for
+    new bonds, until it reaches the end of what has been found.
 
     A bonding block with nothing to bond to ends up as a body of one tile. Loose tiles are not
-    stored, so it is taken out again.
+    stored, so the body is dissolved again at once.
 
     Neighbours are read with world_get(), so a bonding block next to untouched background
     matter bonds to it like to any other matter.
 */
 static bool fill_body(bodies_t *bodies, const world_t *world, pos_t start, const dir_t *cut)
 {
-    size_t body = bodies->count;
-    size_t *first = reserve(bodies->first, &bodies->first_cap, body + 2, sizeof *first);
-    if (first == nullptr) return false;
-    bodies->first = first;
-    if (body == 0) first[0] = 0;
-    size_t total = first[body];
-    if (!add_member(bodies, &total, start, body)) return false;
+    size_t id;
+    if (!new_id(bodies, &id) || !add_member(bodies, id, start)) return false;
 
-    for (size_t next = first[body]; next < total; next++) {
-        pos_t member = bodies->members[next];
+    for (size_t next = 0; next < bodies->bodies[id].count; next++) {
+        pos_t member = bodies->bodies[id].members[next];
         tile_t member_tile = world_get(world, member);
         for (dir_t d = DIR_UP; d <= DIR_RIGHT; d++) {
             pos_t other = world_step(world, member, d);
             if (hmap_get(&bodies->index, pos_key(other), nullptr)) continue;
             if (!bonded(world, member, member_tile, other, world_get(world, other), cut)) continue;
-            if (!add_member(bodies, &total, other, body)) return false;
+            if (!add_member(bodies, id, other)) return false;
         }
     }
-
-    if (total - first[body] == 1) {   // a lone bonding block: loose
-        hmap_remove(&bodies->index, pos_key(start));
-        total--;
-    } else {
-        bodies->count++;
-    }
-    first[bodies->count] = total;
+    if (bodies->bodies[id].count == 1) return release_id(bodies, id);     // a lone bonding block: loose
     return true;
+}
+
+
+// forgets every body, keeping all the memory, so that numbers start from 0 again
+static void clear_bodies(bodies_t *bodies)
+{
+    hmap_clear(&bodies->index);
+    for (size_t id = 0; id < bodies->ids; id++) bodies->bodies[id].count = 0;
+    bodies->ids = 0;
+    bodies->count = 0;
+    bodies->free_count = 0;
 }
 
 
 // a fill from every bonding block of the world that is not in a body yet (the world keeps their positions)
 bool bodies_build(const world_t *world, const dir_t *cut, bodies_t *bodies)
 {
-    hmap_clear(&bodies->index);
-    bodies->count = 0;
-    size_t *first = reserve(bodies->first, &bodies->first_cap, 1, sizeof *first);
-    if (first == nullptr) return false;
-    bodies->first = first;
-    first[0] = 0;
-
+    clear_bodies(bodies);
     size_t cursor = 0;
     pos_t pos;
     while (world_next_of(world, T_BOND, &cursor, &pos)) {
@@ -149,8 +179,7 @@ bool cut_bodies_find(cut_bodies_t *cut, const world_t *world, const bodies_t *ti
 
 void cut_bodies_reset(cut_bodies_t *cut)
 {
-    hmap_clear(&cut->bodies.index);
-    cut->bodies.count = 0;
+    clear_bodies(&cut->bodies);
     cut->split_count = 0;
 }
 
@@ -194,20 +223,21 @@ pos_t bodies_mover(const bodies_t *bodies, pos_t pos)
 
 size_t bodies_size(const bodies_t *bodies, size_t body)
 {
-    return bodies->first[body + 1] - bodies->first[body];
+    return bodies->bodies[body].count;
 }
 
 
 const pos_t *bodies_members(const bodies_t *bodies, size_t body)
 {
-    return &bodies->members[bodies->first[body]];
+    return bodies->bodies[body].members;
 }
 
 
 void bodies_free(bodies_t *bodies)
 {
     hmap_free(&bodies->index);
-    free(bodies->members);
-    free(bodies->first);
+    for (size_t id = 0; id < bodies->slots; id++) free(bodies->bodies[id].members);
+    free(bodies->bodies);
+    free(bodies->free_ids);
     *bodies = (bodies_t){ 0 };
 }
