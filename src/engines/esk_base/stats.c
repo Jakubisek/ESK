@@ -1,0 +1,123 @@
+#include "engines/esk_base/stats.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+void stats_tick(stats_t *stats, uint64_t ns, const automata_stats_t *report, const events_t *events, game_mode_t mode)
+{
+    stats->tick_ns[stats->next] = ns;
+    for (phase_t p = 0; p < PHASE_COUNT; p++) stats->phase_ns[stats->next][p] = report->phase_ns[p];
+    stats->gained[stats->next] = mode == MODE_CREATIVE ? 0 : events->destroyed[T_SCORE] * SCORE_PER_BLOCK;
+    stats->next = (stats->next + 1) % STATS_WINDOW;
+    if (stats->count < STATS_WINDOW) stats->count++;
+    stats->last = *report;
+    if (report->memory > stats->peak_memory) stats->peak_memory = report->memory;
+}
+
+
+static int compare_u64(const void *pa, const void *pb)
+{
+    uint64_t a = *(const uint64_t *)pa, b = *(const uint64_t *)pb;
+    return (a > b) - (a < b);
+}
+
+
+// a number with spaces between groups of three digits: 1 234 567
+static void grouped(uint64_t v, char *out, size_t size)
+{
+    char digits[24];
+    int n = snprintf(digits, sizeof digits, "%llu", (unsigned long long)v);
+    size_t o = 0;
+    for (int i = 0; i < n && o + 2 < size; i++) {
+        if (i > 0 && (n - i) % 3 == 0) out[o++] = ' ';
+        out[o++] = digits[i];
+    }
+    out[o] = '\0';
+}
+
+
+static const char *const MODE_NAMES[MODE_COUNT] = { [MODE_FREEPLAY] = "FREEPLAY", [MODE_CREATIVE] = "CREATIVE" };
+static const char *const SPEED_NAMES[SPEED_COUNT] = { [SPEED_SLOW] = "slow", [SPEED_NORMAL] = "normal", [SPEED_FAST] = "fast" };
+
+
+/*
+    The game line: the mode, the score (none in creative), the tiles, the speed.
+*/
+static void game_line(const game_t *game, status_t *status)
+{
+    char number[40];
+    status_line(status);
+    status_add(status, STYLE_BOLD, "%s", MODE_NAMES[game->mode]);
+    if (game->mode != MODE_CREATIVE) {
+        grouped(game->score, number, sizeof number);
+        status_add(status, STYLE_TEXT, "    score ");
+        status_add(status, STYLE_BOLD, "%s", number);
+    }
+    uint64_t tiles = 0;
+    for (tile_t t = T_EMPTY + 1; t < T_COUNT; t++) tiles += t == T_BORDER || t == T_PLAYER ? 0 : automata_count(game->automata, t);
+    grouped(tiles, number, sizeof number);
+    status_add(status, STYLE_TEXT, "    tiles %s", number);
+    status_add(status, STYLE_TEXT, "    %s", SPEED_NAMES[game->speed]);
+}
+
+
+/*
+    The statistics, three lines:
+    - the ticks: mean, median, slowest and last time (each tick's whole slot, as measured),
+      the ticks and moves so far, the score per tick;
+    - the split of the automata's time by phase, over the same ticks;
+    - the cache (regions replayed, their entries, the share of the tiles they hold, regions
+      being recorded, regions dropped so far) and the memory (now, the cache's part, the most).
+*/
+static void details(const stats_t *stats, const game_t *game, status_t *status)
+{
+    status_line(status);
+    if (stats->count == 0) {
+        status_add(status, STYLE_DIM, "statistics after the first tick");
+        return;
+    }
+    uint64_t sorted[STATS_WINDOW], total = 0, gained = 0, phases[PHASE_COUNT] = { 0 }, all_phases = 0;
+    for (size_t i = 0; i < stats->count; i++) {
+        sorted[i] = stats->tick_ns[i];
+        total += stats->tick_ns[i];
+        gained += stats->gained[i];
+        for (phase_t p = 0; p < PHASE_COUNT; p++) {
+            phases[p] += stats->phase_ns[i][p];
+            all_phases += stats->phase_ns[i][p];
+        }
+    }
+    qsort(sorted, stats->count, sizeof *sorted, compare_u64);
+    uint64_t last = stats->tick_ns[(stats->next + STATS_WINDOW - 1) % STATS_WINDOW];
+    status_add(status, STYLE_TEXT, "tick: mean %.3f ms, median %.3f, slowest %.3f, last %.3f",
+               (double)total / (double)stats->count / 1e6, (double)sorted[stats->count / 2] / 1e6,
+               (double)sorted[stats->count - 1] / 1e6, (double)last / 1e6);
+    status_add(status, STYLE_DIM, " (%zu ticks)", stats->count);
+    status_add(status, STYLE_TEXT, "    ticks %llu, moves %llu", (unsigned long long)game->log.ticks,
+               (unsigned long long)game->log.actions);
+    if (game->mode != MODE_CREATIVE) {
+        status_add(status, STYLE_TEXT, "    score per tick %.1f", (double)gained / (double)stats->count);
+    }
+
+    status_line(status);
+    status_add(status, STYLE_TEXT, "split:");
+    for (phase_t p = 0; p < PHASE_COUNT; p++) {
+        double share = all_phases ? 100.0 * (double)phases[p] / (double)all_phases : 0.0;
+        status_add(status, STYLE_TEXT, " %s %.0f%%%s", automata_phase_name(p), share, p + 1 < PHASE_COUNT ? "," : "");
+    }
+
+    const automata_stats_t *a = &stats->last;
+    status_line(status);
+    status_add(status, STYLE_TEXT, "cache: %zu regions replayed (%zu entries), %.0f%% of the tiles", a->replayed, a->entries,
+               a->tiles ? 100.0 * (double)a->replayed_tiles / (double)a->tiles : 0.0);
+    status_add(status, STYLE_DIM, ", %zu recording, %llu dropped", a->recording, (unsigned long long)a->dropped);
+    status_add(status, STYLE_TEXT, "    memory %.2f MB (cache %.2f MB), at most %.2f MB", (double)a->memory / 1048576.0,
+               (double)a->cache_memory / 1048576.0, (double)stats->peak_memory / 1048576.0);
+}
+
+
+void stats_status(const stats_t *stats, const game_t *game, view_t view, status_t *status)
+{
+    if (view == VIEW_NONE) return;
+    game_line(game, status);
+    if (view == VIEW_DETAILS) details(stats, game, status);
+}
