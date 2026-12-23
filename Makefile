@@ -11,6 +11,8 @@
 #                   cell is next to a chunk boundary
 #   make crosscheck compare the automata with the reference evaluator on every
 #                   world in tests/worlds (tools/crosscheck.sh)
+#   make fuzz [FUZZ_COUNT=200] [FUZZ_SEED=1]
+#                   the crosscheck on generated worlds (tools/gen_worlds.py)
 #   make bench      time whole ticks and their phases (always a release build)
 #   make clean      remove build/
 #   make compile_commands.json (for clangd)
@@ -73,7 +75,7 @@ $(BUILD)/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-.PHONY: all test crosscheck bench clean check-includes compile_commands.json
+.PHONY: all test crosscheck fuzz bench clean check-includes compile_commands.json
 .DEFAULT_GOAL := all
 
 all: check-includes $(AUTOMATA_LIB) $(AUTOMATA_TESTS) $(RUN_WORLD) $(BENCH)
@@ -83,6 +85,15 @@ test: check-includes $(AUTOMATA_TESTS)
 
 crosscheck: $(RUN_WORLD)
 	@sh tools/crosscheck.sh $(RUN_WORLD)
+
+# the crosscheck on generated worlds (tools/gen_worlds.py); worlds that differ are
+# copied to $(BUILD)/fuzz/failed, and can be made again from their names
+FUZZ_COUNT ?= 200
+FUZZ_SEED  ?= 1
+fuzz: $(RUN_WORLD)
+	@rm -rf $(BUILD)/fuzz
+	@python3 tools/gen_worlds.py $(BUILD)/fuzz/worlds --count $(FUZZ_COUNT) --seed $(FUZZ_SEED)
+	@FAILED=$(BUILD)/fuzz/failed sh tools/crosscheck.sh $(RUN_WORLD) $(BUILD)/fuzz/worlds
 
 # timings only mean something with optimizations on and checks off
 bench: $(BENCH)

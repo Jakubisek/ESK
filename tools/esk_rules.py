@@ -368,6 +368,8 @@ def print_cells(grid, ticks, keys=""):
                 cell = st["grab"][0]
                 if cell in moved or grid.get(cell) != cur.get(cell):
                     st["grab"] = None
+            if st["pos"] is not None:        # a tick may move the player too
+                st["pos"] = next((p for p, t in grid.items() if t == "@"), None)
             done += 1
             title = f"tick {done}"
         else:
