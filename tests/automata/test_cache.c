@@ -301,7 +301,21 @@ static void test_replay(void)
 }
 
 
-// what automata_stats() reports: the cache's regions and entries, the tiles, the phases' times
+// a phase hook that writes down what it is told
+typedef struct {
+    phase_t *seen;
+    size_t count;
+} hook_log_t;
+
+static void note_phase(void *context, phase_t next)
+{
+    hook_log_t *log = context;
+    if (log->count < 2 * PHASE_COUNT) log->seen[log->count] = next;
+    log->count++;
+}
+
+
+// what automata_stats() reports: the cache's regions and entries, the tiles; and the phase hook
 static void test_stats(void)
 {
     automata_t *a = create(EMPTY_16, CACHE_ON,
@@ -320,9 +334,19 @@ static void test_stats(void)
     check(s.tiles == 8 && s.replayed == 3 && s.recording == 0 && s.entries == 2 && s.replayed_tiles == 9,
           "two identical bodies and the player replayed, from two entries");
     check(s.memory == automata_memory(a) && s.cache_memory > 0 && s.cache_memory < s.memory, "the cache's memory is part of the whole");
-    uint64_t total = 0;
-    for (phase_t p = 0; p < PHASE_COUNT; p++) total += s.phase_ns[p];
-    check(total > 0 && strcmp(automata_phase_name(PHASE_MOVING), "moving") == 0, "the last tick's phases are timed, and named");
+    check(strcmp(automata_phase_name(PHASE_MOVING), "moving") == 0, "the phases are named");
+
+    // the hook is told of every phase in order, then of the tick's end; removed, nothing more
+    phase_t seen[2 * PHASE_COUNT];
+    hook_log_t log = { .seen = seen };
+    events_t e;
+    automata_set_phase_hook(a, note_phase, &log);
+    bool in_order = automata_step_world(a, UINT64_MAX, &e) == STEP_OK && log.count == PHASE_COUNT + 1;
+    for (size_t i = 0; i < log.count && in_order; i++) in_order = seen[i] == (phase_t)i;
+    automata_set_phase_hook(a, nullptr, nullptr);
+    size_t before = log.count;
+    check(in_order && automata_step_world(a, UINT64_MAX, &e) == STEP_OK && log.count == before,
+          "a phase hook is told when each phase begins and when the tick ends");
     automata_free(a);
 }
 

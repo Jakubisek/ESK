@@ -1,12 +1,28 @@
 #include "engines/esk_base/stats.h"
+#include "engines/common/clock.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
+void stats_phase(void *context, phase_t next)
+{
+    stats_t *stats = context;
+    int64_t now = clock_ns();
+    if (!stats->in_tick) {
+        for (phase_t p = 0; p < PHASE_COUNT; p++) stats->current[p] = 0;
+        stats->in_tick = true;
+    }
+    else stats->current[stats->running] += (uint64_t)(now - stats->since);
+    stats->running = next;
+    stats->since = now;
+    if (next == PHASE_COUNT) stats->in_tick = false;
+}
+
+
 void stats_tick(stats_t *stats, uint64_t ns, const automata_stats_t *report, const events_t *events, game_mode_t mode)
 {
     stats->tick_ns[stats->next] = ns;
-    for (phase_t p = 0; p < PHASE_COUNT; p++) stats->phase_ns[stats->next][p] = report->phase_ns[p];
+    for (phase_t p = 0; p < PHASE_COUNT; p++) stats->phase_ns[stats->next][p] = stats->current[p];
     stats->gained[stats->next] = mode == MODE_CREATIVE ? 0 : events->destroyed[T_SCORE] * SCORE_PER_BLOCK;
     stats->next = (stats->next + 1) % STATS_WINDOW;
     if (stats->count < STATS_WINDOW) stats->count++;
@@ -97,6 +113,7 @@ static void details(const stats_t *stats, const game_t *game, status_t *status)
     if (game->mode != MODE_CREATIVE) {
         status_add(status, STYLE_TEXT, "    score per tick %.1f", (double)gained / (double)stats->count);
     }
+
 
     status_line(status);
     status_add(status, STYLE_TEXT, "split:");

@@ -81,7 +81,16 @@ bool game_recover(game_t *game)
     automata_free(game->automata);
     game->automata = a;
     game->score = score;
+    automata_set_phase_hook(a, game->phase_hook, game->hook_context);
     return true;
+}
+
+
+void game_set_phase_hook(game_t *game, phase_hook_t hook, void *context)
+{
+    game->phase_hook = hook;
+    game->hook_context = context;
+    if (game->automata != nullptr) automata_set_phase_hook(game->automata, hook, context);
 }
 
 

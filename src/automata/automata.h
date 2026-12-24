@@ -115,7 +115,7 @@ size_t automata_memory(const automata_t *a);
 setup_t automata_setup(const automata_t *a);
 
 /**
- * The parts of a tick, as automata_stats() times them.
+ * The parts of a tick, as a phase hook is told about them (see automata_set_phase_hook()).
  */
 typedef enum {
     PHASE_BODIES,           ///< the bodies (and hiding newly replayed regions)
@@ -135,7 +135,6 @@ typedef enum {
  * What an automata reports about itself, for the engines' statistics.
  */
 typedef struct {
-    uint64_t phase_ns[PHASE_COUNT];     ///< the last tick's time in each phase, in nanoseconds
     size_t memory;                      ///< automata_memory()
     uint64_t tiles;                     ///< tiles in the world (the player and the border not counted)
     size_t replayed;                    ///< regions replayed instead of calculated
@@ -150,6 +149,20 @@ typedef struct {
  * Fills in what an automata reports about itself.
  */
 void automata_stats(const automata_t *a, automata_stats_t *stats);
+
+/**
+ * Told when each phase of a tick begins, and (with PHASE_COUNT) when the tick has ended, so
+ * whoever keeps time can time the phases: a phase lasts from its call to the next one. A tick
+ * that gives replayed regions back to the phases runs the phases from PHASE_BODIES to
+ * PHASE_SPAWNS twice. The automata itself keeps no time.
+ */
+typedef void (*phase_hook_t)(void *context, phase_t next);
+
+/**
+ * Sets (or with nullptr, removes) the phase hook of an automata. It is not part of the world:
+ * an automata decoded from a snapshot has none.
+ */
+void automata_set_phase_hook(automata_t *a, phase_hook_t hook, void *context);
 
 /**
  * A phase's name, for showing it ("bodies", "moving", ...).

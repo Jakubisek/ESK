@@ -13,6 +13,9 @@
     replays, and the memory. They belong to the session, not to the world: nothing here is
     saved.
 
+    The phases are timed here, with the engines' clock: stats_phase() is the automata's phase
+    hook (see automata_set_phase_hook()), with the statistics as its context.
+
     TODO: the tutorial engine will want the same lines; move them to engines/common then
 */
 
@@ -40,11 +43,26 @@ typedef struct {
     size_t count;                                   ///< ticks kept (up to STATS_WINDOW)
     automata_stats_t last;                          ///< the automata's report after the last tick
     size_t peak_memory;                             ///< the most memory the automata held after a tick
+    // ---- the tick being timed (see stats_phase()) ----
+    uint64_t current[PHASE_COUNT];                  ///< its phases so far
+    phase_t running;                                ///< the phase running now
+    int64_t since;                                  ///< when it began
+    bool in_tick;                                   ///< a tick is being timed
 } stats_t;
 
 
 /**
- * Notes a tick.
+ * The phase hook: times the phase that ends (the time since the last call), and the next one
+ * from now. The first call of a tick starts its times afresh.
+ *
+ * @param context the statistics (stats_t)
+ * @param next the phase that begins, or PHASE_COUNT at the tick's end
+ */
+void stats_phase(void *context, phase_t next);
+
+
+/**
+ * Notes a tick, with the phase times stats_phase() took for it.
  *
  * @param stats the statistics
  * @param ns how long the tick took (its whole slot)

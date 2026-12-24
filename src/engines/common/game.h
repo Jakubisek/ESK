@@ -97,6 +97,9 @@ typedef struct {
     size_t checkpoint_len;
     uint64_t checkpoint_steps;
     uint64_t checkpoint_score;
+    // ---- the engine's phase hook, kept on every automata the game makes ----
+    phase_hook_t phase_hook;
+    void *hook_context;
 } game_t;
 
 
@@ -136,6 +139,17 @@ bool game_new(game_t *game, game_mode_t mode, uint8_t side_bits);
  *         then empty)
  */
 bool game_from_start(game_t *game, game_mode_t mode, setup_t setup, size_t w, size_t h, const tile_t *tiles);
+
+
+/**
+ * Sets the phase hook (see automata_set_phase_hook()) on the game's automata, and on every
+ * automata it makes later (when the world is rebuilt after a failed step).
+ *
+ * @param game the game
+ * @param hook the hook, or nullptr for none
+ * @param context passed to the hook
+ */
+void game_set_phase_hook(game_t *game, phase_hook_t hook, void *context);
 
 
 /**

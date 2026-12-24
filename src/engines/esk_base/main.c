@@ -16,14 +16,12 @@
     TODO: a new world is the small borderless 128 x 128 test world, in freeplay; the game's
           default size and the choice of mode come with the menu
 */
-#define _POSIX_C_SOURCE 200809L     // clock_gettime(), a monotonic clock
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "automata/automata.h"
+#include "engines/common/clock.h"
 #include "engines/common/game.h"
 #include "engines/common/save.h"
 #include "engines/esk_base/stats.h"
@@ -35,21 +33,6 @@ constexpr uint8_t NEW_WORLD_BITS = 7;
 
 /// how long a note (saved, an error) stays on screen, in milliseconds
 constexpr int64_t NOTE_MS = 3000;
-
-static int64_t now_ms(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-}
-
-static int64_t now_ns(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
-}
-
 
 /**
     Everything the loop keeps besides the game.
@@ -71,7 +54,7 @@ typedef struct {
 static void note(session_t *s, const char *text)
 {
     snprintf(s->note, sizeof s->note, "%s", text);
-    s->note_until = now_ms() + NOTE_MS;
+    s->note_until = clock_ms() + NOTE_MS;
 }
 
 
@@ -130,9 +113,9 @@ static void slot(session_t *s)
     input_t input = s->pending;
     s->pending = INPUT_NONE;
     slot_result_t result;
-    int64_t start = now_ns();
+    int64_t start = clock_ns();
     step_status_t status = game_slot(&s->game, input, &result);
-    int64_t spent = now_ns() - start;
+    int64_t spent = clock_ns() - start;
     if (status != STEP_OK) {
         s->broken = true;
         note(s, "out of memory: the world could not be calculated (quit, and load it again)");
@@ -162,7 +145,7 @@ static void draw(session_t *s)
         status_add(&lines, STYLE_BOLD, "PAUSED");
     }
     stats_status(&s->stats, &s->game, s->view, &lines);
-    if (s->note_until > now_ms()) {
+    if (s->note_until > clock_ms()) {
         status_line(&lines);
         status_add(&lines, STYLE_TEXT, "%s", s->note);
     }
@@ -210,6 +193,7 @@ int main(int argc, char **argv)
     s.view = VIEW_GAME;
     s.running = true;
     if (!open_world(&s)) return EXIT_FAILURE;
+    game_set_phase_hook(&s.game, stats_phase, &s.stats);
     const char *error = render_open();
     if (error != nullptr) {
         fprintf(stderr, "esk_base: %s\n", error);
@@ -217,14 +201,14 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    int64_t slot_end = now_ms() + SLOT_MS;
+    int64_t slot_end = clock_ms() + SLOT_MS;
     while (s.running) {
-        for (int64_t left = slot_end - now_ms(); left > 0 && s.running; left = slot_end - now_ms()) {
+        for (int64_t left = slot_end - clock_ms(); left > 0 && s.running; left = slot_end - clock_ms()) {
             int k = render_key((int)left);
             if (k != RKEY_NONE) key(&s, k);
         }
         if (!s.running) break;
-        int64_t now = now_ms();
+        int64_t now = clock_ms();
         slot_end = slot_end + SLOT_MS > now ? slot_end + SLOT_MS : now + SLOT_MS;
         if (!s.paused && !s.broken) slot(&s);
         draw(&s);

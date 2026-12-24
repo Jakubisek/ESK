@@ -207,7 +207,8 @@ static void test_save_load(void)
         return;
     }
     check(automata_hash(loaded.automata) == automata_hash(game.automata) && loaded.score == game.score
-          && loaded.mode == game.mode && loaded.speed == game.speed && loaded.log.count == game.log.count
+          && loaded.mode == game.mode && loaded.speed == game.speed
+          && loaded.log.count == game.log.count
           && memcmp(loaded.log.tokens, game.log.tokens, game.log.count * sizeof *game.log.tokens) == 0
           && loaded.start_len == game.start_len && memcmp(loaded.start, game.start, game.start_len) == 0,
           "with its world, score, mode, speed and proof");
