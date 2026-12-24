@@ -1,0 +1,315 @@
+#include "engines/esk_base/menu.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/**
+    The rows of the top screen.
+*/
+typedef enum {
+    ITEM_RESUME,
+    ITEM_NEW,
+    ITEM_LOAD,
+    ITEM_EXPORT,
+    ITEM_HELP,
+    ITEM_QUIT,
+    ITEM_COUNT
+} item_t;
+
+/**
+    The rows of the new world screen.
+*/
+typedef enum {
+    FIELD_NAME,
+    FIELD_BACKGROUND,
+    FIELD_BORDER,
+    FIELD_CREATE,
+    FIELD_COUNT
+} field_t;
+
+static const char *const ITEM_TEXT[ITEM_COUNT] = {
+    [ITEM_RESUME] = "resume world", [ITEM_NEW] = "new world", [ITEM_LOAD] = "load world",
+    [ITEM_EXPORT] = "export as text", [ITEM_HELP] = "help", [ITEM_QUIT] = "quit esk",
+};
+
+// the size of a new world, as a power of two
+// TODO: the small looping test world; the game's default size is 2^16
+constexpr uint8_t NEW_WORLD_BITS = 7;
+
+
+// the rows the top screen has now: resume and export only with a world (export not for text)
+static size_t top_items(const menu_session_t *session, item_t items[ITEM_COUNT])
+{
+    size_t n = 0;
+    if (session->loaded) items[n++] = ITEM_RESUME;
+    items[n++] = ITEM_NEW;
+    items[n++] = ITEM_LOAD;
+    if (session->loaded && !session->text_world) items[n++] = ITEM_EXPORT;
+    items[n++] = ITEM_HELP;
+    items[n++] = ITEM_QUIT;
+    return n;
+}
+
+
+void menu_open(menu_t *menu)
+{
+    menu->screen = MENU_TOP;
+    menu->selected = 0;
+    menu->top_selected = 0;
+    menu->top = 0;
+    menu->message[0] = '\0';
+}
+
+
+void menu_message(menu_t *menu, const char *message)
+{
+    snprintf(menu->message, sizeof menu->message, "%s", message);
+}
+
+
+const char *menu_chosen_file(const menu_t *menu)
+{
+    return menu->selected < menu->files.count ? menu->files.names[menu->selected] : "";
+}
+
+
+// moves the selection up or down a list, wrapping around at its ends
+static void move(menu_t *menu, int by, size_t count)
+{
+    if (count == 0) return;
+    menu->selected = (menu->selected + count + (size_t)(by + (int)count)) % count;
+}
+
+static bool is_up(int key)
+{
+    return key == RKEY_UP || key == RKEY_WHEEL_UP;
+}
+
+static bool is_down(int key)
+{
+    return key == RKEY_DOWN || key == RKEY_WHEEL_DOWN;
+}
+
+
+// to a screen, its first row selected; back to the top, the row it was left by
+static void go(menu_t *menu, menu_screen_t screen)
+{
+    if (menu->screen == MENU_TOP) menu->top_selected = menu->selected;
+    menu->screen = screen;
+    menu->selected = screen == MENU_TOP ? menu->top_selected : 0;
+    menu->top = 0;
+}
+
+
+static menu_action_t key_top(menu_t *menu, int key, const menu_session_t *session)
+{
+    item_t items[ITEM_COUNT];
+    size_t n = top_items(session, items);
+    if (menu->selected >= n) menu->selected = 0;
+    if (key == RKEY_ESC) return session->loaded ? ACTION_RESUME : ACTION_NONE;
+    if (key == 'q' || key == 'Q') return ACTION_QUIT;
+    if (is_up(key) || key == 'w' || key == 'W') move(menu, -1, n);
+    if (is_down(key) || key == 's' || key == 'S') move(menu, 1, n);
+    if (key != RKEY_ENTER) return ACTION_NONE;
+    switch (items[menu->selected]) {
+        case ITEM_RESUME: return ACTION_RESUME;
+        case ITEM_NEW:
+            go(menu, MENU_NEW);
+            menu->name_len = 0;
+            menu->name[0] = '\0';
+            menu->settings = (new_world_t){ .mode = MODE_FREEPLAY, .side_bits = NEW_WORLD_BITS, .background = T_EMPTY };
+            return ACTION_NONE;
+        case ITEM_LOAD:
+            if (!worlds_list(&menu->files)) menu_message(menu, "the current directory could not be read");
+            else if (menu->files.count == 0) menu_message(menu, "no worlds here (.esk or .txt files)");
+            else go(menu, MENU_LOAD);
+            return ACTION_NONE;
+        case ITEM_EXPORT: return ACTION_EXPORT;
+        case ITEM_HELP: go(menu, MENU_HELP); return ACTION_NONE;
+        case ITEM_QUIT: return ACTION_QUIT;
+        default: return ACTION_NONE;
+    }
+}
+
+
+// a character a world's name may have (it becomes a file name)
+static bool name_char(int key)
+{
+    return (key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9') || key == ' ' || key == '-'
+           || key == '_';
+}
+
+
+/*
+    The name is typed whenever its row is selected (so the arrows move between rows, not the
+    letters w and s); left, right and Enter change the other settings; Enter on "create"
+    checks the name.
+*/
+static menu_action_t key_new(menu_t *menu, int key)
+{
+    if (key == RKEY_ESC) {
+        go(menu, MENU_TOP);
+        return ACTION_NONE;
+    }
+    if (is_up(key)) move(menu, -1, FIELD_COUNT);
+    if (is_down(key)) move(menu, 1, FIELD_COUNT);
+    bool change = key == RKEY_LEFT || key == RKEY_RIGHT || key == RKEY_ENTER;
+    switch ((field_t)menu->selected) {
+        case FIELD_NAME:
+            if (name_char(key) && menu->name_len < MENU_NAME_MAX) {
+                menu->name[menu->name_len++] = (char)key;
+                menu->name[menu->name_len] = '\0';
+            }
+            if (key == RKEY_BACKSPACE && menu->name_len > 0) menu->name[--menu->name_len] = '\0';
+            if (key == RKEY_ENTER) menu->selected = FIELD_CREATE;
+            break;
+        case FIELD_BACKGROUND:
+            if (change) menu->settings.background = menu->settings.background == T_EMPTY ? T_MATTER : T_EMPTY;
+            break;
+        case FIELD_BORDER:
+            if (change) menu->settings.border = !menu->settings.border;
+            break;
+        case FIELD_CREATE: {
+            if (key != RKEY_ENTER) break;
+            char file[MENU_NAME_MAX + 8];
+            snprintf(file, sizeof file, "%s%s", menu->name, WORLD_EXTENSION);
+            if (menu->name_len == 0 || menu->name[0] == ' ' || menu->name[menu->name_len - 1] == ' ') {
+                menu_message(menu, "type a name first (it may not start or end with a space)");
+            } else if (worlds_exists(file)) {
+                menu_message(menu, "a world of that name exists already");
+            } else {
+                return ACTION_NEW;
+            }
+            break;
+        }
+        default: break;
+    }
+    return ACTION_NONE;
+}
+
+
+static menu_action_t key_load(menu_t *menu, int key)
+{
+    if (key == RKEY_ESC) go(menu, MENU_TOP);
+    if (is_up(key) || key == 'w' || key == 'W') move(menu, -1, menu->files.count);
+    if (is_down(key) || key == 's' || key == 'S') move(menu, 1, menu->files.count);
+    return key == RKEY_ENTER ? ACTION_LOAD : ACTION_NONE;
+}
+
+
+menu_action_t menu_key(menu_t *menu, int key, const menu_session_t *session)
+{
+    menu->message[0] = '\0';
+    switch (menu->screen) {
+        case MENU_TOP: return key_top(menu, key, session);
+        case MENU_NEW: return key_new(menu, key);
+        case MENU_LOAD: return key_load(menu, key);
+        case MENU_HELP:
+            if (key == RKEY_ESC || key == RKEY_ENTER) go(menu, MENU_TOP);
+            else if (is_up(key) && menu->top > 0) menu->top--;
+            else if (is_down(key)) menu->top++;
+            return ACTION_NONE;
+        default: return ACTION_NONE;
+    }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// what the menu shows
+
+static const char *const MODE_NAMES[MODE_COUNT] = { [MODE_FREEPLAY] = "FREEPLAY", [MODE_CREATIVE] = "CREATIVE" };
+
+// the subtitle: the loaded world, its mode and score; or that none is loaded
+static const char *subtitle(const menu_session_t *session, status_t *text)
+{
+    if (!session->loaded) {
+        status_add(text, STYLE_TEXT, "no world loaded");
+    } else if (session->game->mode == MODE_CREATIVE) {
+        status_add(text, STYLE_TEXT, "loaded: %s    %s", session->file, MODE_NAMES[session->game->mode]);
+    } else {
+        status_add(text, STYLE_TEXT, "loaded: %s    %s    score %llu", session->file, MODE_NAMES[session->game->mode],
+                   (unsigned long long)session->game->score);
+    }
+    return text->segments[text->segment_count - 1].text;
+}
+
+
+static const char *const HELP[] = {
+    "w a s d or the arrows: move (step, push, pull)",
+    "f: fast-forward (the next tick as soon as fast would)",
+    "1 2 3 or the mouse wheel: speed (slow, normal, fast)",
+    "Tab: the status lines (the game, with statistics, none)",
+    "L: the legend (recipes, blocks, both, none); PgUp PgDn scroll it",
+    "i: the label view (every tile's letter, the held tile marked)",
+    "c: centre the view",
+    "Esc: this menu (the world stands still)",
+    "Ctrl+S: save    Ctrl+C: quit without saving",
+    "q (in the menu): save and quit",
+};
+
+
+void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, menu_row_t *rows, size_t room, status_t *text)
+{
+    status_clear(text);
+    *view = (menu_view_t){ .rows = rows, .selected = menu->selected, .width = 80, .top = &menu->top };
+    const char *keys = nullptr;
+    switch (menu->screen) {
+        case MENU_TOP: {
+            item_t items[ITEM_COUNT];
+            view->count = top_items(session, items);
+            if (menu->selected >= view->count) menu->selected = view->selected = 0;
+            for (size_t i = 0; i < view->count && i < room; i++) rows[i] = (menu_row_t){ .text = ITEM_TEXT[items[i]] };
+            view->title = "ESK";
+            view->subtitle = subtitle(session, text);
+            keys = session->loaded ? "enter: choose   esc: back to the world   q: save and quit   ctrl+s: save"
+                                   : "enter: choose   q: quit";
+            break;
+        }
+        case MENU_NEW:
+            view->title = "New world";
+            view->subtitle = "a world of its own, saved here as NAME.esk";
+            rows[FIELD_NAME] = (menu_row_t){ .text = "name", .input = menu->name };
+            rows[FIELD_BACKGROUND] = (menu_row_t){ .text = "background", .right = menu->settings.background == T_MATTER ? "matter" : "empty" };
+            rows[FIELD_BORDER] = (menu_row_t){ .text = "border", .right = menu->settings.border ? "on" : "off" };
+            rows[FIELD_CREATE] = (menu_row_t){ .text = "create" };
+            view->count = FIELD_COUNT;
+            keys = menu->selected == FIELD_NAME ? "type the name   up/down: other settings   esc: back"
+                                                : "left/right: change   enter: create   esc: back";
+            break;
+        case MENU_LOAD:
+            view->title = "Load world";
+            status_add(text, STYLE_TEXT, "%zu world%s here (.txt: a text world, saved back as text)", menu->files.count,
+                       menu->files.count == 1 ? "" : "s");
+            view->subtitle = text->segments[text->segment_count - 1].text;
+            view->count = menu->files.count < room ? menu->files.count : room;
+            for (size_t i = 0; i < view->count; i++) {
+                bool current = session->loaded && strcmp(menu->files.names[i], session->file) == 0;
+                rows[i] = (menu_row_t){ .text = menu->files.names[i], .right = current ? "(loaded)" : nullptr };
+            }
+            keys = "enter: load   esc: back";
+            break;
+        case MENU_HELP:
+            view->title = "Help";
+            view->subtitle = "the keys (a temporary help)";
+            status_clear(text);
+            for (size_t i = 0; i < sizeof HELP / sizeof HELP[0]; i++) {
+                status_line(text);
+                status_add(text, STYLE_TEXT, "%s", HELP[i]);
+            }
+            view->rows = nullptr;
+            view->count = 0;
+            view->lines = text->lines;
+            view->line_count = text->count;
+            keys = "esc: back";
+            break;
+        default: break;
+    }
+    view->footer = menu->message[0] != '\0' ? menu->message : keys;
+    view->footer_bold = menu->message[0] != '\0';
+}
+
+
+void menu_free(menu_t *menu)
+{
+    worlds_free(&menu->files);
+}
