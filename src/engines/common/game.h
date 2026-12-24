@@ -23,7 +23,7 @@
 */
 
 /// the length of one slot, in milliseconds: how often the engine takes input
-constexpr unsigned SLOT_MS = 25;
+constexpr unsigned SLOT_MS = 10;
 
 /// the version of the rules of play (score, modes): a proof replays only under the same one
 constexpr uint32_t GAME_RULES = 1;
