@@ -25,6 +25,10 @@
     it, after a confirmation (the branch is kept the same way, so Ctrl+R switches back). Only
     the last world rewound from is kept, and the file holds whichever was saved last.
 
+    A save that would drop TRUNCATE_WARN_STEPS steps or more of the proof in the file (after
+    rewinding further back than that and playing on) asks first, whatever it was saving for
+    (Ctrl+S, quitting, another world).
+
     The loop runs in slots of SLOT_MS (see game.h): it waits out each slot reading keys, then
     gives the game the slot's input and draws the frame. The time played counts the slots run,
     by the clock (so the time in the menu, or in a world that could not go on, does not count). At most one move waits for the next
@@ -73,12 +77,18 @@ constexpr uint64_t REWIND_BUDGET_NS = 40000000;
 /// Ctrl+R (the terminal sends it as the byte 18)
 constexpr int KEY_CTRL_R = 'R' & 0x1f;
 
+/// a save that would drop this many steps of the file's proof, or more, asks first
+// TODO: a first guess: a few undone moves stay well below it, a minute or two of play goes over
+constexpr uint64_t TRUNCATE_WARN_STEPS = 500;
+
 /**
-    A world with what belongs to its proof: the ladder of snapshots to rewind it with.
+    A world with what belongs to its proof: the ladder of snapshots to rewind it with, and how
+    much of the proof in the file it shares.
 */
 typedef struct {
     game_t game;
     rewind_t ladder;
+    uint64_t shared;        ///< the first steps of its proof that are the file's too
 } timeline_t;
 
 /**
@@ -92,6 +102,14 @@ typedef struct {
     seek_t seek;
     bool has_other;         ///< the world last rewound from (or the branch switched away from) is kept
     timeline_t other;       ///< it
+    uint64_t branch_at;     ///< the steps the two have in common
+    uint64_t saved_steps;   ///< the steps of the proof in the file
+    uint64_t shared;        ///< the first steps of the current proof that are the file's too
+    bool truncate_ok;       ///< the next save may drop much of the file's proof (confirmed)
+    menu_action_t after_save;   ///< what a save waiting for that confirmation was for
+    char after_file[FILE_MAX];  ///< the file to load after it, for ACTION_LOAD
+    char confirm_question[FILE_MAX + 100];  ///< the texts of the confirmation
+    char confirm_details[400];
     bool text_world;        ///< it is a text world: saved as text
     char file[FILE_MAX];    ///< its file
     stats_t stats;
@@ -129,22 +147,59 @@ static bool menu_open_now(const session_t *s)
 
 
 /*
-    Saves the world (a text world as text, into its file), and tells how it went. Without a
-    world there is nothing to save, which counts as saved.
+    Asks whether to save over much of the file's proof: the confirmation says how much would
+    be dropped. Its yes saves and goes on with what the save was for (`after`).
 */
-static bool save(session_t *s)
+static void ask_truncate(session_t *s, menu_action_t after)
+{
+    s->after_save = after;
+    snprintf(s->confirm_question, sizeof s->confirm_question, "this save drops %llu of the steps saved in %s",
+             (unsigned long long)(s->saved_steps - s->shared), s->file);
+    snprintf(s->confirm_details, sizeof s->confirm_details,
+             "The file holds the world after %llu steps, and this world shares only the first %llu of them (you rewound "
+             "and played on from there). The rest is lost once saved. If you rewound only to look back, Ctrl+R jumps to "
+             "the end of the proof you rewound from.",
+             (unsigned long long)s->saved_steps, (unsigned long long)s->shared);
+    confirm_t confirm = { .title = "Save", .question = s->confirm_question, .yes = "save anyway", .details = s->confirm_details,
+                          .no = "do not save", .action = ACTION_SAVE_ANYWAY };
+    menu_confirm(&s->menu, &confirm);
+}
+
+
+/*
+    Saves the world (a text world as text, into its file), and tells how it went. Without a
+    world there is nothing to save, which counts as saved. A save that would drop much of the
+    file's proof waits for a confirmation instead (and counts as not saved, for now): `after`
+    is what it was for, done once confirmed.
+*/
+static bool save_for(session_t *s, menu_action_t after)
 {
     if (!s->loaded) return true;
     if (s->broken) {
         tell(s, "not saved: the world could not be calculated (quit, and load it again)");
         return false;
     }
+    if (s->saved_steps - s->shared >= TRUNCATE_WARN_STEPS && !s->truncate_ok) {
+        ask_truncate(s, after);
+        return false;
+    }
+    s->truncate_ok = false;
     const char *error = s->text_world ? game_save_text(&s->game, s->file) : game_save(&s->game, s->file);
     char text[FILE_MAX + 200];
     if (error) snprintf(text, sizeof text, "not saved: %s", error);
     else snprintf(text, sizeof text, "saved %s", s->file);
     tell(s, text);
-    return error == nullptr;
+    if (error) return false;
+    // the file holds this proof now; the world kept besides it shares what the two have in common
+    s->saved_steps = s->shared = rewind_steps(&s->game);
+    if (s->has_other) s->other.shared = s->branch_at;
+    return true;
+}
+
+
+static bool save(session_t *s)
+{
+    return save_for(s, ACTION_NONE);
 }
 
 
@@ -152,9 +207,9 @@ static bool save(session_t *s)
     Before leaving the world for another one: saves it. A world that could not be calculated
     cannot be saved, and is left as it is (its file keeps the last save).
 */
-static bool save_before_leaving(session_t *s)
+static bool save_before_leaving(session_t *s, menu_action_t leaving)
 {
-    return s->broken || save(s);
+    return s->broken || save_for(s, leaving);
 }
 
 
@@ -189,6 +244,8 @@ static void switch_to(session_t *s, game_t *game, const char *file, bool text_wo
     drop_other(s);
     s->game = *game;
     if (!rewind_init(&s->ladder, &s->game, REWIND_MAX_BYTES)) s->ladder = (rewind_t){ 0 };
+    s->saved_steps = s->shared = rewind_steps(&s->game);     // a text world's file holds none
+    if (text_world) s->saved_steps = s->shared = 0;
     s->loaded = true;
     s->text_world = text_world;
     s->broken = false;
@@ -246,8 +303,10 @@ static void play_on(session_t *s)
         return;
     }
     drop_other(s);
-    s->other = (timeline_t){ .game = s->game, .ladder = s->ladder };
+    s->other = (timeline_t){ .game = s->game, .ladder = s->ladder, .shared = s->shared };
     s->has_other = true;
+    s->branch_at = at;
+    if (at < s->shared) s->shared = at;
     s->game = branch.game;
     s->ladder = branch.ladder;
     s->broken = false;
@@ -266,10 +325,11 @@ static void play_on(session_t *s)
 */
 static void switch_timelines(session_t *s)
 {
-    timeline_t current = { .game = s->game, .ladder = s->ladder };
+    timeline_t current = { .game = s->game, .ladder = s->ladder, .shared = s->shared };
     s->other.game.played_ms = s->game.played_ms;
     s->game = s->other.game;
     s->ladder = s->other.ladder;
+    s->shared = s->other.shared;
     s->other = current;
     s->broken = false;
     s->pending = INPUT_NONE;
@@ -344,6 +404,36 @@ static const char *load_file(game_t *game, const char *file, bool *text_world)
 
 
 /*
+    Loads a world in place of the current one, which is saved first (and stays if that fails,
+    or waits if the save asks first). A world that fails to load leaves the current one as it
+    was.
+*/
+static void load_world(session_t *s, const char *chosen)
+{
+    char file[FILE_MAX], text[FILE_MAX + 200];
+    snprintf(file, sizeof file, "%s", chosen);
+    if (s->loaded && strcmp(file, s->file) == 0) {      // the world already loaded: back to it
+        s->menu.screen = MENU_CLOSED;
+        return;
+    }
+    snprintf(s->after_file, sizeof s->after_file, "%s", file);
+    if (!save_before_leaving(s, ACTION_LOAD)) return;
+    game_t game;
+    bool text_world;
+    const char *error = load_file(&game, file, &text_world);
+    if (error) {
+        snprintf(text, sizeof text, "%s: %s", file, error);
+        tell(s, text);
+        return;
+    }
+    switch_to(s, &game, file, text_world);
+    s->menu.screen = MENU_CLOSED;
+    snprintf(text, sizeof text, "loaded %s", file);
+    note(s, text);
+}
+
+
+/*
     The menu's choices. Leaving the world (for a new one, another one, or quitting) saves it
     first, and does not leave it if that fails; a world that fails to load or to be made
     leaves the current one as it was.
@@ -362,13 +452,19 @@ static void act(session_t *s, menu_action_t action)
         case ACTION_SWITCH:
             switch_timelines(s);
             break;
+        case ACTION_SAVE_ANYWAY:
+            s->truncate_ok = true;
+            if (s->after_save == ACTION_LOAD) load_world(s, s->after_file);
+            else if (s->after_save != ACTION_NONE) act(s, s->after_save);
+            else (void)save(s);
+            break;
         case ACTION_QUIT:
-            if (save_before_leaving(s)) s->running = false;
+            if (save_before_leaving(s, ACTION_QUIT)) s->running = false;
             break;
         case ACTION_NEW: {
             char file[FILE_MAX];
             snprintf(file, sizeof file, "%s%s", s->menu.name, WORLD_EXTENSION);
-            if (!save_before_leaving(s)) break;
+            if (!save_before_leaving(s, ACTION_NEW)) break;
             if (!game_new(&game, &s->menu.settings)) {
                 tell(s, "not enough memory for the new world");
                 break;
@@ -386,27 +482,9 @@ static void act(session_t *s, menu_action_t action)
             note(s, text);
             break;
         }
-        case ACTION_LOAD: {
-            char file[FILE_MAX];
-            snprintf(file, sizeof file, "%s", menu_chosen_file(&s->menu));
-            if (s->loaded && strcmp(file, s->file) == 0) {      // the world already loaded: back to it
-                s->menu.screen = MENU_CLOSED;
-                break;
-            }
-            if (!save_before_leaving(s)) break;
-            bool text_world;
-            const char *error = load_file(&game, file, &text_world);
-            if (error) {
-                snprintf(text, sizeof text, "%s: %s", file, error);
-                tell(s, text);
-                break;
-            }
-            switch_to(s, &game, file, text_world);
-            s->menu.screen = MENU_CLOSED;
-            snprintf(text, sizeof text, "loaded %s", file);
-            note(s, text);
+        case ACTION_LOAD:
+            load_world(s, menu_chosen_file(&s->menu));
             break;
-        }
         case ACTION_EXPORT: {
             char file[FILE_MAX + 8];
             size_t stem = strlen(s->file);

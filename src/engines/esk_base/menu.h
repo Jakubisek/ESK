@@ -51,6 +51,7 @@ typedef enum {
     ACTION_QUIT,        ///< save the world and quit
     ACTION_REWIND,      ///< rewind the world (seek back through its proof)
     ACTION_SWITCH,      ///< confirmed: jump to the end of the proof rewound from (Ctrl+R)
+    ACTION_SAVE_ANYWAY, ///< confirmed: save, though it drops much of the saved proof
 } menu_action_t;
 
 /**
