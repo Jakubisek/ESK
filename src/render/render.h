@@ -107,12 +107,14 @@ typedef struct {
     const char *text;               ///< its label
     const char *right;              ///< a value shown at the right end ("on", "matter"), or nullptr
     const char *input;              ///< text being typed, shown after the label with a cursor, or nullptr
+    const char *detail;             ///< a dimmed description under the row, wrapped to the box, or nullptr
 } menu_row_t;
 
 /**
-    A menu: a box in the middle of the screen. It shows its rows (the selected one marked, a
-    long list from `*top` on, which it corrects to keep the selected row in view), or if it has
-    none, its lines of text (wrapped like a window's, from `*top` on, and corrected likewise).
+    A menu: a box in the middle of the screen. It shows its rows (the selected one marked, each
+    with its description under it, a long list from `*top` on, which it corrects to keep the
+    selected row in view), or if it has none, its lines of text (wrapped like a window's, from
+    `*top` on, and corrected likewise).
 */
 typedef struct {
     const char *title;

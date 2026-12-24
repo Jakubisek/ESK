@@ -453,6 +453,10 @@ static void draw_window(const window_t *w, int top, int screen_rows, int screen_
 // ---------------------------------------------------------------------------------------------
 // menus
 
+/// how far a menu row's description is indented, past the row's marker
+constexpr int MENU_DETAIL_INDENT = 4;
+
+
 // one row: "> label" when selected (reversed), the input after the label, the value at the right end
 static void draw_menu_row(const menu_row_t *row, bool selected, int y, int x, int width)
 {
@@ -485,6 +489,79 @@ static void draw_menu_row(const menu_row_t *row, bool selected, int y, int x, in
 
 
 /*
+    A row's description: plain text wrapped at spaces to the width (a word longer than the
+    width is cut), drawn dimmed from row y on, but never at or past row `limit`.
+    Returns the rows it takes, drawn or not.
+*/
+static int menu_detail(const char *text, int y, int x, int width, int limit, bool draw)
+{
+    if (width < 1) return 0;
+    int rows = 0;
+    const char *p = text;
+    while (*p == ' ') p++;
+    while (*p != '\0') {
+        int fit = 0;                    // the longest run of whole words within the width
+        while (p[fit] != '\0') {
+            int end = fit;
+            while (p[end] == ' ') end++;
+            while (p[end] != '\0' && p[end] != ' ') end++;
+            if (end > width) break;
+            fit = end;
+        }
+        if (fit == 0) {                 // a word longer than the width: cut at the width
+            while (fit < width && p[fit] != '\0') fit++;
+        }
+        if (draw && y + rows < limit) {
+            attron(COLOR_PAIR(PAIR_DIM));
+            mvaddnstr(y + rows, x, p, fit);
+            attroff(COLOR_PAIR(PAIR_DIM));
+        }
+        rows++;
+        p += fit;
+        while (*p == ' ') p++;
+    }
+    return rows;
+}
+
+
+// the rows of the box a menu row takes: itself, its description, and an empty row after that
+// unless it is the last
+static int menu_row_height(const menu_view_t *m, size_t r, int inner)
+{
+    if (m->rows[r].detail == nullptr) return 1;
+    return 1 + menu_detail(m->rows[r].detail, 0, 0, inner - MENU_DETAIL_INDENT, 0, false) + (r + 1 < m->count);
+}
+
+
+// the rows of the box the menu rows from `first` to `last` take, both included
+static int menu_rows_height(const menu_view_t *m, size_t first, size_t last, int inner)
+{
+    int h = 0;
+    for (size_t r = first; r <= last && r < m->count; r++) h += menu_row_height(m, r, inner);
+    return h;
+}
+
+
+/*
+    Which menu rows show, in `room` rows of the box: from `*top` on, moved so the selected row
+    shows (with its description if it fits), and back up while the rows from there to the end
+    fit, so no room is left empty that earlier rows could fill. Returns the rows of the box
+    they take (at most `room`).
+*/
+static int menu_rows_shown(const menu_view_t *m, size_t *top, int room, int inner)
+{
+    size_t first = *top < m->count ? *top : 0, selected = m->selected < m->count ? m->selected : 0;
+    if (selected < first) first = selected;
+    while (first < selected && menu_rows_height(m, first, selected, inner) > room) first++;
+    while (first > 0 && menu_rows_height(m, first - 1, m->count - 1, inner) <= room) first--;
+    *top = first;
+    int used = 0;
+    for (size_t r = first; r < m->count && used < room; r++) used += menu_row_height(m, r, inner);
+    return used < room ? used : room;
+}
+
+
+/*
     The box: the title in its edge, the subtitle on its first row, an empty row, the rows (or
     lines), an empty row, the footer, the bottom edge. As many rows show as the screen allows.
 */
@@ -496,20 +573,21 @@ static void draw_menu(const menu_view_t *m, int screen_rows, int screen_cols)
         attroff(COLOR_PAIR(PAIR_TEXT));
         return;
     }
-    int width = m->width < screen_cols - 2 ? m->width : screen_cols - 2, inner = width - 4;
-    layout_t l = { .width = inner };
-    size_t total = m->count > 0 ? m->count : lay_out(&l, &(window_t){ .lines = m->lines, .line_count = m->line_count });
-    size_t shown = total < (size_t)(screen_rows - 8) ? total : (size_t)(screen_rows - 8);
-    if (shown == 0) shown = 1;
+    int width = m->width < screen_cols - 2 ? m->width : screen_cols - 2, inner = width - 4, room = screen_rows - 8;
     size_t top = m->top != nullptr ? *m->top : 0;
+    int shown;
+    layout_t l = { .width = inner };
     if (m->count > 0) {
-        if (m->selected < top) top = m->selected;
-        if (m->selected >= top + shown) top = m->selected - shown + 1;
+        shown = menu_rows_shown(m, &top, room, inner);
+    } else {
+        size_t total = lay_out(&l, &(window_t){ .lines = m->lines, .line_count = m->line_count });
+        shown = total < (size_t)room ? (int)total : room;
+        if (top + (size_t)shown > total) top = total > (size_t)shown ? total - (size_t)shown : 0;
     }
-    if (top + shown > total) top = total > shown ? total - shown : 0;
+    if (shown < 1) shown = 1;
     if (m->top != nullptr) *m->top = top;
 
-    int height = (int)shown + 6, x = (screen_cols - width) / 2, y = (screen_rows - height) / 2;
+    int height = shown + 6, x = (screen_cols - width) / 2, y = (screen_rows - height) / 2;
     draw_box(y, x, height, width, m->title);
     if (m->subtitle != nullptr) {
         attron(COLOR_PAIR(PAIR_DIM));
@@ -517,11 +595,16 @@ static void draw_menu(const menu_view_t *m, int screen_rows, int screen_cols)
         attroff(COLOR_PAIR(PAIR_DIM));
     }
     if (m->count > 0) {
-        for (size_t r = 0; r < shown && top + r < m->count; r++) {
-            draw_menu_row(&m->rows[top + r], top + r == m->selected, y + 3 + (int)r, x + 2, inner);
+        int row_y = y + 3, limit = y + 3 + shown;
+        for (size_t r = top; r < m->count && row_y < limit; r++) {
+            draw_menu_row(&m->rows[r], r == m->selected, row_y, x + 2, inner);
+            if (m->rows[r].detail != nullptr) {
+                menu_detail(m->rows[r].detail, row_y + 1, x + 2 + MENU_DETAIL_INDENT, inner - MENU_DETAIL_INDENT, limit, true);
+            }
+            row_y += menu_row_height(m, r, inner);
         }
     } else {
-        l = (layout_t){ .width = inner, .y = y + 3, .x = x + 2, .first = top, .shown = shown, .draw = true };
+        l = (layout_t){ .width = inner, .y = y + 3, .x = x + 2, .first = top, .shown = (size_t)shown, .draw = true };
         lay_out(&l, &(window_t){ .lines = m->lines, .line_count = m->line_count });
     }
     if (m->footer != nullptr) {
