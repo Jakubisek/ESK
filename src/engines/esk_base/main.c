@@ -7,7 +7,9 @@
     there on the first save) or a text world (.txt, in the standard notation: played as
     creative, in a large borderless world, and saved back into the same text file). The game's
     world files lie next to its executable (see worlds.h): the menu offers the world saves and
-    text worlds there, and saves new worlds there.
+    text worlds there, and saves new worlds there. Without WORLD the game loads the default
+    world, world.esk there; while there is none, it starts at the new world screen, the name
+    "world" offered.
 
     Keys: w a s d or the arrows move (step, push, pull), f fast-forward, 1 2 3 the speed (slow,
     normal, fast; also the mouse wheel), Tab cycles the status lines (the game line, the game
@@ -690,8 +692,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "esk_base: %s\n", moved);
         return EXIT_FAILURE;
     }
-    if (argc == 2 && !open_world(&s, file)) return EXIT_FAILURE;
-    if (!s.loaded) menu_open(&s.menu);
+    if (argc < 2) snprintf(file, sizeof file, "%s%s", DEFAULT_WORLD_NAME, WORLD_EXTENSION);
+    if ((argc == 2 || worlds_exists(file)) && !open_world(&s, file)) return EXIT_FAILURE;
+    if (!s.loaded) menu_open_new(&s.menu);
     const char *error = render_open();
     if (error != nullptr) {
         fprintf(stderr, "esk_base: %s\n", error);

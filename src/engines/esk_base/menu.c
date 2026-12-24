@@ -123,6 +123,28 @@ static void go(menu_t *menu, menu_screen_t screen)
 }
 
 
+/*
+    To the new world screen, with the default settings, and the default world's name while
+    there is no such file (otherwise no name: a name in use would only be refused).
+*/
+static void go_new(menu_t *menu)
+{
+    go(menu, MENU_NEW);
+    char file[MENU_NAME_MAX + 8];
+    snprintf(file, sizeof file, "%s%s", DEFAULT_WORLD_NAME, WORLD_EXTENSION);
+    snprintf(menu->name, sizeof menu->name, "%s", worlds_exists(file) ? "" : DEFAULT_WORLD_NAME);
+    menu->name_len = strlen(menu->name);
+    menu->settings = (new_world_t){ .mode = MODE_FREEPLAY, .side_bits = NEW_WORLD_BITS, .background = T_EMPTY };
+}
+
+
+void menu_open_new(menu_t *menu)
+{
+    menu_open(menu);
+    go_new(menu);
+}
+
+
 static menu_action_t key_top(menu_t *menu, int key, const menu_session_t *session)
 {
     item_t items[ITEM_COUNT];
@@ -137,10 +159,7 @@ static menu_action_t key_top(menu_t *menu, int key, const menu_session_t *sessio
         case ITEM_RESUME: return ACTION_RESUME;
         case ITEM_REWIND: return ACTION_REWIND;
         case ITEM_NEW:
-            go(menu, MENU_NEW);
-            menu->name_len = 0;
-            menu->name[0] = '\0';
-            menu->settings = (new_world_t){ .mode = MODE_FREEPLAY, .side_bits = NEW_WORLD_BITS, .background = T_EMPTY };
+            go_new(menu);
             return ACTION_NONE;
         case ITEM_LOAD:
             if (!worlds_list(&menu->files)) menu_message(menu, "the game's directory could not be read");

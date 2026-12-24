@@ -16,6 +16,10 @@ constexpr char WORLD_EXTENSION[] = ".esk";
 /// the extension of a text world
 constexpr char TEXT_EXTENSION[] = ".txt";
 
+/// the default world: loaded when the game starts without a world named, and the name a new
+/// world is offered while there is no such file
+constexpr char DEFAULT_WORLD_NAME[] = "world";
+
 /**
     A list of file names, sorted.
 */

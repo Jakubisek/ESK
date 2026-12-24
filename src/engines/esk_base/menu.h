@@ -14,7 +14,7 @@
 
     - The top: resume the world, rewind it, new world, load world, export as text (a saved
       world only: a text world is saved as text anyway), help, quit (saving the world first).
-    - New world: its name, its mode (with what the mode is under it), its background (empty
+    - New world: its name (offered as the default world's, while there is no such file), its mode (with what the mode is under it), its background (empty
       or matter) and its border (on or off).
     - Load world: the world saves and text worlds of the game's directory (next to its
       executable, see worlds.h).
@@ -122,6 +122,15 @@ menu_action_t menu_key(menu_t *menu, int key, const menu_session_t *session);
  * @return its name
  */
 const char *menu_chosen_file(const menu_t *menu);
+
+
+/**
+ * Opens the menu at the new world screen (as the game does when it starts without its
+ * default world).
+ *
+ * @param menu the menu
+ */
+void menu_open_new(menu_t *menu);
 
 
 /**
