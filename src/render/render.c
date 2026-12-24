@@ -118,6 +118,10 @@ int render_key(int timeout_ms)
         case KEY_RIGHT:         return RKEY_RIGHT;
         case KEY_RESIZE:        return RKEY_RESIZE;
         case KEY_PPAGE:         return RKEY_PAGE_UP;
+        case '\n': case '\r':
+        case KEY_ENTER:         return RKEY_ENTER;
+        case 8: case 127:
+        case KEY_BACKSPACE:     return RKEY_BACKSPACE;
         case KEY_NPAGE:         return RKEY_PAGE_DOWN;
         case '+':               return '1';
         case 0xEC: case 0xB5:   return '2';     // Latin-2: e caron, l caron
@@ -305,6 +309,28 @@ static void draw_status(const frame_t *frame, int screen_cols, int screen_rows)
 // ---------------------------------------------------------------------------------------------
 // windows
 
+// a box of the text colour: cleared inside, a line around it, its title in its top edge
+static void draw_box(int top, int x, int height, int width, const char *title)
+{
+    attron(COLOR_PAIR(PAIR_TEXT));
+    for (int r = 0; r < height; r++) mvhline(top + r, x, ' ', width);
+    mvaddch(top, x, ACS_ULCORNER);
+    mvaddch(top, x + width - 1, ACS_URCORNER);
+    mvaddch(top + height - 1, x, ACS_LLCORNER);
+    mvaddch(top + height - 1, x + width - 1, ACS_LRCORNER);
+    mvhline(top, x + 1, ACS_HLINE, width - 2);
+    mvhline(top + height - 1, x + 1, ACS_HLINE, width - 2);
+    mvvline(top + 1, x, ACS_VLINE, height - 2);
+    mvvline(top + 1, x + width - 1, ACS_VLINE, height - 2);
+    attroff(COLOR_PAIR(PAIR_TEXT));
+    char text[96];
+    snprintf(text, sizeof text, " %s ", title);
+    attron(COLOR_PAIR(PAIR_TEXT) | A_BOLD);
+    mvaddnstr(top, x + 2, text, width - 4);
+    attroff(COLOR_PAIR(PAIR_TEXT) | A_BOLD);
+}
+
+
 /**
     Where the lines of a window are drawn: they are laid out twice, once to count the rows
     (nothing drawn) and once to draw the rows that show.
@@ -410,22 +436,7 @@ static void draw_window(const window_t *w, int top, int screen_rows, int screen_
     if (w->scroll != nullptr) *w->scroll = first;
     int x = w->side == SIDE_RIGHT ? screen_cols - width - 1 : 1;
 
-    attron(COLOR_PAIR(PAIR_TEXT));
-    for (int r = 0; r < height; r++) mvhline(top + r, x, ' ', width);
-    mvaddch(top, x, ACS_ULCORNER);
-    mvaddch(top, x + width - 1, ACS_URCORNER);
-    mvaddch(top + height - 1, x, ACS_LLCORNER);
-    mvaddch(top + height - 1, x + width - 1, ACS_LRCORNER);
-    mvhline(top, x + 1, ACS_HLINE, width - 2);
-    mvhline(top + height - 1, x + 1, ACS_HLINE, width - 2);
-    mvvline(top + 1, x, ACS_VLINE, height - 2);
-    mvvline(top + 1, x + width - 1, ACS_VLINE, height - 2);
-    attroff(COLOR_PAIR(PAIR_TEXT));
-    char title[64];
-    snprintf(title, sizeof title, " %s ", w->title);
-    attron(COLOR_PAIR(PAIR_TEXT) | A_BOLD);
-    mvaddnstr(top, x + 2, title, width - 4);
-    attroff(COLOR_PAIR(PAIR_TEXT) | A_BOLD);
+    draw_box(top, x, height, width, w->title);
 
     l = (layout_t){ .width = width - 4, .y = top + 2, .x = x + 2, .first = first, .shown = shown, .draw = true };
     lay_out(&l, w);
@@ -435,6 +446,89 @@ static void draw_window(const window_t *w, int top, int screen_rows, int screen_
         attron(COLOR_PAIR(PAIR_DIM));
         mvaddstr(top + height - 1, x + width - 3 - len, where);
         attroff(COLOR_PAIR(PAIR_DIM));
+    }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// menus
+
+// one row: "> label" when selected (reversed), the input after the label, the value at the right end
+static void draw_menu_row(const menu_row_t *row, bool selected, int y, int x, int width)
+{
+    char line[256];
+    int len = snprintf(line, sizeof line, "%s %s%s", selected ? ">" : " ", row->text, row->input ? ": " : "");
+    if (len < 0) return;
+    if (len > (int)sizeof line - 1) len = (int)sizeof line - 1;
+    if (row->right != nullptr) {
+        int right = (int)strlen(row->right), room = width < (int)sizeof line - 1 ? width : (int)sizeof line - 1;
+        while (len < room) line[len++] = ' ';
+        line[len] = '\0';
+        if (room - right > (int)strlen(row->text) + 2) memcpy(line + room - right, row->right, (size_t)right);
+    }
+    attr_t a = selected ? (COLOR_PAIR(PAIR_TEXT) | A_REVERSE) : COLOR_PAIR(PAIR_TEXT);
+    attron(a);
+    mvaddnstr(y, x, line, width);
+    attroff(a);
+    if (row->input == nullptr) return;
+    int col = len;
+    attron(COLOR_PAIR(PAIR_TEXT) | A_BOLD);
+    mvaddnstr(y, x + col, row->input, width - col);
+    attroff(COLOR_PAIR(PAIR_TEXT) | A_BOLD);
+    col += (int)strlen(row->input);
+    if (selected && col < width) {
+        attron(COLOR_PAIR(PAIR_TEXT) | A_REVERSE);
+        mvaddch(y, x + col, ' ');     // the cursor
+        attroff(COLOR_PAIR(PAIR_TEXT) | A_REVERSE);
+    }
+}
+
+
+/*
+    The box: the title in its edge, the subtitle on its first row, an empty row, the rows (or
+    lines), an empty row, the footer, the bottom edge. As many rows show as the screen allows.
+*/
+static void draw_menu(const menu_view_t *m, int screen_rows, int screen_cols)
+{
+    if (screen_rows < 8 || screen_cols < 30) {
+        attron(COLOR_PAIR(PAIR_TEXT));
+        mvaddstr(0, 0, "the terminal is too small");
+        attroff(COLOR_PAIR(PAIR_TEXT));
+        return;
+    }
+    int width = m->width < screen_cols - 2 ? m->width : screen_cols - 2, inner = width - 4;
+    layout_t l = { .width = inner };
+    size_t total = m->count > 0 ? m->count : lay_out(&l, &(window_t){ .lines = m->lines, .line_count = m->line_count });
+    size_t shown = total < (size_t)(screen_rows - 8) ? total : (size_t)(screen_rows - 8);
+    if (shown == 0) shown = 1;
+    size_t top = m->top != nullptr ? *m->top : 0;
+    if (m->count > 0) {
+        if (m->selected < top) top = m->selected;
+        if (m->selected >= top + shown) top = m->selected - shown + 1;
+    }
+    if (top + shown > total) top = total > shown ? total - shown : 0;
+    if (m->top != nullptr) *m->top = top;
+
+    int height = (int)shown + 6, x = (screen_cols - width) / 2, y = (screen_rows - height) / 2;
+    draw_box(y, x, height, width, m->title);
+    if (m->subtitle != nullptr) {
+        attron(COLOR_PAIR(PAIR_DIM));
+        mvaddnstr(y + 1, x + 2, m->subtitle, inner);
+        attroff(COLOR_PAIR(PAIR_DIM));
+    }
+    if (m->count > 0) {
+        for (size_t r = 0; r < shown && top + r < m->count; r++) {
+            draw_menu_row(&m->rows[top + r], top + r == m->selected, y + 3 + (int)r, x + 2, inner);
+        }
+    } else {
+        l = (layout_t){ .width = inner, .y = y + 3, .x = x + 2, .first = top, .shown = shown, .draw = true };
+        lay_out(&l, &(window_t){ .lines = m->lines, .line_count = m->line_count });
+    }
+    if (m->footer != nullptr) {
+        attr_t a = m->footer_bold ? (COLOR_PAIR(PAIR_TEXT) | A_BOLD) : COLOR_PAIR(PAIR_DIM);
+        attron(a);
+        mvaddnstr(y + height - 2, x + 2, m->footer, inner);
+        attroff(a);
     }
 }
 
@@ -455,5 +549,6 @@ void render_frame(const frame_t *frame)
     int top = (int)frame->line_count + 1;
     for (size_t i = 0; i < frame->window_count; i++) draw_window(&frame->windows[i], top, screen_rows, screen_cols);
     draw_status(frame, screen_cols, screen_rows);
+    if (frame->menu != nullptr) draw_menu(frame->menu, screen_rows, screen_cols);
     refresh();
 }

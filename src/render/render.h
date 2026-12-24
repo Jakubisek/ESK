@@ -23,7 +23,8 @@
 
     The world is read through a function the frame names (read_tiles_t), so a frame can show
     any world: a game's automata, a snapshot decoded for seeking back, a tutorial's level.
-    Frames will grow further layers (menus, dialogs) as the engines need them.
+    A menu stands in the middle of the screen, over everything: a box with a title, a dimmed
+    subtitle, either selectable rows or lines of text, and a footer (the keys, or a message).
 */
 
 /**
@@ -43,6 +44,8 @@ enum {
     RKEY_WHEEL_DOWN,
     RKEY_PAGE_UP,
     RKEY_PAGE_DOWN,
+    RKEY_ENTER,
+    RKEY_BACKSPACE,
     RKEY_OTHER,             ///< anything else
 };
 
@@ -98,6 +101,34 @@ typedef struct {
 } window_t;
 
 /**
+    One row of a menu.
+*/
+typedef struct {
+    const char *text;               ///< its label
+    const char *right;              ///< a value shown at the right end ("on", "matter"), or nullptr
+    const char *input;              ///< text being typed, shown after the label with a cursor, or nullptr
+} menu_row_t;
+
+/**
+    A menu: a box in the middle of the screen. It shows its rows (the selected one marked, a
+    long list from `*top` on, which it corrects to keep the selected row in view), or if it has
+    none, its lines of text (wrapped like a window's, from `*top` on, and corrected likewise).
+*/
+typedef struct {
+    const char *title;
+    const char *subtitle;           ///< dimmed, under the title, or nullptr
+    const menu_row_t *rows;
+    size_t count;
+    size_t selected;
+    const status_line_t *lines;     ///< the text, when there are no rows
+    size_t line_count;
+    const char *footer;             ///< the keys, or a message
+    bool footer_bold;               ///< the footer is a message
+    int width;                      ///< the width it wants, its box included (it may get less)
+    size_t *top;                    ///< the first row or line shown, or nullptr: from the first
+} menu_view_t;
+
+/**
     Reads a rectangle of tiles, row by row, as automata_read_rect() does (which fits as it is,
     with the automata as the source).
 */
@@ -118,6 +149,7 @@ typedef struct {
     bool labels;                    ///< the label view: every tile's letter, and the held tile marked
     bool grabbing;                  ///< the player holds a tile
     pos_t grab;                     ///< where, if it does
+    const menu_view_t *menu;        ///< a menu over everything, or nullptr
 } frame_t;
 
 
