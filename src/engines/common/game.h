@@ -113,17 +113,30 @@ typedef struct {
 unsigned game_speed_slots(speed_t speed);
 
 
+/// the width of a new world's border band, when it has one
+constexpr coord_t NEW_WORLD_BORDER = 1;
+
 /**
- * A new game in a new world of 2^side_bits x 2^side_bits cells, without a border: the starting
- * kit (a fusion block, two matter blocks and a generator on the corners of a 5 x 5 square)
- * around the player, who stands at the middle of the world.
+    The settings of a new world.
+*/
+typedef struct {
+    game_mode_t mode;
+    uint8_t side_bits;      ///< the world is 2^side_bits x 2^side_bits cells
+    bool border;            ///< a border band (NEW_WORLD_BORDER wide) around it, instead of wrapping
+    tile_t background;      ///< T_EMPTY, or T_MATTER: a world filled with matter
+} new_world_t;
+
+
+/**
+ * A new game in a new world: the starting kit (a fusion block, two matter blocks and a
+ * generator on the corners of a 5 x 5 square, the rest of the square empty) around the player,
+ * who stands at the middle of the world.
  *
  * @param game the game to fill (its previous contents are ignored)
- * @param mode the mode of play
- * @param side_bits the world's size
+ * @param settings the new world's settings
  * @return true on success, false if memory ran out (the game is then empty)
  */
-bool game_new(game_t *game, game_mode_t mode, uint8_t side_bits);
+bool game_new(game_t *game, const new_world_t *settings);
 
 
 /**

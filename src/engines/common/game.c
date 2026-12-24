@@ -171,7 +171,7 @@ bool game_from_start(game_t *game, game_mode_t mode, setup_t setup, size_t w, si
 }
 
 
-bool game_new(game_t *game, game_mode_t mode, uint8_t side_bits)
+bool game_new(game_t *game, const new_world_t *settings)
 {
     static const char KIT[] =
         "F...M"
@@ -181,9 +181,10 @@ bool game_new(game_t *game, game_mode_t mode, uint8_t side_bits)
         "M...G";
     tile_t tiles[25];
     for (size_t i = 0; i < 25; i++) tiles[i] = tile_from_letter(KIT[i]);
-    coord_t middle = (coord_t)1 << (side_bits - 1);
-    setup_t setup = { .origin = { middle, middle }, .border = 0, .side_bits = side_bits, .background = T_EMPTY };
-    return game_from_start(game, mode, setup, 5, 5, tiles);
+    coord_t middle = (coord_t)1 << (settings->side_bits - 1);
+    setup_t setup = { .origin = { middle, middle }, .border = settings->border ? NEW_WORLD_BORDER : 0,
+                      .side_bits = settings->side_bits, .background = settings->background };
+    return game_from_start(game, settings->mode, setup, 5, 5, tiles);
 }
 
 

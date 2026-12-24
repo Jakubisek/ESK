@@ -25,6 +25,10 @@ static void check(bool ok, const char *what)
 }
 
 
+// the small looping test world
+static const new_world_t SMALL_WORLD = { .mode = MODE_FREEPLAY, .side_bits = 7, .border = false, .background = T_EMPTY };
+
+
 // a game whose world starts as the text (one row), with the player at the middle of a 2^7 world
 static bool game_of(game_t *game, game_mode_t mode, const char *row)
 {
@@ -80,7 +84,7 @@ static void test_log(void)
 static void test_new(void)
 {
     game_t game;
-    check(game_new(&game, MODE_FREEPLAY, 7), "a new game");
+    check(game_new(&game, &SMALL_WORLD), "a new game");
     pos_t p = automata_player(game.automata);
     pos_t f = { p.x - 2, p.y - 2 }, g = { p.x + 2, p.y + 2 }, wrapped = { p.x + 128, p.y };
     check(p.x == 64 && p.y == 64 && automata_get(game.automata, f) == T_FUSION && automata_get(game.automata, g) == T_GEN
@@ -88,6 +92,16 @@ static void test_new(void)
     check(automata_get(game.automata, wrapped) == T_PLAYER && automata_count(game.automata, T_BORDER) == 0,
           "the world wraps around, without a border");
     check(game.score == 0 && game.speed == SPEED_NORMAL && game.log.count == 0, "it starts with no score, at normal speed");
+    game_free(&game);
+
+    // a border, a matter background: the kit's square is carved out of the matter
+    new_world_t settings = { .mode = MODE_FREEPLAY, .side_bits = 7, .border = true, .background = T_MATTER };
+    check(game_new(&game, &settings), "a new bordered world of matter");
+    setup_t setup = automata_setup(game.automata);
+    p = automata_player(game.automata);
+    pos_t empty = { p.x + 1, p.y }, outside = { p.x + 3, p.y };
+    check(setup.border == NEW_WORLD_BORDER && setup.background == T_MATTER && automata_get(game.automata, empty) == T_EMPTY
+          && automata_get(game.automata, outside) == T_MATTER, "with its border, and the kit's square empty in the matter");
     game_free(&game);
 }
 
@@ -116,7 +130,7 @@ static void test_slots(void)
     check(slow == (10000 + SLOT_MS / 2) / SLOT_MS && normal == (200 + SLOT_MS / 2) / SLOT_MS && fast == (50 + SLOT_MS / 2) / SLOT_MS
           && fast >= 1 && fast < normal && normal < slow, "the speeds in slots");
     game_t game;
-    if (!game_new(&game, MODE_FREEPLAY, 7)) {
+    if (!game_new(&game, &SMALL_WORLD)) {
         check(false, "a new game");
         return;
     }
@@ -170,7 +184,7 @@ static bool play(game_t *game, unsigned count, unsigned seed)
 static void test_proof_and_recovery(void)
 {
     game_t game;
-    if (!game_new(&game, MODE_FREEPLAY, 7)) {
+    if (!game_new(&game, &SMALL_WORLD)) {
         check(false, "a new game");
         return;
     }
@@ -192,7 +206,7 @@ static void test_proof_and_recovery(void)
 static void test_save_load(void)
 {
     game_t game, loaded;
-    if (!game_new(&game, MODE_FREEPLAY, 7)) {
+    if (!game_new(&game, &SMALL_WORLD)) {
         check(false, "a new game");
         return;
     }

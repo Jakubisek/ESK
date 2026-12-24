@@ -32,8 +32,8 @@
 #include "render/render.h"
 #include "render/status.h"
 
-/// the size of a new world, as a power of two
-constexpr uint8_t NEW_WORLD_BITS = 7;
+/// a new world: the small borderless test world
+static const new_world_t NEW_WORLD = { .mode = MODE_FREEPLAY, .side_bits = 7, .border = false, .background = T_EMPTY };
 
 /// how long a note (saved, an error) stays on screen, in milliseconds
 constexpr int64_t NOTE_MS = 3000;
@@ -191,7 +191,7 @@ static bool open_world(session_t *s)
 {
     FILE *f = fopen(s->path, "rb");
     if (f == nullptr) {
-        if (game_new(&s->game, MODE_FREEPLAY, NEW_WORLD_BITS)) return true;
+        if (game_new(&s->game, &NEW_WORLD)) return true;
         fprintf(stderr, "esk_base: not enough memory for a new world\n");
         return false;
     }
