@@ -44,6 +44,8 @@ enum {
     RKEY_WHEEL_DOWN,
     RKEY_PAGE_UP,
     RKEY_PAGE_DOWN,
+    RKEY_HOME,
+    RKEY_END,
     RKEY_ENTER,
     RKEY_BACKSPACE,
     RKEY_OTHER,             ///< anything else

@@ -123,6 +123,8 @@ int render_key(int timeout_ms)
         case 8: case 127:
         case KEY_BACKSPACE:     return RKEY_BACKSPACE;
         case KEY_NPAGE:         return RKEY_PAGE_DOWN;
+        case KEY_HOME:          return RKEY_HOME;
+        case KEY_END:           return RKEY_END;
         case '+':               return '1';
         case 0xEC: case 0xB5:   return '2';     // Latin-2: e caron, l caron
         case 0xB9:              return '3';     // Latin-2: s caron
