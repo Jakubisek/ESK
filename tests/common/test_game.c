@@ -92,34 +92,49 @@ static void test_new(void)
 }
 
 
+// slots until a tick, the first with the given input and the rest without (0: none within `limit`)
+static unsigned until_tick(game_t *game, input_t first, unsigned limit)
+{
+    slot_result_t r;
+    for (unsigned i = 1; i <= limit; i++) {
+        if (game_slot(game, i == 1 ? first : INPUT_NONE, &r) != STEP_OK) return 0;
+        if (r.ticked) return i;
+    }
+    return 0;
+}
+
+
 /*
-    Slots: normal speed ticks every 8 slots (200 ms of 25 ms), fast every 2, slow every 400. An
-    action is taken in its slot. Fast-forward ticks as soon as fast would, and holding it is
-    exactly the fast speed.
+    Slots: each speed's delay in slots (its milliseconds over SLOT_MS, rounded, at least one;
+    the checks hold for any slot length up to 50 ms, at which fast is one slot). An action is
+    taken in its slot. Fast-forward ticks as soon as fast would, counted from the last tick, and
+    holding it is exactly the fast speed.
 */
 static void test_slots(void)
 {
-    check(game_speed_slots(SPEED_NORMAL) == 8 && game_speed_slots(SPEED_FAST) == 2 && game_speed_slots(SPEED_SLOW) == 400,
-          "the speeds in slots");
+    unsigned slow = game_speed_slots(SPEED_SLOW), normal = game_speed_slots(SPEED_NORMAL), fast = game_speed_slots(SPEED_FAST);
+    check(slow == (10000 + SLOT_MS / 2) / SLOT_MS && normal == (200 + SLOT_MS / 2) / SLOT_MS && fast == (50 + SLOT_MS / 2) / SLOT_MS
+          && fast >= 1 && fast < normal && normal < slow, "the speeds in slots");
     game_t game;
     if (!game_new(&game, MODE_FREEPLAY, 7)) {
         check(false, "a new game");
         return;
     }
-    check(slots(&game, INPUT_NONE, 7) == 0 && slots(&game, INPUT_NONE, 1) == 1, "normal speed: a tick after 8 slots");
+    check(slots(&game, INPUT_NONE, normal - 1) == 0 && slots(&game, INPUT_NONE, 1) == 1, "normal speed: a tick after its slots");
     slot_result_t r;
     pos_t before = automata_player(game.automata);
     check(game_slot(&game, INPUT_RIGHT, &r) == STEP_OK && r.acted && !r.ticked && r.action.player_moved
           && automata_player(game.automata).x == before.x + 1, "an action is taken in its slot");
-    check(game_slot(&game, INPUT_FORWARD, &r) == STEP_OK && r.ticked, "fast-forward ticks as soon as fast would (2 slots in)");
-    check(game_slot(&game, INPUT_FORWARD, &r) == STEP_OK && !r.ticked && game_slot(&game, INPUT_NONE, &r) == STEP_OK && r.ticked,
-          "but not sooner, and asking once is enough");
-    check(slots(&game, INPUT_FORWARD, 20) == 10, "holding fast-forward runs exactly at the fast speed");
+    // the action was the first slot since the tick; fast-forward asked for in the second
+    unsigned expected = fast > 2 ? fast - 1 : 1;
+    check(until_tick(&game, INPUT_FORWARD, normal) == expected,
+          "fast-forward ticks as soon as fast would, counted from the last tick, and asking once is enough");
+    check(slots(&game, INPUT_FORWARD, 4 * fast) == 4, "holding fast-forward runs exactly at the fast speed");
     game.speed = SPEED_FAST;
-    check(slots(&game, INPUT_FORWARD, 20) == 10 && slots(&game, INPUT_NONE, 20) == 10, "at the fast speed it changes nothing");
+    check(slots(&game, INPUT_FORWARD, 4 * fast) == 4 && slots(&game, INPUT_NONE, 4 * fast) == 4, "at the fast speed it changes nothing");
     game.speed = SPEED_SLOW;
-    check(slots(&game, INPUT_NONE, 399) == 0 && slots(&game, INPUT_NONE, 1) == 1, "slow speed: a tick after 400 slots");
-    check(game.log.actions == 1 && game.log.ticks == 1 + 1 + 1 + 10 + 20 + 1, "every action and tick is logged");
+    check(slots(&game, INPUT_NONE, slow - 1) == 0 && slots(&game, INPUT_NONE, 1) == 1, "slow speed: a tick after its slots");
+    check(game.log.actions == 1 && game.log.ticks == 1 + 1 + 4 + 4 + 4 + 1, "every action and tick is logged");
     game_free(&game);
 }
 
