@@ -451,7 +451,9 @@ void render_frame(const frame_t *frame)
     for (int y = 0; y < screen_rows; y++) mvhline(y, 0, ' ', screen_cols);
     attroff(COLOR_PAIR(PAIR_TILE + T_EMPTY));
     draw_world(frame, rows, cols);
-    for (size_t i = 0; i < frame->window_count; i++) draw_window(&frame->windows[i], (int)frame->line_count, screen_rows, screen_cols);
+    // windows start a row below the status lines, so the two stay apart
+    int top = (int)frame->line_count + 1;
+    for (size_t i = 0; i < frame->window_count; i++) draw_window(&frame->windows[i], top, screen_rows, screen_cols);
     draw_status(frame, screen_cols, screen_rows);
     refresh();
 }

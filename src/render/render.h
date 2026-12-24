@@ -15,7 +15,7 @@
     player would leave it, and centres on the player at the first frame and after the terminal
     is resized. A world that wraps around is shown wrapping: a small world repeats across a
     large screen. Status lines, made of styled segments, cover the top rows. Windows (boxes
-    with a title and lines) stand at the left and right edges below them: always narrower than
+    with a title and lines) stand at the left and right edges, an empty row below them: always narrower than
     the margin the camera keeps around the player, so they never hide the player.
 
     The label view writes each tile's letter on its colour (the colours are not the only way
