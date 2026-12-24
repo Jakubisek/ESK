@@ -5,8 +5,10 @@
 
     Keys: w a s d or the arrows move (step, push, pull), f fast-forward, 1 2 3 the speed (slow,
     normal, fast; also the mouse wheel), Tab cycles the status lines (the game line, the game
-    line with statistics, none), c centres the view, Esc pauses (and resumes), q while paused
-    saves and quits, Ctrl+S saves, Ctrl+C quits without saving.
+    line with statistics, none), L cycles the legend (recipes, blocks, both, none; PgUp and
+    PgDn scroll it), i switches the label view (every tile's letter, the held tile marked),
+    c centres the view, Esc pauses (and resumes), q while paused saves and quits, Ctrl+S saves,
+    Ctrl+C quits without saving.
 
     The loop runs in slots of SLOT_MS (see game.h): it waits out each slot reading keys, then
     gives the game the slot's input and draws the frame. The time played counts the slots run,
@@ -26,6 +28,7 @@
 #include "engines/common/game.h"
 #include "engines/common/save.h"
 #include "engines/esk_base/stats.h"
+#include "render/legend.h"
 #include "render/render.h"
 #include "render/status.h"
 
@@ -35,6 +38,9 @@ constexpr uint8_t NEW_WORLD_BITS = 7;
 /// how long a note (saved, an error) stays on screen, in milliseconds
 constexpr int64_t NOTE_MS = 3000;
 
+/// how far PgUp and PgDn scroll the legend, in lines
+constexpr int LEGEND_PAGE = 6;
+
 /**
     Everything the loop keeps besides the game.
 */
@@ -43,6 +49,8 @@ typedef struct {
     const char *path;       ///< the world file
     stats_t stats;
     view_t view;            ///< which status lines are shown
+    legend_t legend;
+    bool labels;            ///< the label view
     bool paused;
     bool broken;            ///< a step failed even after rebuilding the world: nothing more runs
     bool running;
@@ -85,6 +93,10 @@ static void key(session_t *s, int k)
         case RKEY_ESC: s->paused = !s->paused; return;
         case '\t': s->view = (s->view + 1) % VIEW_COUNT; return;
         case 'c': case 'C': render_recenter(); return;
+        case 'l': case 'L': legend_cycle(&s->legend); return;
+        case 'i': case 'I': s->labels = !s->labels; return;
+        case RKEY_PAGE_UP: legend_scroll(&s->legend, -LEGEND_PAGE); return;
+        case RKEY_PAGE_DOWN: legend_scroll(&s->legend, LEGEND_PAGE); return;
         case 'q': case 'Q':     // a world that cannot be saved quits anyway
             if (s->paused && (save(s) || s->broken)) s->running = false;
             return;
@@ -150,7 +162,15 @@ static void draw(session_t *s)
         status_line(&lines);
         status_add(&lines, STYLE_TEXT, "%s", s->note);
     }
+    window_t windows[2];
+    pos_t grab = { 0 };
+    bool grabbing = automata_grab(s->game.automata, &grab);
     frame_t frame = {
+        .windows = windows,
+        .window_count = legend_windows(&s->legend, windows),
+        .labels = s->labels,
+        .grabbing = grabbing,
+        .grab = grab,
         .read = read_world,
         .source = s->game.automata,
         .side_bits = automata_setup(s->game.automata).side_bits,
@@ -193,6 +213,7 @@ int main(int argc, char **argv)
     s.path = argc == 2 ? argv[1] : "world.esk";
     s.view = VIEW_GAME;
     s.running = true;
+    legend_init(&s.legend);
     if (!open_world(&s)) return EXIT_FAILURE;
     game_set_phase_hook(&s.game, stats_phase, &s.stats);
     const char *error = render_open();
