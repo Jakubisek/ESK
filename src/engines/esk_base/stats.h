@@ -13,6 +13,12 @@
     replays, and the memory. They belong to the session, not to the world: nothing here is
     saved (the time played, which is, belongs to the game).
 
+    The statistics also measure the score the world makes by itself, in its ticks (the player's
+    own moves are left out): per tick, over the last STATS_WINDOW ticks and over every tick
+    since the statistics started (the world was loaded), and per second at the current speed.
+    They measure it in every mode, creative included, which keeps no score: so a machine can be
+    built and tested for its output there.
+
     The phases are timed here, with the engines' clock: stats_phase() is the automata's phase
     hook (see automata_set_phase_hook()), with the statistics as its context.
 
@@ -38,7 +44,9 @@ typedef enum {
 typedef struct {
     uint64_t tick_ns[STATS_WINDOW];                 ///< the time of each tick, as the engine measured it
     uint64_t phase_ns[STATS_WINDOW][PHASE_COUNT];   ///< each tick's phases, as the automata timed them
-    uint64_t gained[STATS_WINDOW];                  ///< each tick's score
+    uint64_t gained[STATS_WINDOW];                  ///< each tick's score (counted in every mode)
+    uint64_t all_gained;                            ///< the score of every tick so far
+    uint64_t all_ticks;                             ///< every tick so far
     size_t next;                                    ///< where the next tick goes
     size_t count;                                   ///< ticks kept (up to STATS_WINDOW)
     automata_stats_t last;                          ///< the automata's report after the last tick
@@ -67,10 +75,9 @@ void stats_phase(void *context, phase_t next);
  * @param stats the statistics
  * @param ns how long the tick took (its whole slot)
  * @param report what the automata reported after it
- * @param events the tick's events
- * @param mode the game's mode (for its score)
+ * @param events the tick's events (for the score it made, counted in every mode)
  */
-void stats_tick(stats_t *stats, uint64_t ns, const automata_stats_t *report, const events_t *events, game_mode_t mode);
+void stats_tick(stats_t *stats, uint64_t ns, const automata_stats_t *report, const events_t *events);
 
 
 /**

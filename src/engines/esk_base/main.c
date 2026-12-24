@@ -296,7 +296,7 @@ static void slot(session_t *s)
     if (result.ticked) {
         automata_stats_t a;
         automata_stats(s->game.automata, &a);
-        stats_tick(&s->stats, (uint64_t)spent, &a, &result.tick, s->game.mode);
+        stats_tick(&s->stats, (uint64_t)spent, &a, &result.tick);
     }
 }
 
