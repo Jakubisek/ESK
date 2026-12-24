@@ -14,11 +14,16 @@
     black. The camera keeps the player in the middle half of the screen, moving only when the
     player would leave it, and centres on the player at the first frame and after the terminal
     is resized. A world that wraps around is shown wrapping: a small world repeats across a
-    large screen. Status lines, made of styled segments, cover the top rows.
+    large screen. Status lines, made of styled segments, cover the top rows. Windows (boxes
+    with a title and lines) stand at the left and right edges below them: always narrower than
+    the margin the camera keeps around the player, so they never hide the player.
+
+    The label view writes each tile's letter on its colour (the colours are not the only way
+    to tell tiles apart), and marks the tile the player holds.
 
     The world is read through a function the frame names (read_tiles_t), so a frame can show
     any world: a game's automata, a snapshot decoded for seeking back, a tutorial's level.
-    Frames will grow further layers (menus, help windows, dialogs) as the engines need them.
+    Frames will grow further layers (menus, dialogs) as the engines need them.
 */
 
 /**
@@ -36,6 +41,8 @@ enum {
     RKEY_RESIZE,            ///< the terminal changed size
     RKEY_WHEEL_UP,          ///< the mouse wheel
     RKEY_WHEEL_DOWN,
+    RKEY_PAGE_UP,
+    RKEY_PAGE_DOWN,
     RKEY_OTHER,             ///< anything else
 };
 
@@ -46,14 +53,16 @@ typedef enum : uint8_t {
     STYLE_TEXT,
     STYLE_BOLD,
     STYLE_DIM,
+    STYLE_TILE,         ///< a tile: its letter on its colour, three columns wide (the text is not used)
 } style_t;
 
 /**
-    A piece of a status line.
+    A piece of a line.
 */
 typedef struct {
     style_t style;
     const char *text;
+    tile_t tile;        ///< for STYLE_TILE
 } segment_t;
 
 /**
@@ -63,6 +72,30 @@ typedef struct {
     const segment_t *segments;
     size_t count;
 } status_line_t;
+
+/**
+    The edge of the screen a window stands at.
+*/
+typedef enum : uint8_t {
+    SIDE_LEFT,
+    SIDE_RIGHT,
+} side_t;
+
+/**
+    A window: a box with a title and lines, at the left or right edge, below the status lines.
+    Lines too long for it are wrapped at spaces (the rest indented by one column), and if they
+    do not all fit, it shows them from `*scroll` on (which it corrects if it is too far) and
+    where it is ("3/7") at its bottom. A window that would be narrower than 15 columns is not
+    shown at all.
+*/
+typedef struct {
+    side_t side;
+    const char *title;
+    const status_line_t *lines;
+    size_t line_count;
+    int width;                      ///< the width it wants, its box included (it may get less)
+    size_t *scroll;                 ///< the first line shown, or nullptr: from the first
+} window_t;
 
 /**
     Reads a rectangle of tiles, row by row, as automata_read_rect() does (which fits as it is,
@@ -80,6 +113,11 @@ typedef struct {
     pos_t player;                   ///< where the camera looks
     const status_line_t *lines;     ///< the status lines, over the top rows
     size_t line_count;
+    const window_t *windows;        ///< the windows, over the world
+    size_t window_count;
+    bool labels;                    ///< the label view: every tile's letter, and the held tile marked
+    bool grabbing;                  ///< the player holds a tile
+    pos_t grab;                     ///< where, if it does
 } frame_t;
 
 

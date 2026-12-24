@@ -1,6 +1,9 @@
 #include "render/render.h"
 
+#include "automata/tiles.h"
+
 #include <ncurses.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -27,10 +30,29 @@ static const short PALETTE[T_COUNT] = {
     [T_PLAYER] = 231,   // white
 };
 
-enum { COLOR_TEXT_WHITE = 231, COLOR_TEXT_GRAY = 244, COLOR_TEXT_BLACK = 16 };
+enum { COLOR_TEXT_WHITE = 231, COLOR_TEXT_GRAY = 244, COLOR_TEXT_BLACK = 16, COLOR_BORDER_LABEL = 238 };
 
-// the colour pairs: one per tile (a solid block), then the text styles
-enum { PAIR_TILE = 1, PAIR_TEXT = PAIR_TILE + T_COUNT, PAIR_DIM, PAIR_COUNT };
+/*
+    The colour pairs: one per tile as a solid block, one per tile as a label (its letter in
+    black or white, whichever reads better on its colour), then the text styles.
+*/
+enum { PAIR_TILE = 1, PAIR_LABEL = PAIR_TILE + T_COUNT, PAIR_TEXT = PAIR_LABEL + T_COUNT, PAIR_DIM, PAIR_COUNT };
+
+
+// the rough brightness of an xterm-256 colour (0 to 255), to pick black or white letters on it
+static int brightness(short c)
+{
+    static const int LEVELS[6] = { 0, 95, 135, 175, 215, 255 };
+    int r, g, b;
+    if (c >= 232) r = g = b = 8 + 10 * (c - 232);
+    else if (c >= 16) {
+        r = LEVELS[(c - 16) / 36];
+        g = LEVELS[(c - 16) / 6 % 6];
+        b = LEVELS[(c - 16) % 6];
+    }
+    else r = g = b = c == 0 ? 0 : 192;
+    return (299 * r + 587 * g + 114 * b) / 1000;
+}
 
 
 // ---------------------------------------------------------------------------------------------
@@ -57,7 +79,13 @@ const char *render_open(void)
         endwin();
         return "this terminal does not show 256 colours (try TERM=xterm-256color)";
     }
-    for (tile_t t = 0; t < T_COUNT; t++) init_pair((short)(PAIR_TILE + t), PALETTE[t], PALETTE[t]);
+    for (tile_t t = 0; t < T_COUNT; t++) {
+        init_pair((short)(PAIR_TILE + t), PALETTE[t], PALETTE[t]);
+        // the border gets a colour of its own as a label, so its letter can be seen
+        short back = t == T_BORDER ? COLOR_BORDER_LABEL : PALETTE[t];
+        short fore = t == T_EMPTY ? COLOR_TEXT_GRAY : brightness(back) > 140 ? COLOR_TEXT_BLACK : COLOR_TEXT_WHITE;
+        init_pair((short)(PAIR_LABEL + t), fore, back);
+    }
     init_pair(PAIR_TEXT, COLOR_TEXT_WHITE, COLOR_TEXT_BLACK);
     init_pair(PAIR_DIM, COLOR_TEXT_GRAY, COLOR_TEXT_BLACK);
     return nullptr;
@@ -89,6 +117,8 @@ int render_key(int timeout_ms)
         case KEY_LEFT:          return RKEY_LEFT;
         case KEY_RIGHT:         return RKEY_RIGHT;
         case KEY_RESIZE:        return RKEY_RESIZE;
+        case KEY_PPAGE:         return RKEY_PAGE_UP;
+        case KEY_NPAGE:         return RKEY_PAGE_DOWN;
         case '+':               return '1';
         case 0xEC: case 0xB5:   return '2';     // Latin-2: e caron, l caron
         case 0xB9:              return '3';     // Latin-2: s caron
@@ -180,6 +210,26 @@ static void follow(const frame_t *frame, int rows, int cols)
 // ---------------------------------------------------------------------------------------------
 // drawing
 
+/*
+    A tile as a cell of the world: a solid block of its colour, or in the label view its letter
+    on its colour (the tile the player holds with its colours swapped).
+*/
+static void draw_cell(int y, int x, tile_t t, bool labels, bool held)
+{
+    if (!labels) {
+        attron(COLOR_PAIR(PAIR_TILE + t));
+        mvaddstr(y, x, "  ");
+        attroff(COLOR_PAIR(PAIR_TILE + t));
+        return;
+    }
+    attr_t a = COLOR_PAIR(PAIR_LABEL + t) | A_BOLD | (held ? A_REVERSE : 0);
+    char cell[3] = { tile_letter(t), ' ', '\0' };
+    attron(a);
+    mvaddstr(y, x, cell);
+    attroff(a);
+}
+
+
 static void draw_world(const frame_t *frame, int rows, int cols)
 {
     size_t count = (size_t)rows * (size_t)cols;
@@ -191,12 +241,39 @@ static void draw_world(const frame_t *frame, int rows, int cols)
         for (int x = 0; x < cols; x++) {
             tile_t t = tiles[(size_t)y * (size_t)cols + (size_t)x];
             if (t == T_EMPTY || t >= T_COUNT) continue;
-            attron(COLOR_PAIR(PAIR_TILE + t));
-            mvaddstr(y, 2 * x, "  ");
-            attroff(COLOR_PAIR(PAIR_TILE + t));
+            bool held = false;
+            if (frame->labels && frame->grabbing) {
+                // the cell's world position, wrapped as the world wraps
+                coord_t mask = (coord_t)(((uint64_t)1 << frame->side_bits) - 1);
+                held = ((corner.x + (coord_t)x) & mask) == (frame->grab.x & mask)
+                       && ((corner.y + (coord_t)y) & mask) == (frame->grab.y & mask);
+            }
+            draw_cell(y, 2 * x, t, frame->labels, held);
         }
     }
     free(tiles);
+}
+
+
+// how a text segment looks
+static attr_t style_attr(style_t style)
+{
+    switch (style) {
+        case STYLE_BOLD: return COLOR_PAIR(PAIR_TEXT) | A_BOLD;
+        case STYLE_DIM:  return COLOR_PAIR(PAIR_DIM);
+        default:         return COLOR_PAIR(PAIR_TEXT);
+    }
+}
+
+
+// a tile as a segment: its letter on its colour, with a column of its colour on each side
+static void draw_tile_segment(int y, int x, int room, tile_t t)
+{
+    char cell[4] = { ' ', tile_letter(t), ' ', '\0' };
+    attr_t a = COLOR_PAIR(PAIR_LABEL + t) | (t == T_EMPTY ? 0 : A_BOLD);
+    attron(a);
+    mvaddnstr(y, x, cell, room);
+    attroff(a);
 }
 
 
@@ -211,13 +288,153 @@ static void draw_status(const frame_t *frame, int screen_cols, int screen_rows)
         const status_line_t *line = &frame->lines[i];
         for (size_t k = 0; k < line->count && col < screen_cols; k++) {
             const segment_t *seg = &line->segments[k];
-            attr_t a = seg->style == STYLE_DIM ? COLOR_PAIR(PAIR_DIM)
-                     : seg->style == STYLE_BOLD ? (COLOR_PAIR(PAIR_TEXT) | A_BOLD) : COLOR_PAIR(PAIR_TEXT);
-            attron(a);
+            if (seg->style == STYLE_TILE) {
+                draw_tile_segment((int)i, col, screen_cols - col, seg->tile);
+                col += 3;
+                continue;
+            }
+            attron(style_attr(seg->style));
             mvaddnstr((int)i, col, seg->text, screen_cols - col);
-            attroff(a);
+            attroff(style_attr(seg->style));
             col += (int)strlen(seg->text);
         }
+    }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// windows
+
+/**
+    Where the lines of a window are drawn: they are laid out twice, once to count the rows
+    (nothing drawn) and once to draw the rows that show.
+*/
+typedef struct {
+    int width;          ///< the room for a row
+    int y, x;           ///< where row `first` is drawn
+    size_t first;       ///< the first row shown
+    size_t shown;       ///< how many rows show
+    bool draw;          ///< draw (or only count)
+    size_t row;         ///< the row being laid out
+    int col;            ///< the column in it
+} layout_t;
+
+static void piece(layout_t *l, const char *text, int len, style_t style, tile_t tile)
+{
+    if (!l->draw || l->row < l->first || l->row >= l->first + l->shown) return;
+    int y = l->y + (int)(l->row - l->first), x = l->x + l->col;
+    if (style == STYLE_TILE) {
+        draw_tile_segment(y, x, l->width - l->col, tile);
+        return;
+    }
+    attron(style_attr(style));
+    mvaddnstr(y, x, text, len < l->width - l->col ? len : l->width - l->col);
+    attroff(style_attr(style));
+}
+
+// a new row, its text indented by one column
+static void wrap(layout_t *l)
+{
+    l->row++;
+    l->col = 1;
+}
+
+/*
+    One line: its segments left to right, wrapped at spaces where they would pass the width
+    (a tile is never split; a word longer than a whole row is cut).
+*/
+static void lay_out_line(layout_t *l, const status_line_t *line)
+{
+    l->col = 0;
+    for (size_t k = 0; k < line->count; k++) {
+        const segment_t *seg = &line->segments[k];
+        if (seg->style == STYLE_TILE) {
+            if (l->col > 1 && l->col + 3 > l->width) wrap(l);
+            piece(l, nullptr, 3, STYLE_TILE, seg->tile);
+            l->col += 3;
+            continue;
+        }
+        for (const char *p = seg->text; *p != '\0';) {
+            int space = *p == ' ', len = space;
+            while (p[len] != '\0' && p[len] != ' ') len++;
+            if (l->col + len > l->width && l->col > 1) {
+                wrap(l);
+                if (space) {        // a space is not carried over to a new row
+                    p++;
+                    len--;
+                }
+            }
+            piece(l, p, len, seg->style, 0);
+            l->col += len;
+            p += len;
+        }
+    }
+    l->row++;
+}
+
+static size_t lay_out(layout_t *l, const window_t *w)
+{
+    l->row = 0;
+    for (size_t i = 0; i < w->line_count; i++) lay_out_line(l, &w->lines[i]);
+    return l->row;
+}
+
+
+/*
+    The widest a window may be: within the camera's margin, which the player never enters (the
+    margin is a quarter of the cells, each two columns, from the edge), and under a quarter of
+    the screen, with a column between it and the edge.
+*/
+static int window_room(int screen_cols)
+{
+    int room = 2 * ((screen_cols / 2) / 4) - 1;
+    return room < (screen_cols - 1) / 4 ? room : (screen_cols - 1) / 4;
+}
+
+
+/*
+    A box of the text colour (cleared inside, a line around it, the title in its top edge),
+    its lines inside with a column of space on each side and an empty row above and below.
+*/
+static void draw_window(const window_t *w, int top, int screen_rows, int screen_cols)
+{
+    int width = w->width < window_room(screen_cols) ? w->width : window_room(screen_cols);
+    if (width < 15) return;
+    layout_t l = { .width = width - 4 };
+    size_t rows = lay_out(&l, w);
+    int height = (int)rows + 4 < screen_rows - top - 1 ? (int)rows + 4 : screen_rows - top - 1;
+    if (height < 5) return;
+    size_t shown = (size_t)height - 4, last = rows > shown ? rows - shown : 0;
+    size_t first = w->scroll != nullptr ? *w->scroll : 0;
+    if (first > last) first = last;
+    if (w->scroll != nullptr) *w->scroll = first;
+    int x = w->side == SIDE_RIGHT ? screen_cols - width - 1 : 1;
+
+    attron(COLOR_PAIR(PAIR_TEXT));
+    for (int r = 0; r < height; r++) mvhline(top + r, x, ' ', width);
+    mvaddch(top, x, ACS_ULCORNER);
+    mvaddch(top, x + width - 1, ACS_URCORNER);
+    mvaddch(top + height - 1, x, ACS_LLCORNER);
+    mvaddch(top + height - 1, x + width - 1, ACS_LRCORNER);
+    mvhline(top, x + 1, ACS_HLINE, width - 2);
+    mvhline(top + height - 1, x + 1, ACS_HLINE, width - 2);
+    mvvline(top + 1, x, ACS_VLINE, height - 2);
+    mvvline(top + 1, x + width - 1, ACS_VLINE, height - 2);
+    attroff(COLOR_PAIR(PAIR_TEXT));
+    char title[64];
+    snprintf(title, sizeof title, " %s ", w->title);
+    attron(COLOR_PAIR(PAIR_TEXT) | A_BOLD);
+    mvaddnstr(top, x + 2, title, width - 4);
+    attroff(COLOR_PAIR(PAIR_TEXT) | A_BOLD);
+
+    l = (layout_t){ .width = width - 4, .y = top + 2, .x = x + 2, .first = first, .shown = shown, .draw = true };
+    lay_out(&l, w);
+    if (last > 0) {
+        char where[32];
+        int len = snprintf(where, sizeof where, "%zu/%zu", first + 1, last + 1);
+        attron(COLOR_PAIR(PAIR_DIM));
+        mvaddstr(top + height - 1, x + width - 3 - len, where);
+        attroff(COLOR_PAIR(PAIR_DIM));
     }
 }
 
@@ -234,6 +451,7 @@ void render_frame(const frame_t *frame)
     for (int y = 0; y < screen_rows; y++) mvhline(y, 0, ' ', screen_cols);
     attroff(COLOR_PAIR(PAIR_TILE + T_EMPTY));
     draw_world(frame, rows, cols);
+    for (size_t i = 0; i < frame->window_count; i++) draw_window(&frame->windows[i], (int)frame->line_count, screen_rows, screen_cols);
     draw_status(frame, screen_cols, screen_rows);
     refresh();
 }
