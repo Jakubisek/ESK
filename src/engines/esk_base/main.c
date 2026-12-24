@@ -19,8 +19,8 @@
 
     Rewinding (Space, or "rewind world" in the menu) stops the world and shows its past states,
     from its proof (see engines/common/rewind.h): left and right (or a and d) a step back and
-    forth, PgUp and PgDn 100 steps, the mouse wheel 10 steps, Home the start and End the
-    present. Esc (or Space) goes back to the present; Enter plays on from the state shown, as a
+    forth, up and down (or w and s) 100 steps, the mouse wheel 10 steps, Home the start and End
+    the present; PgUp and PgDn still scroll the legend. Esc (or Space) goes back to the present; Enter plays on from the state shown, as a
     new branch of the world. The world rewound from is kept, at its present: Ctrl+R switches to
     it, after a confirmation (the branch is kept the same way, so Ctrl+R switches back). Only
     the last world rewound from is kept, and the file holds whichever was saved last.
@@ -67,8 +67,8 @@ constexpr int64_t NOTE_MS = 3000;
 /// how far PgUp and PgDn scroll the legend, in lines
 constexpr int LEGEND_PAGE = 6;
 
-/// how far PgUp and PgDn move a rewind, and a notch of the mouse wheel, in steps
-constexpr int64_t REWIND_PAGE = 100;
+/// how far up and down move a rewind, and a notch of the mouse wheel, in steps
+constexpr int64_t REWIND_JUMP = 100;
 constexpr int64_t REWIND_WHEEL = 10;
 
 /// the time a rewind replays for before a frame is drawn (and keys are taken again)
@@ -358,8 +358,10 @@ static void rewind_key(session_t *s, int k)
         case RKEY_ENTER: play_on(s); return;
         case RKEY_LEFT: case 'a': case 'A': seek_move(&s->seek, &s->game, -1); return;
         case RKEY_RIGHT: case 'd': case 'D': seek_move(&s->seek, &s->game, 1); return;
-        case RKEY_PAGE_UP: seek_move(&s->seek, &s->game, -REWIND_PAGE); return;
-        case RKEY_PAGE_DOWN: seek_move(&s->seek, &s->game, REWIND_PAGE); return;
+        case RKEY_UP: case 'w': case 'W': seek_move(&s->seek, &s->game, -REWIND_JUMP); return;
+        case RKEY_DOWN: case 's': case 'S': seek_move(&s->seek, &s->game, REWIND_JUMP); return;
+        case RKEY_PAGE_UP: legend_scroll(&s->legend, -LEGEND_PAGE); return;
+        case RKEY_PAGE_DOWN: legend_scroll(&s->legend, LEGEND_PAGE); return;
         case RKEY_WHEEL_UP: seek_move(&s->seek, &s->game, -REWIND_WHEEL); return;
         case RKEY_WHEEL_DOWN: seek_move(&s->seek, &s->game, REWIND_WHEEL); return;
         case RKEY_HOME: seek_move(&s->seek, &s->game, INT64_MIN / 2); return;
@@ -390,7 +392,7 @@ static void rewind_status(const session_t *s, status_t *lines)
     }
     if (k->at == rewind_steps(&s->game)) status_add(lines, STYLE_DIM, "    (the present)");
     status_line(lines);
-    status_add(lines, STYLE_DIM, "left/right: a step   PgUp/PgDn: 100   wheel: 10   Home/End: the start, the present   "
+    status_add(lines, STYLE_DIM, "left/right: a step   up/down: 100   wheel: 10   Home/End: the start, the present   "
                                  "enter: play on from here   esc: back to the present");
 }
 

@@ -293,7 +293,7 @@ static const char *const HELP[] = {
     "L: the legend (recipes, blocks, both, none); PgUp PgDn scroll it",
     "i: the label view (every tile's letter, the held tile marked)",
     "c: centre the view",
-    "Space: rewind (left/right a step, PgUp/PgDn 100 steps, the wheel 10, Home/End the start and the present;"
+    "Space: rewind (left/right a step, up/down 100 steps, the wheel 10, Home/End the start and the present;"
     " Enter plays on from there, Esc goes back to the present)",
     "Ctrl+R: after playing on from a past state, jump to the end of the proof rewound from (and back)",
     "Esc: this menu (the world stands still)",
