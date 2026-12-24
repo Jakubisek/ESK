@@ -8,6 +8,7 @@
 */
 typedef enum {
     ITEM_RESUME,
+    ITEM_REWIND,
     ITEM_NEW,
     ITEM_LOAD,
     ITEM_EXPORT,
@@ -29,7 +30,7 @@ typedef enum {
 } field_t;
 
 static const char *const ITEM_TEXT[ITEM_COUNT] = {
-    [ITEM_RESUME] = "resume world", [ITEM_NEW] = "new world", [ITEM_LOAD] = "load world",
+    [ITEM_RESUME] = "resume world", [ITEM_REWIND] = "rewind world", [ITEM_NEW] = "new world", [ITEM_LOAD] = "load world",
     [ITEM_EXPORT] = "export as text", [ITEM_HELP] = "help", [ITEM_QUIT] = "quit esk",
 };
 
@@ -51,11 +52,14 @@ static const char *const MODE_VALUES[MODE_COUNT] = { [MODE_FREEPLAY] = "freeplay
 constexpr uint8_t NEW_WORLD_BITS = 7;
 
 
-// the rows the top screen has now: resume and export only with a world (export not for text)
+// the rows the top screen has now: resume, rewind and export only with a world (export not for text)
 static size_t top_items(const menu_session_t *session, item_t items[ITEM_COUNT])
 {
     size_t n = 0;
-    if (session->loaded) items[n++] = ITEM_RESUME;
+    if (session->loaded) {
+        items[n++] = ITEM_RESUME;
+        items[n++] = ITEM_REWIND;
+    }
     items[n++] = ITEM_NEW;
     items[n++] = ITEM_LOAD;
     if (session->loaded && !session->text_world) items[n++] = ITEM_EXPORT;
@@ -108,6 +112,10 @@ static bool is_down(int key)
 // to a screen, its first row selected; back to the top, the row it was left by
 static void go(menu_t *menu, menu_screen_t screen)
 {
+    if (screen == MENU_CLOSED) {
+        menu->screen = MENU_CLOSED;
+        return;
+    }
     if (menu->screen == MENU_TOP) menu->top_selected = menu->selected;
     menu->screen = screen;
     menu->selected = screen == MENU_TOP ? menu->top_selected : 0;
@@ -127,6 +135,7 @@ static menu_action_t key_top(menu_t *menu, int key, const menu_session_t *sessio
     if (key != RKEY_ENTER) return ACTION_NONE;
     switch (items[menu->selected]) {
         case ITEM_RESUME: return ACTION_RESUME;
+        case ITEM_REWIND: return ACTION_REWIND;
         case ITEM_NEW:
             go(menu, MENU_NEW);
             menu->name_len = 0;
@@ -217,6 +226,27 @@ static menu_action_t key_load(menu_t *menu, int key)
 }
 
 
+void menu_confirm(menu_t *menu, const confirm_t *confirm)
+{
+    menu->confirm_from = menu->screen;
+    if (menu->screen == MENU_CLOSED) menu_open(menu);
+    menu->confirm = *confirm;
+    go(menu, MENU_CONFIRM);
+    menu->message[0] = '\0';
+}
+
+
+// a confirmation: its yes (the first row) returns its action; its no and Esc go back
+static menu_action_t key_confirm(menu_t *menu, int key)
+{
+    if (is_up(key) || is_down(key) || key == RKEY_LEFT || key == RKEY_RIGHT) move(menu, 1, 2);
+    if (key != RKEY_ENTER && key != RKEY_ESC) return ACTION_NONE;
+    menu_action_t action = key == RKEY_ENTER && menu->selected == 0 ? menu->confirm.action : ACTION_NONE;
+    go(menu, menu->confirm_from);
+    return action;
+}
+
+
 menu_action_t menu_key(menu_t *menu, int key, const menu_session_t *session)
 {
     menu->message[0] = '\0';
@@ -224,6 +254,7 @@ menu_action_t menu_key(menu_t *menu, int key, const menu_session_t *session)
         case MENU_TOP: return key_top(menu, key, session);
         case MENU_NEW: return key_new(menu, key);
         case MENU_LOAD: return key_load(menu, key);
+        case MENU_CONFIRM: return key_confirm(menu, key);
         case MENU_HELP:
             if (key == RKEY_ESC || key == RKEY_ENTER) go(menu, MENU_TOP);
             else if (is_up(key) && menu->top > 0) menu->top--;
@@ -262,6 +293,9 @@ static const char *const HELP[] = {
     "L: the legend (recipes, blocks, both, none); PgUp PgDn scroll it",
     "i: the label view (every tile's letter, the held tile marked)",
     "c: centre the view",
+    "Space: rewind (left/right a step, PgUp/PgDn 100 steps, the wheel 10, Home/End the start and the present;"
+    " Enter plays on from there, Esc goes back to the present)",
+    "Ctrl+R: after playing on from a past state, jump to the end of the proof rewound from (and back)",
     "Esc: this menu (the world stands still)",
     "Ctrl+S: save    Ctrl+C: quit without saving",
     "q (in the menu): save and quit",
@@ -309,6 +343,14 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
                 rows[i] = (menu_row_t){ .text = menu->files.names[i], .right = current ? "(loaded)" : nullptr };
             }
             keys = "enter: load   esc: back";
+            break;
+        case MENU_CONFIRM:
+            view->title = menu->confirm.title;
+            view->subtitle = menu->confirm.question;
+            rows[0] = (menu_row_t){ .text = menu->confirm.yes, .detail = menu->confirm.details };
+            rows[1] = (menu_row_t){ .text = menu->confirm.no };
+            view->count = 2;
+            keys = "enter: choose   esc: no";
             break;
         case MENU_HELP:
             view->title = "Help";

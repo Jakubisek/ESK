@@ -14,7 +14,16 @@
     line with statistics, none), L cycles the legend (recipes, blocks, both, none; PgUp and
     PgDn scroll it), i switches the label view (every tile's letter, the held tile marked),
     c centres the view, Esc opens the menu (the world stands still while it is open, see
-    menu.h), Ctrl+S saves, Ctrl+C quits without saving.
+    menu.h), Space rewinds (see below), Ctrl+R jumps to the end of the proof rewound from,
+    Ctrl+S saves, Ctrl+C quits without saving.
+
+    Rewinding (Space, or "rewind world" in the menu) stops the world and shows its past states,
+    from its proof (see engines/common/rewind.h): left and right (or a and d) a step back and
+    forth, PgUp and PgDn 100 steps, the mouse wheel 10 steps, Home the start and End the
+    present. Esc (or Space) goes back to the present; Enter plays on from the state shown, as a
+    new branch of the world. The world rewound from is kept, at its present: Ctrl+R switches to
+    it, after a confirmation (the branch is kept the same way, so Ctrl+R switches back). Only
+    the last world rewound from is kept, and the file holds whichever was saved last.
 
     The loop runs in slots of SLOT_MS (see game.h): it waits out each slot reading keys, then
     gives the game the slot's input and draws the frame. The time played counts the slots run,
@@ -29,6 +38,7 @@
 #include "automata/automata.h"
 #include "engines/common/clock.h"
 #include "engines/common/game.h"
+#include "engines/common/rewind.h"
 #include "engines/common/save.h"
 #include "engines/common/text.h"
 #include "engines/esk_base/menu.h"
@@ -53,12 +63,35 @@ constexpr int64_t NOTE_MS = 3000;
 /// how far PgUp and PgDn scroll the legend, in lines
 constexpr int LEGEND_PAGE = 6;
 
+/// how far PgUp and PgDn move a rewind, and a notch of the mouse wheel, in steps
+constexpr int64_t REWIND_PAGE = 100;
+constexpr int64_t REWIND_WHEEL = 10;
+
+/// the time a rewind replays for before a frame is drawn (and keys are taken again)
+constexpr uint64_t REWIND_BUDGET_NS = 40000000;
+
+/// Ctrl+R (the terminal sends it as the byte 18)
+constexpr int KEY_CTRL_R = 'R' & 0x1f;
+
+/**
+    A world with what belongs to its proof: the ladder of snapshots to rewind it with.
+*/
+typedef struct {
+    game_t game;
+    rewind_t ladder;
+} timeline_t;
+
 /**
     Everything the loop keeps besides the game.
 */
 typedef struct {
     game_t game;            ///< the world, if one is loaded
+    rewind_t ladder;        ///< its snapshots, for rewinding (empty if memory ran out: no rewinding then)
     bool loaded;
+    bool seeking;           ///< rewinding: the world stands still, a past state is shown
+    seek_t seek;
+    bool has_other;         ///< the world last rewound from (or the branch switched away from) is kept
+    timeline_t other;       ///< it
     bool text_world;        ///< it is a text world: saved as text
     char file[FILE_MAX];    ///< its file
     stats_t stats;
@@ -125,22 +158,180 @@ static bool save_before_leaving(session_t *s)
 }
 
 
+// the statistics start afresh, with the phase hook on the world
+static void restart_stats(session_t *s)
+{
+    s->stats = (stats_t){ 0 };
+    game_set_phase_hook(&s->game, stats_phase, &s->stats);
+}
+
+
+// releases the world kept besides the current one
+static void drop_other(session_t *s)
+{
+    if (!s->has_other) return;
+    game_free(&s->other.game);
+    rewind_free(&s->other.ladder);
+    s->has_other = false;
+}
+
+
 /*
-    Puts a game in place of the current world (which is released), and starts its statistics
-    afresh.
+    Puts a game in place of the current world (which is released, with the world kept besides
+    it), and starts its statistics and its ladder afresh.
 */
 static void switch_to(session_t *s, game_t *game, const char *file, bool text_world)
 {
-    if (s->loaded) game_free(&s->game);
+    if (s->loaded) {
+        game_free(&s->game);
+        rewind_free(&s->ladder);
+    }
+    drop_other(s);
     s->game = *game;
+    if (!rewind_init(&s->ladder, &s->game, REWIND_MAX_BYTES)) s->ladder = (rewind_t){ 0 };
     s->loaded = true;
     s->text_world = text_world;
     s->broken = false;
     s->pending = INPUT_NONE;
     snprintf(s->file, sizeof s->file, "%s", file);
-    s->stats = (stats_t){ 0 };
-    game_set_phase_hook(&s->game, stats_phase, &s->stats);
+    restart_stats(s);
     render_recenter();
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// rewinding
+
+static void start_rewind(session_t *s)
+{
+    if (s->ladder.count == 0) {
+        note(s, "not enough memory to rewind this world");
+        return;
+    }
+    s->menu.screen = MENU_CLOSED;
+    s->pending = INPUT_NONE;
+    seek_start(&s->seek, &s->game);
+    s->seeking = true;
+}
+
+
+static void stop_rewind(session_t *s)
+{
+    seek_free(&s->seek);
+    s->seeking = false;
+    render_recenter();
+}
+
+
+/*
+    Plays on from the state shown: it becomes the current world, a branch with the proof up to
+    there, and the world rewound from is kept besides it (in place of the one kept before).
+    At the present there is nothing to branch: the rewind only ends.
+*/
+static void play_on(session_t *s)
+{
+    if (s->seek.target != s->seek.at || s->seek.work != nullptr) {
+        note(s, "still replaying: wait until the world shown is the one asked for");
+        return;
+    }
+    if (s->seek.at == rewind_steps(&s->game)) {
+        stop_rewind(s);
+        return;
+    }
+    timeline_t branch;
+    uint64_t at = s->seek.at;
+    if (!seek_resume(&s->seek, &s->game, &s->ladder, &branch.game, &branch.ladder)) {
+        note(s, "not enough memory to play on from there");
+        stop_rewind(s);
+        return;
+    }
+    drop_other(s);
+    s->other = (timeline_t){ .game = s->game, .ladder = s->ladder };
+    s->has_other = true;
+    s->game = branch.game;
+    s->ladder = branch.ladder;
+    s->broken = false;
+    restart_stats(s);
+    stop_rewind(s);
+    char text[200];
+    snprintf(text, sizeof text, "playing on from step %llu (Ctrl+R jumps to the end of the proof rewound from)",
+             (unsigned long long)at);
+    note(s, text);
+}
+
+
+/*
+    Switches the current world and the one kept besides it (confirmed already). The time played
+    goes on from the current world's: it is the time spent in the world, whichever proof.
+*/
+static void switch_timelines(session_t *s)
+{
+    timeline_t current = { .game = s->game, .ladder = s->ladder };
+    s->other.game.played_ms = s->game.played_ms;
+    s->game = s->other.game;
+    s->ladder = s->other.ladder;
+    s->other = current;
+    s->broken = false;
+    s->pending = INPUT_NONE;
+    restart_stats(s);
+    render_recenter();
+    note(s, "switched to the other proof's end (Ctrl+R switches back)");
+}
+
+
+static const confirm_t SWITCH_CONFIRM = {
+    .title = "Back to the old proof",
+    .question = "jump to the end of the proof you rewound from?",
+    .yes = "jump to its end",
+    .details = "This world is not lost: it is kept the same way, and Ctrl+R comes back to it. Only the two are kept, "
+               "and the file holds whichever is saved.",
+    .no = "stay here",
+    .action = ACTION_SWITCH,
+};
+
+
+// a key while rewinding: moving through the proof, playing on, going back; the views work too
+static void rewind_key(session_t *s, int k)
+{
+    switch (k) {
+        case RKEY_ESC: case ' ': stop_rewind(s); return;
+        case RKEY_ENTER: play_on(s); return;
+        case RKEY_LEFT: case 'a': case 'A': seek_move(&s->seek, &s->game, -1); return;
+        case RKEY_RIGHT: case 'd': case 'D': seek_move(&s->seek, &s->game, 1); return;
+        case RKEY_PAGE_UP: seek_move(&s->seek, &s->game, -REWIND_PAGE); return;
+        case RKEY_PAGE_DOWN: seek_move(&s->seek, &s->game, REWIND_PAGE); return;
+        case RKEY_WHEEL_UP: seek_move(&s->seek, &s->game, -REWIND_WHEEL); return;
+        case RKEY_WHEEL_DOWN: seek_move(&s->seek, &s->game, REWIND_WHEEL); return;
+        case RKEY_HOME: seek_move(&s->seek, &s->game, INT64_MIN / 2); return;
+        case RKEY_END: seek_move(&s->seek, &s->game, INT64_MAX / 2); return;
+        case '\t': s->view = (s->view + 1) % VIEW_COUNT; return;
+        case 'c': case 'C': render_recenter(); return;
+        case 'l': case 'L': legend_cycle(&s->legend); return;
+        case 'i': case 'I': s->labels = !s->labels; return;
+        default: return;
+    }
+}
+
+
+/*
+    The rewind's status lines: where the state shown lies in the proof (and the score then, in
+    a mode that keeps one), whether a replay is still on its way, and the keys.
+*/
+static void rewind_status(const session_t *s, status_t *lines)
+{
+    const seek_t *k = &s->seek;
+    status_line(lines);
+    status_add(lines, STYLE_BOLD, "REWIND");
+    status_add(lines, STYLE_TEXT, "    tick %llu of %llu    step %llu of %llu", (unsigned long long)k->at_ticks,
+               (unsigned long long)s->game.log.ticks, (unsigned long long)k->at, (unsigned long long)rewind_steps(&s->game));
+    if (s->game.mode != MODE_CREATIVE) status_add(lines, STYLE_TEXT, "    score %llu", (unsigned long long)k->at_score);
+    if (k->target != k->at || k->work != nullptr) {
+        status_add(lines, STYLE_DIM, "    replaying to step %llu", (unsigned long long)k->target);
+    }
+    if (k->at == rewind_steps(&s->game)) status_add(lines, STYLE_DIM, "    (the present)");
+    status_line(lines);
+    status_add(lines, STYLE_DIM, "left/right: a step   PgUp/PgDn: 100   wheel: 10   Home/End: the start, the present   "
+                                 "enter: play on from here   esc: back to the present");
 }
 
 
@@ -164,6 +355,12 @@ static void act(session_t *s, menu_action_t action)
     switch (action) {
         case ACTION_RESUME:
             s->menu.screen = MENU_CLOSED;
+            break;
+        case ACTION_REWIND:
+            start_rewind(s);
+            break;
+        case ACTION_SWITCH:
+            switch_timelines(s);
             break;
         case ACTION_QUIT:
             if (save_before_leaving(s)) s->running = false;
@@ -248,8 +445,18 @@ static void key(session_t *s, int k)
         act(s, menu_key(&s->menu, k, &session));
         return;
     }
+    if (s->seeking) {
+        rewind_key(s, k);
+        return;
+    }
     switch (k) {
         case RKEY_ESC: menu_open(&s->menu); s->pending = INPUT_NONE; return;
+        case ' ': start_rewind(s); return;
+        case KEY_CTRL_R:
+            if (s->has_other) menu_confirm(&s->menu, &SWITCH_CONFIRM);
+            else note(s, "Ctrl+R: nothing to jump to (it jumps to the end of the proof rewound from, after playing on)");
+            s->pending = INPUT_NONE;
+            return;
         case '\t': s->view = (s->view + 1) % VIEW_COUNT; return;
         case 'c': case 'C': render_recenter(); return;
         case 'l': case 'L': legend_cycle(&s->legend); return;
@@ -291,6 +498,7 @@ static void slot(session_t *s)
         s->note_until = INT64_MAX;
         return;
     }
+    rewind_note(&s->ladder, &s->game, (uint64_t)spent);
     if (result.acted) stats_move(&s->stats, &result.action);
     if (result.ticked) {
         automata_stats_t a;
@@ -321,7 +529,8 @@ static void draw(session_t *s)
 {
     status_t lines;
     status_clear(&lines);
-    if (s->loaded) stats_status(&s->stats, &s->game, s->view, &lines);
+    if (s->seeking) rewind_status(s, &lines);
+    else if (s->loaded) stats_status(&s->stats, &s->game, s->view, &lines);
     if (s->note_until > clock_ms()) {
         status_line(&lines);
         status_add(&lines, STYLE_TEXT, "%s", s->note);
@@ -337,11 +546,12 @@ static void draw(session_t *s)
         .line_count = lines.count,
     };
     if (s->loaded) {
-        frame.grabbing = automata_grab(s->game.automata, &frame.grab);
+        const automata_t *world = s->seeking ? seek_world(&s->seek, &s->game) : s->game.automata;
+        frame.grabbing = automata_grab(world, &frame.grab);
         frame.read = read_world;
-        frame.source = s->game.automata;
-        frame.side_bits = automata_setup(s->game.automata).side_bits;
-        frame.player = automata_player(s->game.automata);
+        frame.source = world;
+        frame.side_bits = automata_setup(world).side_bits;
+        frame.player = automata_player(world);
     }
     static menu_row_t rows[MENU_ROWS];
     static status_t menu_text;
@@ -412,7 +622,9 @@ int main(int argc, char **argv)
         if (!s.running) break;
         int64_t now = clock_ms();
         slot_end = slot_end + SLOT_MS > now ? slot_end + SLOT_MS : now + SLOT_MS;
-        if (s.loaded && !menu_open_now(&s) && !s.broken) {
+        if (s.seeking) {
+            (void)seek_run(&s.seek, &s.game, &s.ladder, REWIND_BUDGET_NS);
+        } else if (s.loaded && !menu_open_now(&s) && !s.broken) {
             slot(&s);
             s.game.played_ms += (uint64_t)(clock_ms() - counted);
         }
@@ -421,7 +633,12 @@ int main(int argc, char **argv)
     }
 
     render_close();
-    if (s.loaded) game_free(&s.game);
+    seek_free(&s.seek);
+    drop_other(&s);
+    if (s.loaded) {
+        game_free(&s.game);
+        rewind_free(&s.ladder);
+    }
     menu_free(&s.menu);
     return EXIT_SUCCESS;
 }

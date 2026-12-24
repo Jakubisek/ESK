@@ -12,12 +12,14 @@
     stands still while the menu is open. The menu only says what was chosen (menu_action_t);
     main.c does it, and tells the menu how it went (menu_message()).
 
-    - The top: resume the world, new world, load world, export as text (a saved world only: a
-      text world is saved as text anyway), help, quit (saving the world first).
+    - The top: resume the world, rewind it, new world, load world, export as text (a saved
+      world only: a text world is saved as text anyway), help, quit (saving the world first).
     - New world: its name, its mode (with what the mode is under it), its background (empty
       or matter) and its border (on or off).
     - Load world: the world saves and text worlds of the current directory.
     - Help: what the keys do.
+    - A confirmation (menu_confirm()): a choice the player is asked about, opened by main.c
+      over the menu or straight from the world.
 
     TODO: the help is a temporary window, until the help is written (in two parts)
 */
@@ -34,6 +36,7 @@ typedef enum {
     MENU_NEW,
     MENU_LOAD,
     MENU_HELP,
+    MENU_CONFIRM,
 } menu_screen_t;
 
 /**
@@ -46,7 +49,22 @@ typedef enum {
     ACTION_LOAD,        ///< load the chosen file (menu_chosen_file())
     ACTION_EXPORT,      ///< write the world as text
     ACTION_QUIT,        ///< save the world and quit
+    ACTION_REWIND,      ///< rewind the world (seek back through its proof)
+    ACTION_SWITCH,      ///< confirmed: jump to the end of the proof rewound from (Ctrl+R)
 } menu_action_t;
+
+/**
+    A confirmation: the question (the subtitle), the choice that does it, with what it does
+    under it, and the choice that does not.
+*/
+typedef struct {
+    const char *title;
+    const char *question;
+    const char *yes;
+    const char *details;        ///< under the yes, or nullptr
+    const char *no;
+    menu_action_t action;       ///< what the yes returns
+} confirm_t;
 
 /**
     What the menu needs to know about the session.
@@ -71,6 +89,8 @@ typedef struct {
     new_world_t settings;           ///< the new world's settings
     world_list_t files;             ///< the files to load
     char message[512];              ///< a message in place of the footer, until the next key
+    confirm_t confirm;              ///< the confirmation, while it is open
+    menu_screen_t confirm_from;     ///< the screen it was opened over (MENU_CLOSED: the world)
 } menu_t;
 
 
@@ -100,6 +120,17 @@ menu_action_t menu_key(menu_t *menu, int key, const menu_session_t *session);
  * @return its name
  */
 const char *menu_chosen_file(const menu_t *menu);
+
+
+/**
+ * Opens a confirmation, over the menu or straight from the world (when it is closed). Its yes
+ * returns its action (and the confirmation closes, back to where it was opened); its no and
+ * Esc only close it. The texts must stay valid while it is open.
+ *
+ * @param menu the menu
+ * @param confirm the confirmation
+ */
+void menu_confirm(menu_t *menu, const confirm_t *confirm);
 
 
 /**
