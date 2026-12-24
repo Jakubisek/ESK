@@ -8,19 +8,44 @@ constexpr uint8_t COR = TAG_CORRODIBLE;
 constexpr uint8_t ACT = TAG_ACTIVE;
 
 const tile_info_t TILE_INFO[T_COUNT] = {
-    [T_EMPTY]  = { '.', WEIGHT_NONE, 0 },
-    [T_BORDER] = { '#', WEIGHT_NONE, 0 },
-    [T_POS]    = { 'P', WEIGHT_HEAVY, FUS | BON | MOV | WRP | COR | ACT },
-    [T_NEG]    = { 'N', WEIGHT_LIGHT, FUS | BON | MOV | WRP | COR | ACT },
-    [T_MATTER] = { 'M', WEIGHT_LIGHT, FUS | BON | MOV | WRP | COR       },
-    [T_FUSION] = { 'F', WEIGHT_HEAVY,       BON | MOV                   },
-    [T_WARP]   = { 'W', WEIGHT_LIGHT, FUS |       MOV                   },
-    [T_BOND]   = { 'B', WEIGHT_LIGHT, FUS | BON | MOV | WRP | COR       },
-    [T_GEN]    = { 'G', WEIGHT_LIGHT, FUS | BON | MOV | WRP             },
-    [T_SCORE]  = { 'S', WEIGHT_HEAVY, FUS                               },
-    [T_CORR]   = { 'C', WEIGHT_LIGHT, FUS |       MOV | WRP |       ACT },
-    [T_PLAYER] = { '@', WEIGHT_NONE,              MOV | WRP |       ACT },
+    [T_EMPTY]  = { '.', WEIGHT_NONE, 0,                                    "empty" },
+    [T_BORDER] = { '#', WEIGHT_NONE, 0,                                    "border" },
+    [T_POS]    = { 'P', WEIGHT_HEAVY, FUS | BON | MOV | WRP | COR | ACT,   "positive force" },
+    [T_NEG]    = { 'N', WEIGHT_LIGHT, FUS | BON | MOV | WRP | COR | ACT,   "negative force" },
+    [T_MATTER] = { 'M', WEIGHT_LIGHT, FUS | BON | MOV | WRP | COR,         "matter" },
+    [T_FUSION] = { 'F', WEIGHT_HEAVY,       BON | MOV,                     "fusion" },
+    [T_WARP]   = { 'W', WEIGHT_LIGHT, FUS |       MOV,                     "warp" },
+    [T_BOND]   = { 'B', WEIGHT_LIGHT, FUS | BON | MOV | WRP | COR,         "bonding" },
+    [T_GEN]    = { 'G', WEIGHT_LIGHT, FUS | BON | MOV | WRP,               "generator" },
+    [T_SCORE]  = { 'S', WEIGHT_HEAVY, FUS,                                 "score" },
+    [T_CORR]   = { 'C', WEIGHT_LIGHT, FUS |       MOV | WRP |       ACT,   "corrosion" },
+    [T_PLAYER] = { '@', WEIGHT_NONE,              MOV | WRP |       ACT,   "player" },
 };
+
+
+const char *tag_name(tag_t tag)
+{
+    switch (tag) {
+        case TAG_FUSIBLE:    return "fusible";
+        case TAG_BONDABLE:   return "bondable";
+        case TAG_MOVABLE:    return "movable";
+        case TAG_WARPABLE:   return "warpable";
+        case TAG_CORRODIBLE: return "corrodible";
+        case TAG_ACTIVE:     return "active";
+    }
+    return "?";
+}
+
+
+const char *weight_name(weight_t weight)
+{
+    switch (weight) {
+        case WEIGHT_HEAVY: return "heavy";
+        case WEIGHT_LIGHT: return "light";
+        case WEIGHT_NONE:  return "weightless";
+    }
+    return "?";
+}
 
 
 tile_t tile_from_letter(char letter)
@@ -65,4 +90,18 @@ bool tile_recipe(tile_t near, tile_t far, tile_t *product)
         }
     }
     return false;
+}
+
+
+size_t tile_recipe_count(void)
+{
+    return sizeof RECIPES / sizeof RECIPES[0];
+}
+
+
+void tile_recipe_at(size_t index, tile_t *a, tile_t *b, tile_t *product)
+{
+    *a = RECIPES[index].a;
+    *b = RECIPES[index].b;
+    *product = RECIPES[index].product;
 }

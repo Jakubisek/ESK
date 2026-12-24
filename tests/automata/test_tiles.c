@@ -118,11 +118,35 @@ static void test_recipes(void)
 }
 
 
+// listing: every recipe once, each the same as tile_recipe() says; names for the player
+static void test_listing(void)
+{
+    bool ok = tile_recipe_count() == 10;
+    for (size_t i = 0; i < tile_recipe_count() && ok; i++) {
+        tile_t a, b, p, q = T_COUNT;
+        tile_recipe_at(i, &a, &b, &p);
+        ok = tile_recipe(a, b, &q) && q == p;
+        for (size_t j = 0; j < i && ok; j++) {
+            tile_t c, d, r;
+            tile_recipe_at(j, &c, &d, &r);
+            ok = !((a == c && b == d) || (a == d && b == c));
+        }
+    }
+    check(ok, "the listing has every recipe once, as tile_recipe() gives it");
+    bool named = true;
+    for (tile_t t = 0; t < T_COUNT; t++) named = named && tile_name(t) != nullptr && tile_name(t)[0] != '\0';
+    check(named && strcmp(tile_name(T_POS), "positive force") == 0, "every tile has a name");
+    check(strcmp(tag_name(TAG_WARPABLE), "warpable") == 0 && strcmp(tag_name((tag_t)0), "?") == 0
+          && strcmp(weight_name(WEIGHT_HEAVY), "heavy") == 0, "tags and weights have names");
+}
+
+
 int main(void)
 {
     test_table();
     test_letters();
     test_recipes();
+    test_listing();
 
     if (failures > 0) {
         fprintf(stderr, "tiles: %zu of %zu checks FAILED\n", failures, checks);

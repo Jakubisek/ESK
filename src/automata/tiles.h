@@ -52,6 +52,7 @@ typedef struct {
     char letter;        ///< in the text notation
     weight_t weight;
     uint8_t tags;       ///< OR combination of tag_t values
+    const char *name;   ///< for the player ("positive force")
 } tile_info_t;
 
 /**
@@ -103,6 +104,36 @@ static inline char tile_letter(tile_t tile)
 
 
 /**
+ * The name of a tile, for the player.
+ *
+ * @param tile any tile
+ * @return its name ("positive force")
+ */
+static inline const char *tile_name(tile_t tile)
+{
+    return TILE_INFO[tile].name;
+}
+
+
+/**
+ * The name of a tag, for the player: the adjective of the list above.
+ *
+ * @param tag one tag
+ * @return its name ("fusible"), or "?" for anything else
+ */
+const char *tag_name(tag_t tag);
+
+
+/**
+ * The name of a weight, for the player.
+ *
+ * @param weight a weight
+ * @return its name ("heavy", "light", or "weightless")
+ */
+const char *weight_name(weight_t weight);
+
+
+/**
  * The tile written as a letter in the text notation.
  *
  * @param letter any character
@@ -122,5 +153,24 @@ tile_t tile_from_letter(char letter);
  * @return true if the pair has a recipe, false if the far tile stays as it is
  */
 bool tile_recipe(tile_t near, tile_t far, tile_t *product);
+
+
+/**
+ * How many recipes of fusion there are (each pair counted once), for listing them.
+ *
+ * @return the number of recipes
+ */
+size_t tile_recipe_count(void);
+
+
+/**
+ * One recipe, for listing them: the pair (in no particular order) and the product.
+ *
+ * @param index which recipe, below tile_recipe_count()
+ * @param a receives one tile of the pair
+ * @param b receives the other
+ * @param product receives what the far tile turns into
+ */
+void tile_recipe_at(size_t index, tile_t *a, tile_t *b, tile_t *product);
 
 #endif // TILES_H
