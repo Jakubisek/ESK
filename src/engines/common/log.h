@@ -103,6 +103,16 @@ log_cursor_t log_seek(const step_log_t *log, uint64_t steps);
 
 
 /**
+ * Copies the first steps of a log (all of them, or the log up to a past state of its world).
+ * @param out the copy to fill (its previous contents are ignored)
+ * @param log the log
+ * @param steps how many steps to copy (at most all of them)
+ * @return true on success, false if memory ran out (the copy is then empty)
+ */
+bool log_copy(step_log_t *out, const step_log_t *log, uint64_t steps);
+
+
+/**
  * Takes a log from saved tokens, checking them: every token is valid (a direction, or a run
  * of at least one tick), and no run of ticks directly follows another (log_tick() would have
  * merged them), so a log has exactly one form.

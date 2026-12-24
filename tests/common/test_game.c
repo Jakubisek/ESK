@@ -74,6 +74,14 @@ static void test_log(void)
     step_log_t copy;
     check(log_from_tokens(&copy, log.tokens, log.count) && copy.ticks == 4 && copy.actions == 2, "saved tokens are taken back");
     log_free(&copy);
+    check(log_copy(&copy, &log, 3) && copy.count == 2 && copy.tokens[1] == LOG_RUN + 1 && copy.ticks == 2 && copy.actions == 1,
+          "a copy of the first steps cuts a run inside it");
+    log_free(&copy);
+    check(log_copy(&copy, &log, 100) && copy.count == log.count && memcmp(copy.tokens, log.tokens, log.count * sizeof *log.tokens) == 0
+          && copy.ticks == 4 && copy.actions == 2, "a copy of more steps than there are is the whole log");
+    log_free(&copy);
+    check(log_copy(&copy, &log, 0) && copy.count == 0, "a copy of no steps is empty");
+    log_free(&copy);
     uint64_t two_runs[] = { DIR_RIGHT, LOG_RUN, LOG_RUN + 1 };
     check(!log_from_tokens(&copy, two_runs, 3), "two runs in a row are refused (a log has one form only)");
     log_free(&log);

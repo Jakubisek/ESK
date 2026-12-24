@@ -84,6 +84,33 @@ log_cursor_t log_seek(const step_log_t *log, uint64_t steps)
 }
 
 
+/*
+    Whole tokens are copied while the steps last; a run the steps end inside is cut to the
+    ticks that fit. The copy is in the one form a log has, as the original is.
+*/
+bool log_copy(step_log_t *out, const step_log_t *log, uint64_t steps)
+{
+    *out = (step_log_t){ 0 };
+    for (size_t i = 0; i < log->count && steps > 0; i++) {
+        uint64_t token = log->tokens[i];
+        uint64_t length = token < LOG_RUN ? 1 : token - LOG_RUN + 1;
+        if (length > steps) {           // only a run is longer than one step
+            token = LOG_RUN + steps - 1;
+            length = steps;
+        }
+        if (!grow(out)) {
+            log_free(out);
+            return false;
+        }
+        out->tokens[out->count++] = token;
+        if (token >= LOG_RUN) out->ticks += length;
+        else out->actions++;
+        steps -= length;
+    }
+    return true;
+}
+
+
 bool log_from_tokens(step_log_t *log, const uint64_t *tokens, size_t count)
 {
     *log = (step_log_t){ 0 };
