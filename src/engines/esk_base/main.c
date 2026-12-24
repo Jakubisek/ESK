@@ -291,6 +291,7 @@ static void slot(session_t *s)
         s->note_until = INT64_MAX;
         return;
     }
+    if (result.acted) stats_move(&s->stats, &result.action);
     if (result.ticked) {
         automata_stats_t a;
         automata_stats(s->game.automata, &a);

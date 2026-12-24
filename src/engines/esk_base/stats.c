@@ -21,17 +21,23 @@ void stats_phase(void *context, phase_t next)
 
 
 /*
-    The tick's score is counted as the game would count it in a mode that keeps a score, even
-    in creative, which keeps none: the statistics measure what the world makes, whatever the
-    mode does with it.
+    The score is counted as the game would count it in a mode that keeps a score, even in
+    creative, which keeps none: the statistics measure what is made, whatever the mode does
+    with it.
 */
+void stats_move(stats_t *stats, const events_t *events)
+{
+    stats->moves_gained += events->destroyed[T_SCORE] * SCORE_PER_BLOCK;
+}
+
+
 void stats_tick(stats_t *stats, uint64_t ns, const automata_stats_t *report, const events_t *events)
 {
     stats->tick_ns[stats->next] = ns;
     for (phase_t p = 0; p < PHASE_COUNT; p++) stats->phase_ns[stats->next][p] = stats->current[p];
-    stats->gained[stats->next] = events->destroyed[T_SCORE] * SCORE_PER_BLOCK;
-    stats->all_gained += stats->gained[stats->next];
-    stats->all_ticks++;
+    stats->made[stats->next] = events->destroyed[T_SCORE] * SCORE_PER_BLOCK;
+    stats->gained[stats->next] = stats->made[stats->next] + stats->moves_gained;
+    stats->moves_gained = 0;
     stats->next = (stats->next + 1) % STATS_WINDOW;
     if (stats->count < STATS_WINDOW) stats->count++;
     stats->last = *report;
@@ -65,10 +71,10 @@ static const char *const SPEED_NAMES[SPEED_COUNT] = { [SPEED_SLOW] = "slow", [SP
 
 
 /*
-    The game line: the mode, the score (none in creative), the tiles, the speed, the player's
-    place.
+    The game line: the mode, the score (none in creative), the score the machines make per
+    tick (when they make any), the tiles, the speed, the player's place.
 */
-static void game_line(const game_t *game, status_t *status)
+static void game_line(const stats_t *stats, const game_t *game, status_t *status)
 {
     char number[40];
     status_line(status);
@@ -78,6 +84,9 @@ static void game_line(const game_t *game, status_t *status)
         status_add(status, STYLE_TEXT, "    score ");
         status_add(status, STYLE_BOLD, "%s", number);
     }
+    uint64_t made = 0;
+    for (size_t i = 0; i < stats->count; i++) made += stats->made[i];
+    if (made > 0) status_add(status, STYLE_TEXT, "    +%.1f per tick", (double)made / (double)stats->count);
     uint64_t tiles = 0;
     for (tile_t t = T_EMPTY + 1; t < T_COUNT; t++) tiles += t == T_BORDER || t == T_PLAYER ? 0 : automata_count(game->automata, t);
     grouped(tiles, number, sizeof number);
@@ -92,32 +101,10 @@ static void game_line(const game_t *game, status_t *status)
 
 
 /*
-    The score the world makes, one line: per tick over the last ticks and over every tick
-    since the statistics started, and per second at the current speed (from the recent ticks:
-    the rate the speed sets, so fast-forward and the time in the menu change nothing).
-*/
-static void score_line(const stats_t *stats, const game_t *game, uint64_t gained, status_t *status)
-{
-    double recent = (double)gained / (double)stats->count;
-    double all = (double)stats->all_gained / (double)stats->all_ticks;
-    double ticks_per_second = 1000.0 / (double)(game_speed_slots(game->speed) * SLOT_MS);
-    char per_second[40], ticks[40];
-    grouped((uint64_t)(recent * ticks_per_second + 0.5), per_second, sizeof per_second);
-    grouped(stats->all_ticks, ticks, sizeof ticks);
-    status_line(status);
-    status_add(status, STYLE_TEXT, "score made: %.1f per tick", recent);
-    status_add(status, STYLE_DIM, " (last %zu ticks)", stats->count);
-    status_add(status, STYLE_TEXT, ", %.1f since loaded", all);
-    status_add(status, STYLE_DIM, " (%s ticks)", ticks);
-    status_add(status, STYLE_TEXT, "    %s per second at %s speed", per_second, SPEED_NAMES[game->speed]);
-}
-
-
-/*
-    The statistics, four lines:
+    The statistics, three lines:
     - the ticks: mean, median, slowest and last time (each tick's whole slot, as measured),
-      the ticks and moves so far, the time played;
-    - the score the world makes (see score_line());
+      the ticks and moves so far, the time played, the score gained per tick (the moves'
+      score included);
     - the split of the automata's time by phase, over the same ticks;
     - the cache (regions replayed, their entries, the share of the tiles they hold, regions
       being recorded, regions dropped so far) and the memory (now, the cache's part, the most).
@@ -150,7 +137,7 @@ static void details(const stats_t *stats, const game_t *game, status_t *status)
     uint64_t seconds = game->played_ms / 1000;
     status_add(status, STYLE_TEXT, "    time %llu:%02u:%02u", (unsigned long long)(seconds / 3600), (unsigned)(seconds / 60 % 60),
                (unsigned)(seconds % 60));
-    score_line(stats, game, gained, status);
+    status_add(status, STYLE_TEXT, "    score per tick %.1f", (double)gained / (double)stats->count);
 
 
     status_line(status);
@@ -173,6 +160,6 @@ static void details(const stats_t *stats, const game_t *game, status_t *status)
 void stats_status(const stats_t *stats, const game_t *game, view_t view, status_t *status)
 {
     if (view == VIEW_NONE) return;
-    game_line(game, status);
+    game_line(stats, game, status);
     if (view == VIEW_DETAILS) details(stats, game, status);
 }
