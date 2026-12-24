@@ -57,7 +57,8 @@ static const char *const SPEED_NAMES[SPEED_COUNT] = { [SPEED_SLOW] = "slow", [SP
 
 
 /*
-    The game line: the mode, the score (none in creative), the tiles, the speed.
+    The game line: the mode, the score (none in creative), the tiles, the speed, the player's
+    place.
 */
 static void game_line(const game_t *game, status_t *status)
 {
@@ -74,14 +75,18 @@ static void game_line(const game_t *game, status_t *status)
     grouped(tiles, number, sizeof number);
     status_add(status, STYLE_TEXT, "    tiles %s", number);
     status_add(status, STYLE_TEXT, "    %s", SPEED_NAMES[game->speed]);
+
+    // the player's place, from the middle of the world (where a new world puts it)
+    int64_t side = (int64_t)1 << automata_setup(game->automata).side_bits;
+    pos_t p = automata_player(game->automata);
+    status_add(status, STYLE_TEXT, "    X %lld Y %lld", (long long)((int64_t)p.x - side / 2), (long long)((int64_t)p.y - side / 2));
 }
 
 
 /*
     The statistics, three lines:
     - the ticks: mean, median, slowest and last time (each tick's whole slot, as measured),
-      the ticks and moves so far, the time played, the score per tick, the player's place and
-      the world's size;
+      the ticks and moves so far, the time played, the score per tick;
     - the split of the automata's time by phase, over the same ticks;
     - the cache (regions replayed, their entries, the share of the tiles they hold, regions
       being recorded, regions dropped so far) and the memory (now, the cache's part, the most).
@@ -117,12 +122,7 @@ static void details(const stats_t *stats, const game_t *game, status_t *status)
     if (game->mode != MODE_CREATIVE) {
         status_add(status, STYLE_TEXT, "    score per tick %.1f", (double)gained / (double)stats->count);
     }
-    // the player's place from the middle of the world, which is where a new world puts it
-    setup_t setup = automata_setup(game->automata);
-    pos_t p = automata_player(game->automata);
-    int64_t side = (int64_t)1 << setup.side_bits;
-    int64_t x = (int64_t)p.x - side / 2, y = (int64_t)p.y - side / 2;
-    status_add(status, STYLE_TEXT, "    X %lld Y %lld    world %lld x %lld", (long long)x, (long long)y, (long long)side, (long long)side);
+
 
     status_line(status);
     status_add(status, STYLE_TEXT, "split:");
