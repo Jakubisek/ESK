@@ -11,7 +11,7 @@
     on request, the statistics the benchmark reports for the running world: how long its ticks
     take (over the last STATS_WINDOW ticks), how that time splits by phase, what the cache
     replays, and the memory. They belong to the session, not to the world: nothing here is
-    saved.
+    saved (the time played, which is, belongs to the game).
 
     The phases are timed here, with the engines' clock: stats_phase() is the automata's phase
     hook (see automata_set_phase_hook()), with the statistics as its context.

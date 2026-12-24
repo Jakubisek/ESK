@@ -80,7 +80,8 @@ static void game_line(const game_t *game, status_t *status)
 /*
     The statistics, three lines:
     - the ticks: mean, median, slowest and last time (each tick's whole slot, as measured),
-      the ticks and moves so far, the score per tick;
+      the ticks and moves so far, the time played, the score per tick, the player's place and
+      the world's size;
     - the split of the automata's time by phase, over the same ticks;
     - the cache (regions replayed, their entries, the share of the tiles they hold, regions
       being recorded, regions dropped so far) and the memory (now, the cache's part, the most).
@@ -110,10 +111,18 @@ static void details(const stats_t *stats, const game_t *game, status_t *status)
     status_add(status, STYLE_DIM, " (%zu ticks)", stats->count);
     status_add(status, STYLE_TEXT, "    ticks %llu, moves %llu", (unsigned long long)game->log.ticks,
                (unsigned long long)game->log.actions);
+    uint64_t seconds = game->played_ms / 1000;
+    status_add(status, STYLE_TEXT, "    time %llu:%02u:%02u", (unsigned long long)(seconds / 3600), (unsigned)(seconds / 60 % 60),
+               (unsigned)(seconds % 60));
     if (game->mode != MODE_CREATIVE) {
         status_add(status, STYLE_TEXT, "    score per tick %.1f", (double)gained / (double)stats->count);
     }
-
+    // the player's place from the middle of the world, which is where a new world puts it
+    setup_t setup = automata_setup(game->automata);
+    pos_t p = automata_player(game->automata);
+    int64_t side = (int64_t)1 << setup.side_bits;
+    int64_t x = (int64_t)p.x - side / 2, y = (int64_t)p.y - side / 2;
+    status_add(status, STYLE_TEXT, "    X %lld Y %lld    world %lld x %lld", (long long)x, (long long)y, (long long)side, (long long)side);
 
     status_line(status);
     status_add(status, STYLE_TEXT, "split:");

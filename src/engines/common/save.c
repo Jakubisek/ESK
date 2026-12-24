@@ -93,6 +93,7 @@ bool game_to_bytes(const game_t *game, uint8_t **out, size_t *len)
     put_varint(&header, game->score);
     put_varint(&header, game->log.ticks);
     put_varint(&header, game->log.actions);
+    put_varint(&header, game->played_ms);
     put_byte(&header, game->mode);
     put_byte(&header, game->speed);
     put_bytes(&world, snapshot, snapshot_len);
@@ -243,6 +244,7 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
 
     uint64_t game_rules = get_varint(&header), automata_rules = get_varint(&header);
     uint64_t score = get_varint(&header), ticks = get_varint(&header), actions = get_varint(&header);
+    uint64_t played_ms = get_varint(&header);
     uint8_t mode = get_byte(&header), speed = get_byte(&header);
     if (header.failed || header.at != header.len || mode >= MODE_COUNT || speed >= SPEED_COUNT) {
         return "the world file is damaged";
@@ -285,6 +287,7 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
     game->mode = mode;
     game->speed = speed;
     game->score = score;
+    game->played_ms = played_ms;
     return nullptr;
 }
 

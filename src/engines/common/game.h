@@ -86,6 +86,7 @@ typedef struct {
     game_mode_t mode;
     speed_t speed;
     uint64_t score;
+    uint64_t played_ms;     ///< the time the world has been played, in milliseconds (the engine counts it)
     unsigned slots;         ///< slots since the last tick
     bool forward;           ///< fast-forward was asked for since the last tick
     // ---- the proof ----

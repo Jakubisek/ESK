@@ -197,6 +197,7 @@ static void test_save_load(void)
         return;
     }
     game.speed = SPEED_FAST;
+    game.played_ms = 3723000;
     const char *path = "build/test_world.esk";
     const char *error = play(&game, 2000, 3) ? game_save(&game, path) : "play failed";
     check(error == nullptr, error ? error : "a game is saved");
@@ -207,11 +208,11 @@ static void test_save_load(void)
         return;
     }
     check(automata_hash(loaded.automata) == automata_hash(game.automata) && loaded.score == game.score
-          && loaded.mode == game.mode && loaded.speed == game.speed
+          && loaded.mode == game.mode && loaded.speed == game.speed && loaded.played_ms == game.played_ms
           && loaded.log.count == game.log.count
           && memcmp(loaded.log.tokens, game.log.tokens, game.log.count * sizeof *game.log.tokens) == 0
           && loaded.start_len == game.start_len && memcmp(loaded.start, game.start, game.start_len) == 0,
-          "with its world, score, mode, speed and proof");
+          "with its world, score, mode, speed, time played and proof");
     loaded.slots = game.slots;
     loaded.forward = game.forward;
     check(play(&game, 1000, 9) && play(&loaded, 1000, 9) && automata_hash(loaded.automata) == automata_hash(game.automata)

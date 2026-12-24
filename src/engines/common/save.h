@@ -10,8 +10,8 @@
         "ESKWORLD"          8 bytes, the magic
         version             4 bytes, little endian (SAVE_VERSION)
         sections            each a type byte, its length (a varint) and its contents:
-          1 header          varints: game rules, automata rules, score, ticks, actions;
-                            then bytes: mode, speed
+          1 header          varints: game rules, automata rules, score, ticks, actions,
+                            time played (milliseconds); then bytes: mode, speed
           2 world           the current world (a snapshot, see src/automata/FORMAT.md)
           3 proof           the start's length (a varint), the start (a snapshot), the number
                             of log tokens (a varint), the tokens (varints, see log.h)
@@ -26,7 +26,8 @@
     left to tools outside the game.
 
     The header's score, ticks and actions, and the world, could all be had by replaying the
-    proof; they are saved so that loading is instant. Loading checks that the counts match the
+    proof; they are saved so that loading is instant. The time played is the player's, not the
+    world's: it is not part of the proof. Loading checks that the counts match the
     log, and that both snapshots decode.
 
     A file is written to a temporary file beside it first (a dot, its name and ".tmp"), which
@@ -34,7 +35,7 @@
 */
 
 /// the version of the world file format
-constexpr uint32_t SAVE_VERSION = 1;
+constexpr uint32_t SAVE_VERSION = 2;     // 2: the time played
 
 
 /**

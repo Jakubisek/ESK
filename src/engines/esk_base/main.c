@@ -9,7 +9,8 @@
     saves and quits, Ctrl+S saves, Ctrl+C quits without saving.
 
     The loop runs in slots of SLOT_MS (see game.h): it waits out each slot reading keys, then
-    gives the game the slot's input and draws the frame. At most one move waits for the next
+    gives the game the slot's input and draws the frame. The time played counts the slots run,
+    by the clock (so a paused game, or one that could not go on, does not count). At most one move waits for the next
     slot; keys beyond it are dropped, so holding a key never queues up moves. A slot that ends
     late (a slow tick, a slow terminal) is not made up for: the next one starts from now.
 
@@ -201,7 +202,7 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    int64_t slot_end = clock_ms() + SLOT_MS;
+    int64_t slot_end = clock_ms() + SLOT_MS, counted = clock_ms();
     while (s.running) {
         for (int64_t left = slot_end - clock_ms(); left > 0 && s.running; left = slot_end - clock_ms()) {
             int k = render_key((int)left);
@@ -210,7 +211,11 @@ int main(int argc, char **argv)
         if (!s.running) break;
         int64_t now = clock_ms();
         slot_end = slot_end + SLOT_MS > now ? slot_end + SLOT_MS : now + SLOT_MS;
-        if (!s.paused && !s.broken) slot(&s);
+        if (!s.paused && !s.broken) {
+            slot(&s);
+            s.game.played_ms += (uint64_t)(clock_ms() - counted);
+        }
+        counted = clock_ms();
         draw(&s);
     }
 
