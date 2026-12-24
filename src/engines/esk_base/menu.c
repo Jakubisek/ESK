@@ -21,6 +21,7 @@ typedef enum {
 */
 typedef enum {
     FIELD_NAME,
+    FIELD_MODE,
     FIELD_BACKGROUND,
     FIELD_BORDER,
     FIELD_CREATE,
@@ -31,6 +32,19 @@ static const char *const ITEM_TEXT[ITEM_COUNT] = {
     [ITEM_RESUME] = "resume world", [ITEM_NEW] = "new world", [ITEM_LOAD] = "load world",
     [ITEM_EXPORT] = "export as text", [ITEM_HELP] = "help", [ITEM_QUIT] = "quit esk",
 };
+
+/*
+    What each mode is, under its row on the new world screen.
+*/
+static const char *const MODE_DESCRIPTIONS[MODE_COUNT] = {
+    [MODE_FREEPLAY] = "The game: every score block destroyed, by you or by the world, scores 1000. A generator you "
+                      "pull away from matter leaves matter behind, as a generator does in a tick.",
+    [MODE_CREATIVE] = "For building and testing machines: no score is kept, but the statistics (Tab) still measure "
+                      "the score the world makes. A generator you pull away from any tile leaves a copy of it.",
+};
+
+// the mode names on the new world screen
+static const char *const MODE_VALUES[MODE_COUNT] = { [MODE_FREEPLAY] = "freeplay", [MODE_CREATIVE] = "creative" };
 
 // the size of a new world, as a power of two
 // TODO: the small looping test world; the game's default size is 2^16
@@ -163,6 +177,12 @@ static menu_action_t key_new(menu_t *menu, int key)
             if (key == RKEY_BACKSPACE && menu->name_len > 0) menu->name[--menu->name_len] = '\0';
             if (key == RKEY_ENTER) menu->selected = FIELD_CREATE;
             break;
+        case FIELD_MODE:      // left goes back through the modes, right and Enter forward
+            if (change) {
+                int by = key == RKEY_LEFT ? MODE_COUNT - 1 : 1;
+                menu->settings.mode = (game_mode_t)((menu->settings.mode + by) % MODE_COUNT);
+            }
+            break;
         case FIELD_BACKGROUND:
             if (change) menu->settings.background = menu->settings.background == T_EMPTY ? T_MATTER : T_EMPTY;
             break;
@@ -269,6 +289,8 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             view->title = "New world";
             view->subtitle = "a world of its own, saved here as NAME.esk";
             rows[FIELD_NAME] = (menu_row_t){ .text = "name", .input = menu->name };
+            rows[FIELD_MODE] = (menu_row_t){ .text = "mode", .right = MODE_VALUES[menu->settings.mode],
+                                             .detail = MODE_DESCRIPTIONS[menu->settings.mode] };
             rows[FIELD_BACKGROUND] = (menu_row_t){ .text = "background", .right = menu->settings.background == T_MATTER ? "matter" : "empty" };
             rows[FIELD_BORDER] = (menu_row_t){ .text = "border", .right = menu->settings.border ? "on" : "off" };
             rows[FIELD_CREATE] = (menu_row_t){ .text = "create" };

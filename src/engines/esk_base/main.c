@@ -21,8 +21,6 @@
     by the clock (so the time in the menu, or in a world that could not go on, does not count). At most one move waits for the next
     slot; keys beyond it are dropped, so holding a key never queues up moves. A slot that ends
     late (a slow tick, a slow terminal) is not made up for: the next one starts from now.
-
-    TODO: a new world is always freeplay; the choice of mode comes with the new world menu
 */
 #include <stdio.h>
 #include <stdlib.h>

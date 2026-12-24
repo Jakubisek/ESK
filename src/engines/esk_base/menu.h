@@ -14,7 +14,8 @@
 
     - The top: resume the world, new world, load world, export as text (a saved world only: a
       text world is saved as text anyway), help, quit (saving the world first).
-    - New world: its name, its background (empty or matter) and its border (on or off).
+    - New world: its name, its mode (with what the mode is under it), its background (empty
+      or matter) and its border (on or off).
     - Load world: the world saves and text worlds of the current directory.
     - Help: what the keys do.
 
