@@ -39,6 +39,29 @@ constexpr uint32_t SAVE_VERSION = 2;     // 2: the time played
 
 
 /**
+ * Writes a file safely: to a temporary file beside it first, which then replaces it.
+ *
+ * @param path the file
+ * @param bytes what to write
+ * @param len how much
+ * @return true on success
+ */
+bool file_write(const char *path, const void *bytes, size_t len);
+
+
+/**
+ * Reads a whole file. The bytes are followed by a 0 (not counted in `len`), so text can be
+ * read as a string.
+ *
+ * @param path the file
+ * @param out receives the bytes, which the caller frees
+ * @param len receives their number
+ * @return true on success, false if the file could not be opened or read, or memory ran out
+ */
+bool file_read(const char *path, uint8_t **out, size_t *len);
+
+
+/**
  * Saves a game to a file.
  *
  * @param game the game

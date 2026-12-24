@@ -128,21 +128,14 @@ bool game_to_bytes(const game_t *game, uint8_t **out, size_t *len)
     The temporary file is written in full and closed before it replaces the file, so the file
     is always either the last good save or the new one.
 */
-const char *game_save(const game_t *game, const char *path)
+bool file_write(const char *path, const void *bytes, size_t len)
 {
-    uint8_t *bytes;
-    size_t len;
-    if (!game_to_bytes(game, &bytes, &len)) return "not enough memory to save";
-
     // the temporary file: a dot before the file's own name, in the same directory
     const char *name = strrchr(path, '/');
     name = name ? name + 1 : path;
     size_t dir_len = (size_t)(name - path);
     char *tmp = malloc(strlen(path) + 6);
-    if (tmp == nullptr) {
-        free(bytes);
-        return "not enough memory to save";
-    }
+    if (tmp == nullptr) return false;
     sprintf(tmp, "%.*s.%s.tmp", (int)dir_len, path, name);
 
     FILE *f = fopen(tmp, "wb");
@@ -151,8 +144,18 @@ const char *game_save(const game_t *game, const char *path)
     bool replaced = written && rename(tmp, path) == 0;
     if (!replaced) remove(tmp);
     free(tmp);
+    return replaced;
+}
+
+
+const char *game_save(const game_t *game, const char *path)
+{
+    uint8_t *bytes;
+    size_t len;
+    if (!game_to_bytes(game, &bytes, &len)) return "not enough memory to save";
+    bool written = file_write(path, bytes, len);
     free(bytes);
-    return replaced ? nullptr : "the world could not be written";
+    return written ? nullptr : "the world could not be written";
 }
 
 
@@ -292,31 +295,47 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
 }
 
 
-const char *game_load(game_t *game, const char *path)
+bool file_read(const char *path, uint8_t **out, size_t *len)
 {
-    *game = (game_t){ 0 };
     FILE *f = fopen(path, "rb");
-    if (f == nullptr) return "the world file could not be opened";
+    if (f == nullptr) return false;
     uint8_t *bytes = nullptr;
-    size_t len = 0, cap = 0;
+    size_t got_all = 0, cap = 0;
     bool ok = true;
     while (ok) {
-        if (len == cap) {
+        if (got_all == cap) {
             cap = cap ? 2 * cap : 65536;
-            uint8_t *grown = realloc(bytes, cap);
+            uint8_t *grown = realloc(bytes, cap + 1);
             if (grown == nullptr) {
                 ok = false;
                 break;
             }
             bytes = grown;
         }
-        size_t got = fread(bytes + len, 1, cap - len, f);
-        len += got;
+        size_t got = fread(bytes + got_all, 1, cap - got_all, f);
+        got_all += got;
         if (got == 0) break;
     }
     if (ferror(f)) ok = false;
     fclose(f);
-    const char *error = ok ? game_from_bytes(game, bytes, len) : "the world file could not be read";
+    if (!ok) {
+        free(bytes);
+        return false;
+    }
+    bytes[got_all] = 0;         // there is always room for it: text can be read as a string
+    *out = bytes;
+    *len = got_all;
+    return true;
+}
+
+
+const char *game_load(game_t *game, const char *path)
+{
+    *game = (game_t){ 0 };
+    uint8_t *bytes;
+    size_t len;
+    if (!file_read(path, &bytes, &len)) return "the world file could not be read";
+    const char *error = game_from_bytes(game, bytes, len);
     free(bytes);
     return error;
 }
