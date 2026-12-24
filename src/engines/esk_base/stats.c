@@ -1,6 +1,7 @@
 #include "engines/esk_base/stats.h"
 #include "engines/common/clock.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -111,7 +112,7 @@ static void details(const stats_t *stats, const game_t *game, status_t *status)
     qsort(sorted, stats->count, sizeof *sorted, compare_u64);
     uint64_t last = stats->tick_ns[(stats->next + STATS_WINDOW - 1) % STATS_WINDOW];
     status_add(status, STYLE_TEXT, "tick: mean %.3f ms, median %.3f, slowest %.3f, last %.3f",
-               (double)total / (double)stats->count / 1e6, (double)sorted[stats->count / 2] / 1e6,
+               (double)total / (double)stats->count / 1e6, (double)sorted[(size_t)(stats->count / 2)] / 1e6,
                (double)sorted[stats->count - 1] / 1e6, (double)last / 1e6);
     status_add(status, STYLE_DIM, " (%zu ticks)", stats->count);
     status_add(status, STYLE_TEXT, "    ticks %llu, moves %llu", (unsigned long long)game->log.ticks,
