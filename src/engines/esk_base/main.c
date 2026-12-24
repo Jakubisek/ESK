@@ -5,9 +5,9 @@
 
     WORLD is a world save (.esk; a missing one is a new world with the default settings, saved
     there on the first save) or a text world (.txt, in the standard notation: played as
-    creative, in a large borderless world, and saved back into the same text file). Without
-    WORLD the game starts in the menu, with no world loaded. The menu offers the world saves
-    and text worlds of the current directory, and saves new worlds there.
+    creative, in a large borderless world, and saved back into the same text file). The game's
+    world files lie next to its executable (see worlds.h): the menu offers the world saves and
+    text worlds there, and saves new worlds there.
 
     Keys: w a s d or the arrows move (step, push, pull), f fast-forward, 1 2 3 the speed (slow,
     normal, fast; also the mouse wheel), Tab cycles the status lines (the game line, the game
@@ -684,7 +684,13 @@ int main(int argc, char **argv)
     s.view = VIEW_GAME;
     s.running = true;
     legend_init(&s.legend);
-    if (argc == 2 && !open_world(&s, argv[1])) return EXIT_FAILURE;
+    char file[FILE_MAX + 1];        // one more, so a name too long is still seen as one by open_world()
+    const char *moved = worlds_enter(argv[0], argc == 2 ? argv[1] : nullptr, file, sizeof file);
+    if (moved != nullptr) {
+        fprintf(stderr, "esk_base: %s\n", moved);
+        return EXIT_FAILURE;
+    }
+    if (argc == 2 && !open_world(&s, file)) return EXIT_FAILURE;
     if (!s.loaded) menu_open(&s.menu);
     const char *error = render_open();
     if (error != nullptr) {

@@ -143,7 +143,7 @@ static menu_action_t key_top(menu_t *menu, int key, const menu_session_t *sessio
             menu->settings = (new_world_t){ .mode = MODE_FREEPLAY, .side_bits = NEW_WORLD_BITS, .background = T_EMPTY };
             return ACTION_NONE;
         case ITEM_LOAD:
-            if (!worlds_list(&menu->files)) menu_message(menu, "the current directory could not be read");
+            if (!worlds_list(&menu->files)) menu_message(menu, "the game's directory could not be read");
             else if (menu->files.count == 0) menu_message(menu, "no worlds here (.esk or .txt files)");
             else go(menu, MENU_LOAD);
             return ACTION_NONE;

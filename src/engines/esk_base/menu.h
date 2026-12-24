@@ -16,7 +16,8 @@
       world only: a text world is saved as text anyway), help, quit (saving the world first).
     - New world: its name, its mode (with what the mode is under it), its background (empty
       or matter) and its border (on or off).
-    - Load world: the world saves and text worlds of the current directory.
+    - Load world: the world saves and text worlds of the game's directory (next to its
+      executable, see worlds.h).
     - Help: what the keys do.
     - A confirmation (menu_confirm()): a choice the player is asked about, opened by main.c
       over the menu or straight from the world.

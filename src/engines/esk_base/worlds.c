@@ -1,11 +1,63 @@
-#define _POSIX_C_SOURCE 200809L     // opendir(), readdir(), strdup()
+#define _DEFAULT_SOURCE             // opendir(), readdir(), strdup(), readlink(), realpath()
 
 #include "engines/esk_base/worlds.h"
 
 #include <dirent.h>
+#include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
+
+// cuts a path to its directory ("." for a bare name, "/" for a file in the root)
+static void cut_to_directory(char *path)
+{
+    char *slash = strrchr(path, '/');
+    if (slash == nullptr) strcpy(path, ".");
+    else if (slash == path) path[1] = '\0';
+    else *slash = '\0';
+}
+
+
+/*
+    The file is made absolute before the move (from the directory the game started in), and
+    shortened to its name after it if its directory turns out to be the game's (compared as
+    real paths, so links and ".." do not matter).
+*/
+const char *worlds_enter(const char *argv0, const char *file, char *out, size_t size)
+{
+    if (file != nullptr) snprintf(out, size, "%s", file);
+    char dir[PATH_MAX];
+    ssize_t len = readlink("/proc/self/exe", dir, sizeof dir - 1);
+    if (len > 0) {
+        dir[len] = '\0';
+    } else if (argv0 != nullptr && strchr(argv0, '/') != nullptr && strlen(argv0) < sizeof dir) {
+        strcpy(dir, argv0);
+    } else {
+        return nullptr;     // run from the PATH, without procfs: the current directory it is
+    }
+    cut_to_directory(dir);
+
+    char absolute[PATH_MAX];
+    if (file != nullptr) {
+        char cwd[PATH_MAX];
+        if (file[0] == '/') snprintf(absolute, sizeof absolute, "%s", file);
+        else if (getcwd(cwd, sizeof cwd) == nullptr) return "the current directory could not be found";
+        else if (snprintf(absolute, sizeof absolute, "%s/%s", cwd, file) >= (int)sizeof absolute) return "the path is too long";
+    }
+    if (chdir(dir) != 0) return "the game's directory could not be entered";
+    if (file == nullptr) return nullptr;
+
+    char file_dir[PATH_MAX], real_file_dir[PATH_MAX], real_dir[PATH_MAX];
+    snprintf(file_dir, sizeof file_dir, "%s", absolute);
+    cut_to_directory(file_dir);
+    bool here = realpath(file_dir, real_file_dir) != nullptr && realpath(".", real_dir) != nullptr
+                && strcmp(real_file_dir, real_dir) == 0;
+    const char *name = strrchr(absolute, '/') + 1;      // absolute: it has a slash
+    snprintf(out, size, "%s", here ? name : absolute);
+    return nullptr;
+}
 
 bool worlds_has_extension(const char *name, const char *extension)
 {

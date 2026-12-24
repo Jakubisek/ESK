@@ -6,7 +6,9 @@
 /**
     @file
     The world files the base game offers: every world save (.esk) and text world (.txt) in the
-    current directory, where new worlds are saved too.
+    game's directory (the one its executable lies in), where new worlds are saved too. The game
+    moves there when it starts (worlds_enter()), so its world files are named as they are in
+    it; the rest of this file speaks of the current directory, which that makes it.
 */
 
 /// the extension of a world save
@@ -21,6 +23,23 @@ typedef struct {
     char **names;
     size_t count;
 } world_list_t;
+
+
+/**
+ * Moves to the directory the executable lies in: found through /proc/self/exe (Linux), or
+ * argv[0] if it holds a slash; otherwise (run from the PATH, without procfs) the current
+ * directory stays. A file named on the command line (relative to the directory the game was
+ * started in) is named again so it still names the same file there: by its name alone if it
+ * lies in the game's directory, otherwise by its full path.
+ *
+ * @param argv0 argv[0]
+ * @param file the file named on the command line, or nullptr
+ * @param out receives it as named in the game's directory (if `file` is not nullptr)
+ * @param size room in `out`
+ * @return nullptr on success, otherwise why it failed (the current directory then stays, and
+ *         `out` is the file as given)
+ */
+const char *worlds_enter(const char *argv0, const char *file, char *out, size_t size);
 
 
 /**
