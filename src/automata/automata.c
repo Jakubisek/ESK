@@ -274,6 +274,36 @@ setup_t automata_setup(const automata_t *a)
 }
 
 
+// a wrapped difference as a signed number, in a world 2^side_bits wide
+static int64_t signed_offset(coord_t from, coord_t to, uint8_t side_bits)
+{
+    uint64_t side = (uint64_t)1 << side_bits, d = ((uint64_t)to - from) & (side - 1);
+    return d >= side / 2 ? (int64_t)d - (int64_t)side : (int64_t)d;
+}
+
+
+void automata_bounds(const automata_t *a, pos_t *corner, size_t *w, size_t *h)
+{
+    const world_t *world = &a->world;
+    pos_t player = world->player;
+    int64_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    world_cursor_t cursor = { 0 };
+    pos_t pos;
+    tile_t tile;
+    while (world_next(world, &cursor, &pos, &tile)) {
+        int64_t dx = signed_offset(player.x, pos.x, world->setup.side_bits);
+        int64_t dy = signed_offset(player.y, pos.y, world->setup.side_bits);
+        if (dx < x0) x0 = dx;
+        if (dx > x1) x1 = dx;
+        if (dy < y0) y0 = dy;
+        if (dy > y1) y1 = dy;
+    }
+    *corner = world_wrap(world, (pos_t){ player.x + (coord_t)x0, player.y + (coord_t)y0 });
+    *w = (size_t)(x1 - x0 + 1);
+    *h = (size_t)(y1 - y0 + 1);
+}
+
+
 void automata_stats(const automata_t *a, automata_stats_t *stats)
 {
     *stats = (automata_stats_t){ .memory = automata_memory(a) };

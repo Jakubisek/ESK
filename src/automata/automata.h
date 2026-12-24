@@ -102,6 +102,19 @@ step_status_t automata_step_world(automata_t *a, uint64_t max_spawns, events_t *
 tile_t automata_get(const automata_t *a, pos_t p);
 void automata_read_rect(const automata_t *a, pos_t corner, size_t w, size_t h, tile_t *out);
 pos_t automata_player(const automata_t *a);
+
+/**
+ * The smallest rectangle that holds every cell differing from the background (the player at
+ * least), for writing the world out. It is measured around the player, as signed offsets
+ * from it, so a world that wraps is not cut at its seam (as long as its tiles lie within half
+ * the world's side of the player).
+ *
+ * @param a the automata
+ * @param corner receives the rectangle's top left cell
+ * @param w receives its width
+ * @param h receives its height
+ */
+void automata_bounds(const automata_t *a, pos_t *corner, size_t *w, size_t *h);
 bool automata_grab(const automata_t *a, pos_t *at);
 uint64_t automata_count(const automata_t *a, tile_t t);
 uint64_t automata_hash(const automata_t *a);

@@ -427,6 +427,39 @@ static void test_grab_and_failure(void)
 }
 
 
+/*
+    The bounds: the smallest rectangle around every tile, the player included; measured around
+    the player, so tiles across the seam of a small world are not torn apart.
+*/
+static void test_bounds(void)
+{
+    setup_t setup = { .origin = { 10, 10 }, .border = 0, .side_bits = 16, .background = T_EMPTY };
+    automata_t *a = create(setup, "M....\n..@..\n....N\n");
+    pos_t corner;
+    size_t w, h;
+    if (a == nullptr) {
+        check(false, "a world");
+        return;
+    }
+    automata_bounds(a, &corner, &w, &h);
+    check(corner.x == 8 && corner.y == 9 && w == 5 && h == 3, "the bounds hold every tile and the player");
+    automata_free(a);
+
+    // a small world: the player steps left across its seam, away from the tile
+    setup = (setup_t){ .origin = { 0, 3 }, .border = 0, .side_bits = 5, .background = T_EMPTY };
+    a = create(setup, "@.M\n");
+    events_t e;
+    if (a == nullptr || automata_step_action(a, DIR_LEFT, RULES_NORMAL, UINT64_MAX, &e) != STEP_OK) {
+        check(false, "a small world");
+        automata_free(a);
+        return;
+    }
+    automata_bounds(a, &corner, &w, &h);
+    check(corner.x == 31 && corner.y == 3 && w == 4 && h == 1, "across the seam, measured from the player");
+    automata_free(a);
+}
+
+
 int main(void)
 {
     test_placement();
@@ -441,6 +474,7 @@ int main(void)
     test_event_log();
     test_step_world();
     test_grab_and_failure();
+    test_bounds();
 
     if (failures > 0) {
         fprintf(stderr, "automata: %zu of %zu checks FAILED\n", failures, checks);
