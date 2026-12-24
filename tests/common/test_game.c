@@ -210,6 +210,50 @@ static void test_proof_and_recovery(void)
 }
 
 
+// a branch from a past state: the log cut there, and a game that goes on as any other
+static void test_branch(void)
+{
+    game_t game, branch;
+    if (!game_new(&game, &SMALL_WORLD)) {
+        check(false, "a new game");
+        return;
+    }
+    game.speed = SPEED_FAST;
+    bool ok = play(&game, 2000, 11);
+    uint64_t steps = (game.log.ticks + game.log.actions) / 2, score = 0;
+
+    // the state after half the steps, replayed from the start
+    automata_t *a = automata_decode(game.start, game.start_len, GAME_CACHE);
+    log_cursor_t cursor = { 0 };
+    step_t step;
+    events_t events;
+    for (uint64_t i = 0; ok && a != nullptr && i < steps && log_next(&game.log, &cursor, &step); i++) {
+        ok = game_apply(a, game.mode, step, &events, &score) == STEP_OK;
+    }
+    step_log_t half;
+    uint64_t hash = 0, replayed_score = 0;
+    ok = ok && a != nullptr && log_copy(&half, &game.log, steps);
+    ok = ok && game_replay(game.start, game.start_len, game.mode, &half, &hash, &replayed_score);
+    log_free(&half);
+    check(ok && automata_hash(a) == hash && score == replayed_score, "a past state, replayed with game_apply()");
+
+    if (!ok) {              // game_branch() takes the world over, so it is freed here only if never handed over
+        automata_free(a);
+        game_free(&game);
+        return;
+    }
+    check(game_branch(&branch, &game, steps, a, score) && branch.log.ticks + branch.log.actions == steps
+          && branch.score == score && branch.speed == game.speed && branch.checkpoint_steps == steps
+          && game.log.ticks + game.log.actions > steps, "the branch's log ends there, and the original keeps its own");
+    check(play(&branch, 500, 12) && game_replay(branch.start, branch.start_len, branch.mode, &branch.log, &hash, &replayed_score)
+          && hash == automata_hash(branch.automata) && replayed_score == branch.score, "the branch goes on, and its proof replays");
+    uint64_t before = automata_hash(branch.automata);
+    check(game_recover(&branch) && automata_hash(branch.automata) == before, "and it is rebuilt from its own checkpoint");
+    game_free(&branch);
+    game_free(&game);
+}
+
+
 // saving and loading: everything comes back, and the loaded game goes on as the original
 static void test_save_load(void)
 {
@@ -282,6 +326,7 @@ int main(void)
     test_slots();
     test_score();
     test_proof_and_recovery();
+    test_branch();
     test_save_load();
 
     if (failures > 0) {

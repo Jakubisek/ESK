@@ -179,6 +179,36 @@ step_status_t game_slot(game_t *game, input_t input, slot_result_t *result);
 
 
 /**
+ * One step on any automata, under the rules of a mode, as the game takes it: for replaying a
+ * game's steps on a world of its own (when seeking back through its proof, see rewind.h).
+ *
+ * @param a the automata
+ * @param mode the mode of play
+ * @param step the step
+ * @param events receives the step's events
+ * @param score the score, which the step adds to
+ * @return as automata_step_world() and automata_step_action() return
+ */
+step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t *events, uint64_t *score);
+
+
+/**
+ * A game that goes on from a past state of another: the same start, mode, speed and time
+ * played, its log cut after that state's steps. The world is that state, calculated by the
+ * caller (replayed from the start or from a snapshot with game_apply()), and the new game
+ * takes it over: it is the game's world from then on, and its first checkpoint.
+ *
+ * @param out the game to fill (its previous contents are ignored)
+ * @param game the game it branches from (left as it was)
+ * @param steps the steps of the past state (at most all of the game's)
+ * @param world the world after those steps; taken over, even on failure (it is then freed)
+ * @param score the score after those steps
+ * @return true on success, false if memory ran out (the new game is then empty)
+ */
+bool game_branch(game_t *out, const game_t *game, uint64_t steps, automata_t *world, uint64_t score);
+
+
+/**
  * Rebuilds the world from the last checkpoint and the steps logged since, after a failed
  * step left it unusable. game_slot() does it on its own; it is public for the tests.
  *

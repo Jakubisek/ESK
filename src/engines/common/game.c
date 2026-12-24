@@ -29,7 +29,7 @@ static uint64_t score_of(game_mode_t mode, const events_t *events)
     One step on an automata, with the rules of the mode. Spawns are not limited yet (there is
     no economy): every tick may spawn as much as its generators want.
 */
-static step_status_t apply(automata_t *a, game_mode_t mode, step_t step, events_t *events, uint64_t *score)
+step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t *events, uint64_t *score)
 {
     step_status_t status = step.tick ? automata_step_world(a, UINT64_MAX, events)
                                      : automata_step_action(a, step.dir, mode == MODE_CREATIVE ? RULES_CREATIVE : RULES_NORMAL,
@@ -62,7 +62,7 @@ static step_status_t replay_from(automata_t *a, game_mode_t mode, const step_log
     step_t step;
     events_t events;
     while (log_next(log, &cursor, &step)) {
-        step_status_t status = apply(a, mode, step, &events, score);
+        step_status_t status = game_apply(a, mode, step, &events, score);
         if (status != STEP_OK) return status;
     }
     return STEP_OK;
@@ -103,10 +103,10 @@ void game_set_phase_hook(game_t *game, phase_hook_t hook, void *context)
 static step_status_t step_game(game_t *game, step_t step, events_t *events)
 {
     if (!log_reserve(&game->log)) return STEP_OUT_OF_MEMORY;
-    step_status_t status = apply(game->automata, game->mode, step, events, &game->score);
+    step_status_t status = game_apply(game->automata, game->mode, step, events, &game->score);
     if (status != STEP_OK) {
         if (!game_recover(game)) return STEP_OUT_OF_MEMORY;
-        status = apply(game->automata, game->mode, step, events, &game->score);
+        status = game_apply(game->automata, game->mode, step, events, &game->score);
         if (status != STEP_OK) return status;
     }
     if (step.tick) log_tick(&game->log);
@@ -185,6 +185,31 @@ bool game_new(game_t *game, const new_world_t *settings)
     setup_t setup = { .origin = { middle, middle }, .border = settings->border ? NEW_WORLD_BORDER : 0,
                       .side_bits = settings->side_bits, .background = settings->background };
     return game_from_start(game, settings->mode, setup, 5, 5, tiles);
+}
+
+
+/*
+    The new game shares nothing with the old one: the start, the log's first steps and a
+    checkpoint of the world are copies of their own.
+*/
+bool game_branch(game_t *out, const game_t *game, uint64_t steps, automata_t *world, uint64_t score)
+{
+    *out = (game_t){ .automata = world, .mode = game->mode, .speed = game->speed, .score = score,
+                     .played_ms = game->played_ms, .phase_hook = game->phase_hook, .hook_context = game->hook_context };
+    out->start = malloc(game->start_len);
+    if (out->start == nullptr || !log_copy(&out->log, &game->log, steps)) {
+        game_free(out);
+        return false;
+    }
+    memcpy(out->start, game->start, game->start_len);
+    out->start_len = game->start_len;
+    take_checkpoint(out);
+    if (out->checkpoint == nullptr) {
+        game_free(out);
+        return false;
+    }
+    automata_set_phase_hook(world, game->phase_hook, game->hook_context);
+    return true;
 }
 
 
