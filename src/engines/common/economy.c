@@ -60,9 +60,12 @@ uint64_t economy_matter_cost(const play_state_t *state, uint64_t blocks)
 }
 
 
+// saturating: in a large world of matter the count would not fit
 uint64_t economy_next_cost_at(const play_state_t *state, uint64_t blocks)
 {
-    return economy_matter_cost(state, blocks) * economy_capacity(state) + 1;
+    uint64_t cost = economy_matter_cost(state, blocks), capacity = economy_capacity(state);
+    if (cost > (UINT64_MAX - 1) / capacity) return UINT64_MAX;
+    return cost * capacity + 1;
 }
 
 

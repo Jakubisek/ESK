@@ -71,6 +71,7 @@ static void test_rules(void)
     check(economy_matter_cost(&state, 0) == 1 && economy_matter_cost(&state, 50) == 1 && economy_matter_cost(&state, 51) == 2
           && economy_matter_cost(&state, 101) == 3 && economy_next_cost_at(&state, 60) == 101,
           "matter costs 1 up to 50 blocks, 2 from 51, 3 from 101");
+    check(economy_next_cost_at(&state, UINT64_MAX) == UINT64_MAX, "the count it gets dearer at saturates");
     state.levels[UPGRADE_CAPACITY] = 1;
     check(economy_matter_cost(&state, 70) == 1 && economy_matter_cost(&state, 71) == 2, "a capacity level: 20 blocks more");
     state.levels[UPGRADE_REWARD_PLAYER] = 2;
