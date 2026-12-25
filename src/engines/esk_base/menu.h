@@ -12,9 +12,9 @@
     stands still while the menu is open. The menu only says what was chosen (menu_action_t);
     main.c does it, and tells the menu how it went (menu_message()).
 
-    - The top: resume the world, rewind it, upgrades (with an economy), new world, load world,
-      export as text (a saved world only: a text world is saved as text anyway), help, quit
-      (saving the world first).
+    - The top: continue (back to the world), rewind it, upgrades (with an economy), new world,
+      load world, export as text (a saved world only: a text world is saved as text anyway),
+      help, quit (saving the world first).
     - Upgrades: each with the price of its next level and what it does; Enter buys.
     - New world: its name (offered as the default world's, while there is no such file), its mode (with what the mode is under it), its background (empty
       or matter) and its border (on or off).

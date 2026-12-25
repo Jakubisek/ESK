@@ -34,7 +34,7 @@ typedef enum {
 } field_t;
 
 static const char *const ITEM_TEXT[ITEM_COUNT] = {
-    [ITEM_RESUME] = "resume world", [ITEM_REWIND] = "rewind world", [ITEM_UPGRADES] = "upgrades", [ITEM_NEW] = "new world", [ITEM_LOAD] = "load world",
+    [ITEM_RESUME] = "continue", [ITEM_REWIND] = "rewind world", [ITEM_UPGRADES] = "upgrades", [ITEM_NEW] = "new world", [ITEM_LOAD] = "load world",
     [ITEM_EXPORT] = "export as text", [ITEM_HELP] = "help", [ITEM_QUIT] = "quit esk",
 };
 
