@@ -219,8 +219,9 @@ static menu_action_t create(menu_t *menu)
 
 /*
     The name is typed whenever its row is selected (so the arrows move between rows, not the
-    letters w and s); left and right change the other settings; Enter creates the world from
-    any row (a name that will not do selects the name, with a message).
+    letters w and s); left and right change the other settings. Enter creates the world only
+    on "create" (a name that will not do selects the name, with a message); anywhere else it
+    goes to "create", so a world is made by a second, deliberate Enter.
 */
 static menu_action_t key_new(menu_t *menu, int key)
 {
@@ -228,7 +229,11 @@ static menu_action_t key_new(menu_t *menu, int key)
         go(menu, MENU_TOP);
         return ACTION_NONE;
     }
-    if (key == RKEY_ENTER) return create(menu);
+    if (key == RKEY_ENTER) {
+        if (menu->selected == FIELD_CREATE) return create(menu);
+        menu->selected = FIELD_CREATE;
+        return ACTION_NONE;
+    }
     if (is_up(key)) move(menu, -1, FIELD_COUNT);
     if (is_down(key)) move(menu, 1, FIELD_COUNT);
     bool change = key == RKEY_LEFT || key == RKEY_RIGHT;
@@ -412,8 +417,9 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             rows[FIELD_BORDER] = (menu_row_t){ .text = "border", .right = menu->settings.border ? "on" : "off" };
             rows[FIELD_CREATE] = (menu_row_t){ .text = "create", .centered = true };
             view->count = FIELD_COUNT;
-            keys = menu->selected == FIELD_NAME ? "type the name   up/down: other settings   enter: create   esc: back"
-                                                : "left/right: change   enter: create   esc: back";
+            keys = menu->selected == FIELD_CREATE ? "enter: create the world   up/down: the settings   esc: back"
+                   : menu->selected == FIELD_NAME ? "type the name   up/down: other settings   enter: to create   esc: back"
+                                                  : "left/right: change   enter: to create   esc: back";
             break;
         case MENU_LOAD:
             view->title = "Load world";
