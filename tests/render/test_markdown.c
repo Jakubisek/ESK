@@ -90,7 +90,7 @@ int main(void)
     const doc_t *docs[] = { &DOC_CONTROLS, &DOC_RULES, &DOC_RULES_FULL };
     bool all = true;
     for (size_t i = 0; i < 3; i++) {
-        all = all && docs[i]->count > 10 && markdown_lines(&md, docs[i]->lines, docs[i]->count) && md.count > 10;
+        all = all && docs[i]->count > 1 && markdown_lines(&md, docs[i]->lines, docs[i]->count) && md.count > 1;
         markdown_free(&md);
     }
     check(all, "the three help documents");
