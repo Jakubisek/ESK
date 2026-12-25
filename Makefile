@@ -6,6 +6,11 @@
 #   make            build everything: the libraries, the engines (build/<mode>/esk_base) and the tests
 #   make test       build and run all tests
 #   make DEBUG=1    the same with sanitizers, debug info and assertions, in build/debug
+#   make release    the engines alone, as they are handed out: link-time optimized and
+#                   stripped, in build/package; then packed with the README into
+#                   build/esk-<version>/ and build/esk-<version>.tar.gz (the version from
+#                   git describe; worlds are kept next to the engines, so the folder is
+#                   the game)
 #   make test CHUNK_BITS=2
 #                   the tests with tiny chunks (2^2 x 2^2 cells), so nearly every
 #                   cell is next to a chunk boundary
@@ -29,10 +34,23 @@ STD     := c23
 CFLAGS  := -std=$(STD) -Wall -Wextra -Wpedantic -Isrc -MMD -MP
 
 
+ifeq ($(DEBUG)$(RELEASE),11)
+$(error DEBUG=1 and RELEASE=1 are two different builds: pick one)
+endif
+
 ifeq ($(DEBUG),1)
 BUILD   := build/debug
 CFLAGS  += -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
 LDFLAGS += -fsanitize=address,undefined
+else ifeq ($(RELEASE),1)
+# what `make release` builds: link-time optimization across the libraries, symbols stripped;
+# archives of LTO objects need the compiler's own ar (gcc-ar, or gcc-ar-14 for gcc-14)
+BUILD   := build/package
+CFLAGS  += -O2 -DNDEBUG -flto=auto
+LDFLAGS += -flto=auto -s
+ifneq ($(findstring gcc,$(CC)),)
+AR      := $(subst gcc,gcc-ar,$(CC))
+endif
 else
 BUILD   := build/release
 CFLAGS  += -O2 -DNDEBUG
@@ -116,10 +134,27 @@ $(BUILD)/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-.PHONY: all test crosscheck fuzz bench clean check-includes compile_commands.json
+.PHONY: all engines release test crosscheck fuzz bench clean check-includes compile_commands.json
 .DEFAULT_GOAL := all
 
 all: check-includes $(AUTOMATA_LIB) $(COMMON_LIB) $(RENDER_LIB) $(ENGINE_BINS) $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RUN_WORLD) $(BENCH)
+
+engines: check-includes $(ENGINE_BINS)
+
+# the version the package is named for: the last tag and the commits since, or the commit
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
+PACKAGE := build/esk-$(VERSION)
+
+release:
+ifeq ($(DEBUG),1)
+	@echo "release: a release is never a DEBUG=1 build"; exit 1
+endif
+	@$(MAKE) --no-print-directory RELEASE=1 engines
+	@rm -rf $(PACKAGE) $(PACKAGE).tar.gz
+	@mkdir -p $(PACKAGE)
+	@cp $(ENGINES:%=build/package/%) README.md $(PACKAGE)/
+	@tar -C build -czf $(PACKAGE).tar.gz esk-$(VERSION)
+	@echo "packed $(PACKAGE)/ and $(PACKAGE).tar.gz: $(ENGINES) and README.md"
 
 test: check-includes $(AUTOMATA_TESTS) $(COMMON_TESTS)
 	@for t in $(AUTOMATA_TESTS) $(COMMON_TESTS); do $$t || exit 1; done
