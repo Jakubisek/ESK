@@ -5,20 +5,28 @@
 
 /**
     @file
-    The step log: every step a world took since it was created, in order. A step is a
-    player's action (a direction) or a world tick. Nothing else changes a world, so the log and
-    the world it started from (the proof's start, see game.h) give back every later state.
-    Slots without input, the world's speed and fast-forward leave no trace: they only decide
-    when a tick happens, never what it does.
+    The step log: every step a game took since its world was created, in order. A step is a
+    player's action (a direction), a world tick, or a purchase (an upgrade bought with score).
+    Nothing else changes a game, so the log and the world it started from (the proof's start,
+    see game.h) give back every later state. Slots without input, the world's speed and
+    fast-forward leave no trace: they only decide when a tick happens, never what it does.
 
     The log is kept as tokens, which is also how it is saved (as varints):
     - 0 to 3: one action, in that direction (dir_t);
-    - 4 and more: a run of (token - 3) ticks with no action between them.
-    Most ticks have no action, so long idle stretches take a single token.
+    - 4 to 15: a purchase of the upgrade (token - 4) (upgrade_t, see game.h; the log takes
+      any of the 12, the game knows which exist);
+    - 16 and more: a run of (token - 15) ticks with no other step between them.
+    Most ticks have no action, so long idle stretches take a single token. Purchases are rare.
 */
 
+/// the token of a purchase of the first upgrade (the others follow it)
+constexpr uint64_t LOG_PURCHASE = 4;
+
 /// the first token of a run of ticks (a run of one tick)
-constexpr uint64_t LOG_RUN = 4;
+constexpr uint64_t LOG_RUN = 16;
+
+/// the upgrades a purchase token can name
+constexpr uint64_t LOG_PURCHASES = LOG_RUN - LOG_PURCHASE;
 
 /**
     The step log of one world.
@@ -29,14 +37,25 @@ typedef struct {
     size_t cap;
     uint64_t ticks;     ///< ticks in the log
     uint64_t actions;   ///< actions in the log
+    uint64_t purchases; ///< purchases in the log
 } step_log_t;
+
+/**
+    The kinds of steps.
+*/
+typedef enum : uint8_t {
+    KIND_ACTION,
+    KIND_TICK,
+    KIND_PURCHASE,
+} step_kind_t;
 
 /**
     One step, as the log hands it out.
 */
 typedef struct {
-    bool tick;          ///< a tick (true) or an action (false)
-    dir_t dir;          ///< the action's direction
+    step_kind_t kind;
+    dir_t dir;          ///< an action's direction
+    uint8_t upgrade;    ///< a purchase's upgrade (below LOG_PURCHASES)
 } step_t;
 
 /**
@@ -65,6 +84,32 @@ bool log_reserve(step_log_t *log);
  * @return true on success, false if memory ran out (the log is then unchanged)
  */
 bool log_action(step_log_t *log, dir_t dir);
+
+
+/**
+ * Appends a purchase.
+ * @param log the log
+ * @param upgrade the upgrade bought (below LOG_PURCHASES)
+ * @return true on success, false if memory ran out (the log is then unchanged)
+ */
+bool log_purchase(step_log_t *log, uint8_t upgrade);
+
+
+/**
+ * Appends a step of any kind (log_action(), log_tick() or log_purchase()).
+ * @param log the log
+ * @param step the step
+ * @return true on success, false if memory ran out (the log is then unchanged)
+ */
+bool log_step(step_log_t *log, step_t step);
+
+
+/**
+ * All the steps in the log.
+ * @param log the log
+ * @return its ticks, actions and purchases together
+ */
+uint64_t log_steps(const step_log_t *log);
 
 
 /**
@@ -114,7 +159,7 @@ bool log_copy(step_log_t *out, const step_log_t *log, uint64_t steps);
 
 /**
  * Takes a log from saved tokens, checking them: every token is valid (a direction, or a run
- * of at least one tick), and no run of ticks directly follows another (log_tick() would have
+ * of at least one tick, or a purchase), and no run of ticks directly follows another (log_tick() would have
  * merged them), so a log has exactly one form.
  *
  * @param log the log to fill (its previous contents are ignored)

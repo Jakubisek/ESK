@@ -1,5 +1,6 @@
 #include "engines/common/game.h"
 #include "automata/tiles.h"
+#include "engines/common/economy.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -27,13 +28,21 @@ static uint64_t score_of(game_mode_t mode, const events_t *events)
 
 /*
     One step on an automata, with the rules of the mode. Spawns are not limited yet (there is
-    no economy): every tick may spawn as much as its generators want.
+    no economy): every tick may spawn as much as its generators want. A purchase changes only
+    the state of play (and only if it can be paid: one that cannot changes nothing, though a
+    game never logs one).
 */
 step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t *events, play_state_t *state)
 {
-    step_status_t status = step.tick ? automata_step_world(a, UINT64_MAX, events)
-                                     : automata_step_action(a, step.dir, mode == MODE_CREATIVE ? RULES_CREATIVE : RULES_NORMAL,
-                                                            UINT64_MAX, events);
+    if (step.kind == KIND_PURCHASE) {
+        *events = (events_t){ 0 };
+        (void)economy_buy(state, mode, step.upgrade);
+        return STEP_OK;
+    }
+    step_status_t status = step.kind == KIND_TICK
+                               ? automata_step_world(a, UINT64_MAX, events)
+                               : automata_step_action(a, step.dir, mode == MODE_CREATIVE ? RULES_CREATIVE : RULES_NORMAL,
+                                                      UINT64_MAX, events);
     if (status == STEP_OK) state->score += score_of(mode, events);
     return status;
 }
@@ -48,7 +57,7 @@ static void take_checkpoint(game_t *game)
     free(game->checkpoint);
     game->checkpoint = bytes;
     game->checkpoint_len = len;
-    game->checkpoint_steps = game->log.ticks + game->log.actions;
+    game->checkpoint_steps = log_steps(&game->log);
     game->checkpoint_state = game->state;
 }
 
@@ -109,9 +118,8 @@ static step_status_t step_game(game_t *game, step_t step, events_t *events)
         status = game_apply(game->automata, game->mode, step, events, &game->state);
         if (status != STEP_OK) return status;
     }
-    if (step.tick) log_tick(&game->log);
-    else log_action(&game->log, step.dir);
-    if (game->log.ticks + game->log.actions - game->checkpoint_steps >= CHECKPOINT_STEPS) take_checkpoint(game);
+    log_step(&game->log, step);
+    if (log_steps(&game->log) - game->checkpoint_steps >= CHECKPOINT_STEPS) take_checkpoint(game);
     return STEP_OK;
 }
 
@@ -127,7 +135,7 @@ step_status_t game_slot(game_t *game, input_t input, slot_result_t *result)
     game->slots++;
     if (input >= INPUT_UP && input <= INPUT_RIGHT) {
         static const dir_t DIRS[] = { [INPUT_UP] = DIR_UP, [INPUT_DOWN] = DIR_DOWN, [INPUT_LEFT] = DIR_LEFT, [INPUT_RIGHT] = DIR_RIGHT };
-        step_status_t status = step_game(game, (step_t){ .tick = false, .dir = DIRS[input] }, &result->action);
+        step_status_t status = step_game(game, (step_t){ .kind = KIND_ACTION, .dir = DIRS[input] }, &result->action);
         if (status != STEP_OK) return status;
         result->acted = true;
     }
@@ -136,12 +144,28 @@ step_status_t game_slot(game_t *game, input_t input, slot_result_t *result)
     bool due = game->slots >= game_speed_slots(game->speed)
                || (game->forward && game->slots >= game_speed_slots(SPEED_FAST));
     if (!due) return STEP_OK;
-    step_status_t status = step_game(game, (step_t){ .tick = true }, &result->tick);
+    step_status_t status = step_game(game, (step_t){ .kind = KIND_TICK }, &result->tick);
     if (status != STEP_OK) return status;
     result->ticked = true;
     game->slots = 0;
     game->forward = false;
     return STEP_OK;
+}
+
+
+/*
+    A purchase is a step of its own, logged like any other, so the proof replays it. One that
+    cannot be paid is not taken, and not logged.
+*/
+step_status_t game_buy(game_t *game, upgrade_t upgrade, bool *bought)
+{
+    *bought = false;
+    play_state_t after = game->state;
+    if (!economy_buy(&after, game->mode, upgrade)) return STEP_OK;
+    events_t events;
+    step_status_t status = step_game(game, (step_t){ .kind = KIND_PURCHASE, .upgrade = upgrade }, &events);
+    *bought = status == STEP_OK;
+    return status;
 }
 
 

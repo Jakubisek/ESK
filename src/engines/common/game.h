@@ -57,8 +57,8 @@ typedef enum : uint8_t {
 } speed_t;
 
 /**
-    The upgrades score can buy. The values are logged in proofs: never change one.
-    TODO: nothing buys them yet, and they change nothing yet
+    The upgrades score can buy (see economy.h). The values are logged in proofs: never change
+    one.
 */
 typedef enum : uint8_t {
     UPGRADE_CAPACITY = 0,           ///< more blocks in the world before matter gets dearer
@@ -227,6 +227,19 @@ step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t 
  * @return true on success, false if memory ran out (the new game is then empty)
  */
 bool game_branch(game_t *out, const game_t *game, uint64_t steps, automata_t *world, const play_state_t *state);
+
+
+/**
+ * Buys an upgrade's next level with score (see economy.h), as a step of the game: logged, so
+ * its proof replays it. Nothing happens if it cannot be bought (no economy in the mode, the
+ * highest level, not enough score).
+ *
+ * @param game the game
+ * @param upgrade the upgrade
+ * @param bought receives whether it was bought
+ * @return STEP_OK, or why the step could not be logged (as game_slot())
+ */
+step_status_t game_buy(game_t *game, upgrade_t upgrade, bool *bought);
 
 
 /**

@@ -138,7 +138,7 @@ void rewind_free(rewind_t *r)
 
 uint64_t rewind_steps(const game_t *game)
 {
-    return game->log.ticks + game->log.actions;
+    return log_steps(&game->log);
 }
 
 
@@ -207,7 +207,7 @@ bool seek_run(seek_t *s, const game_t *game, rewind_t *r, uint64_t budget_ns)
             return false;
         }
         s->work_at++;
-        s->work_ticks += step.tick;
+        s->work_ticks += step.kind == KIND_TICK;
         int64_t now = clock_ns();
         s->since_ns += (uint64_t)(now - last);
         last = now;

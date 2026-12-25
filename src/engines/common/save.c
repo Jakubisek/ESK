@@ -91,11 +91,14 @@ bool game_to_bytes(const game_t *game, uint8_t **out, size_t *len)
     put_varint(&header, GAME_RULES);
     put_varint(&header, AUTOMATA_RULES);
     put_varint(&header, game->state.score);
+    for (size_t i = 0; i < UPGRADE_COUNT; i++) put_varint(&header, game->state.levels[i]);
     put_varint(&header, game->log.ticks);
     put_varint(&header, game->log.actions);
+    put_varint(&header, game->log.purchases);
     put_varint(&header, game->played_ms);
     put_byte(&header, game->mode);
     put_byte(&header, game->speed);
+    put_byte(&header, game->state.won);
     put_bytes(&world, snapshot, snapshot_len);
     put_varint(&proof, game->start_len);
     put_bytes(&proof, game->start, game->start_len);
@@ -246,12 +249,20 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
     if (file.failed) return "the world file is damaged";
 
     uint64_t game_rules = get_varint(&header), automata_rules = get_varint(&header);
-    uint64_t score = get_varint(&header), ticks = get_varint(&header), actions = get_varint(&header);
+    play_state_t state = { .score = get_varint(&header) };
+    bool levels_ok = true;
+    for (size_t i = 0; i < UPGRADE_COUNT; i++) {
+        uint64_t level = get_varint(&header);
+        levels_ok = levels_ok && level <= UINT32_MAX;
+        state.levels[i] = (uint32_t)level;
+    }
+    uint64_t ticks = get_varint(&header), actions = get_varint(&header), purchases = get_varint(&header);
     uint64_t played_ms = get_varint(&header);
-    uint8_t mode = get_byte(&header), speed = get_byte(&header);
-    if (header.failed || header.at != header.len || mode >= MODE_COUNT || speed >= SPEED_COUNT) {
+    uint8_t mode = get_byte(&header), speed = get_byte(&header), won = get_byte(&header);
+    if (header.failed || header.at != header.len || !levels_ok || mode >= MODE_COUNT || speed >= SPEED_COUNT || won > 1) {
         return "the world file is damaged";
     }
+    state.won = won;
     if (game_rules != GAME_RULES || automata_rules != AUTOMATA_RULES) return "a world made under other rules";
 
     uint64_t start_len = get_varint(&proof);
@@ -262,10 +273,14 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
     if (proof.failed || count > proof.len - proof.at) return "the world file is damaged";     // a token takes a byte at least
     uint64_t *tokens = malloc(((size_t)count + 1) * sizeof *tokens);
     if (tokens == nullptr) return "not enough memory to load the world";
-    for (uint64_t i = 0; i < count; i++) tokens[i] = get_varint(&proof);
-    bool log_ok = !proof.failed && proof.at == proof.len && log_from_tokens(&game->log, tokens, (size_t)count);
+    bool purchases_ok = true;           // only upgrades that exist are bought
+    for (uint64_t i = 0; i < count; i++) {
+        tokens[i] = get_varint(&proof);
+        purchases_ok = purchases_ok && (tokens[i] < LOG_PURCHASE + UPGRADE_COUNT || tokens[i] >= LOG_RUN);
+    }
+    bool log_ok = !proof.failed && proof.at == proof.len && purchases_ok && log_from_tokens(&game->log, tokens, (size_t)count);
     free(tokens);
-    if (!log_ok || game->log.ticks != ticks || game->log.actions != actions) {
+    if (!log_ok || game->log.ticks != ticks || game->log.actions != actions || game->log.purchases != purchases) {
         game_free(game);
         return "the world file is damaged";
     }
@@ -285,11 +300,11 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
     game->start_len = (size_t)start_len;
     memcpy(game->checkpoint, world.bytes, world.len);
     game->checkpoint_len = world.len;
-    game->checkpoint_steps = ticks + actions;
-    game->checkpoint_state.score = score;
+    game->checkpoint_steps = ticks + actions + purchases;
+    game->checkpoint_state = state;
     game->mode = mode;
     game->speed = speed;
-    game->state.score = score;
+    game->state = state;
     game->played_ms = played_ms;
     return nullptr;
 }

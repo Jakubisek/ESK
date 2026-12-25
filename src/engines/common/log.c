@@ -31,6 +31,32 @@ bool log_action(step_log_t *log, dir_t dir)
 }
 
 
+bool log_purchase(step_log_t *log, uint8_t upgrade)
+{
+    if (!grow(log)) return false;
+    log->tokens[log->count++] = LOG_PURCHASE + upgrade;
+    log->purchases++;
+    return true;
+}
+
+
+bool log_step(step_log_t *log, step_t step)
+{
+    switch (step.kind) {
+        case KIND_ACTION: return log_action(log, step.dir);
+        case KIND_TICK: return log_tick(log);
+        case KIND_PURCHASE: return log_purchase(log, step.upgrade);
+        default: return false;
+    }
+}
+
+
+uint64_t log_steps(const step_log_t *log)
+{
+    return log->ticks + log->actions + log->purchases;
+}
+
+
 bool log_tick(step_log_t *log)
 {
     if (log->count > 0 && log->tokens[log->count - 1] >= LOG_RUN) {
@@ -45,19 +71,20 @@ bool log_tick(step_log_t *log)
 
 
 /*
-    An action token is one step; a run token is as many steps as it has ticks, handed out one
-    by one (the cursor counts them in `into`).
+    An action or purchase token is one step; a run token is as many steps as it has ticks,
+    handed out one by one (the cursor counts them in `into`).
 */
 bool log_next(const step_log_t *log, log_cursor_t *cursor, step_t *step)
 {
     if (cursor->token >= log->count) return false;
     uint64_t token = log->tokens[cursor->token];
     if (token < LOG_RUN) {
-        *step = (step_t){ .tick = false, .dir = (dir_t)token };
+        if (token < LOG_PURCHASE) *step = (step_t){ .kind = KIND_ACTION, .dir = (dir_t)token };
+        else *step = (step_t){ .kind = KIND_PURCHASE, .upgrade = (uint8_t)(token - LOG_PURCHASE) };
         cursor->token++;
         return true;
     }
-    *step = (step_t){ .tick = true };
+    *step = (step_t){ .kind = KIND_TICK };
     if (++cursor->into == token - LOG_RUN + 1) {
         cursor->token++;
         cursor->into = 0;
@@ -104,6 +131,7 @@ bool log_copy(step_log_t *out, const step_log_t *log, uint64_t steps)
         }
         out->tokens[out->count++] = token;
         if (token >= LOG_RUN) out->ticks += length;
+        else if (token >= LOG_PURCHASE) out->purchases++;
         else out->actions++;
         steps -= length;
     }
@@ -118,12 +146,13 @@ bool log_from_tokens(step_log_t *log, const uint64_t *tokens, size_t count)
         uint64_t token = tokens[i];
         bool run = token >= LOG_RUN;
         bool after_run = i > 0 && tokens[i - 1] >= LOG_RUN;
-        if ((run && after_run) || (!run && token > DIR_RIGHT) || !grow(log)) {
+        if ((run && after_run) || !grow(log)) {
             log_free(log);
             return false;
         }
         log->tokens[log->count++] = token;
         if (run) log->ticks += token - LOG_RUN + 1;
+        else if (token >= LOG_PURCHASE) log->purchases++;
         else log->actions++;
     }
     return true;

@@ -8,6 +8,7 @@
 
 #include "automata/automata.h"
 #include "automata/tiles.h"
+#include "engines/common/economy.h"
 #include "engines/common/game.h"
 #include "engines/common/log.h"
 #include "engines/common/save.h"
@@ -61,24 +62,33 @@ static void test_log(void)
               && log_tick(&log);
     check(ok && log.count == 4 && log.tokens[0] == DIR_LEFT && log.tokens[1] == LOG_RUN + 2 && log.tokens[2] == DIR_UP
           && log.tokens[3] == LOG_RUN && log.ticks == 4 && log.actions == 2, "ticks without actions between them make one run");
+    check(log_purchase(&log, UPGRADE_REWARD_MACHINES) && log_tick(&log) && log.count == 6
+          && log.tokens[4] == LOG_PURCHASE + UPGRADE_REWARD_MACHINES && log.tokens[5] == LOG_RUN && log.purchases == 1
+          && log_steps(&log) == 8, "a purchase is a token of its own, and ends a run");
 
     log_cursor_t cursor = { 0 };
     step_t step;
     char walked[16] = { 0 };
-    for (int i = 0; log_next(&log, &cursor, &step) && i < 15; i++) walked[i] = step.tick ? 't' : "^v<>"[step.dir];
-    check(strcmp(walked, "<ttt^t") == 0, "a walk hands out every step in order");
+    for (int i = 0; log_next(&log, &cursor, &step) && i < 15; i++) {
+        walked[i] = step.kind == KIND_TICK ? 't' : step.kind == KIND_PURCHASE ? (char)('0' + step.upgrade) : "^v<>"[step.dir];
+    }
+    check(strcmp(walked, "<ttt^t2t") == 0, "a walk hands out every step in order");
     cursor = log_seek(&log, 2);
-    check(log_next(&log, &cursor, &step) && step.tick && log_next(&log, &cursor, &step) && step.tick
-          && log_next(&log, &cursor, &step) && !step.tick && step.dir == DIR_UP, "seeking can stop inside a run");
+    check(log_next(&log, &cursor, &step) && step.kind == KIND_TICK && log_next(&log, &cursor, &step) && step.kind == KIND_TICK
+          && log_next(&log, &cursor, &step) && step.kind == KIND_ACTION && step.dir == DIR_UP, "seeking can stop inside a run");
 
     step_log_t copy;
-    check(log_from_tokens(&copy, log.tokens, log.count) && copy.ticks == 4 && copy.actions == 2, "saved tokens are taken back");
+    check(log_from_tokens(&copy, log.tokens, log.count) && copy.ticks == 5 && copy.actions == 2 && copy.purchases == 1,
+          "saved tokens are taken back");
     log_free(&copy);
     check(log_copy(&copy, &log, 3) && copy.count == 2 && copy.tokens[1] == LOG_RUN + 1 && copy.ticks == 2 && copy.actions == 1,
           "a copy of the first steps cuts a run inside it");
     log_free(&copy);
+    check(log_copy(&copy, &log, 7) && copy.count == 5 && copy.purchases == 1 && copy.ticks == 4,
+          "a copy ending at a purchase");
+    log_free(&copy);
     check(log_copy(&copy, &log, 100) && copy.count == log.count && memcmp(copy.tokens, log.tokens, log.count * sizeof *log.tokens) == 0
-          && copy.ticks == 4 && copy.actions == 2, "a copy of more steps than there are is the whole log");
+          && copy.ticks == 5 && copy.actions == 2 && copy.purchases == 1, "a copy of more steps than there are is the whole log");
     log_free(&copy);
     check(log_copy(&copy, &log, 0) && copy.count == 0, "a copy of no steps is empty");
     log_free(&copy);
@@ -201,7 +211,7 @@ static void test_proof_and_recovery(void)
     play_state_t state;
     check(play(&game, 3000, 7) && game_replay(game.start, game.start_len, game.mode, &game.log, &hash, &state)
           && hash == automata_hash(game.automata) && play_state_equal(&state, &game.state), "the proof replays to the same world and score");
-    check(game.checkpoint_steps > 0 || game.log.ticks + game.log.actions < CHECKPOINT_STEPS, "checkpoints are taken as the game goes");
+    check(game.checkpoint_steps > 0 || log_steps(&game.log) < CHECKPOINT_STEPS, "checkpoints are taken as the game goes");
     uint64_t before = automata_hash(game.automata);
     check(game_recover(&game) && automata_hash(game.automata) == before && play_state_equal(&game.state, &state),
           "rebuilding from the checkpoint gives the same world");
@@ -221,7 +231,7 @@ static void test_branch(void)
     }
     game.speed = SPEED_FAST;
     bool ok = play(&game, 2000, 11);
-    uint64_t steps = (game.log.ticks + game.log.actions) / 2;
+    uint64_t steps = log_steps(&game.log) / 2;
     play_state_t state = { 0 };
 
     // the state after half the steps, replayed from the start
@@ -245,14 +255,66 @@ static void test_branch(void)
         game_free(&game);
         return;
     }
-    check(game_branch(&branch, &game, steps, a, &state) && branch.log.ticks + branch.log.actions == steps
+    check(game_branch(&branch, &game, steps, a, &state) && log_steps(&branch.log) == steps
           && play_state_equal(&branch.state, &state) && branch.speed == game.speed && branch.checkpoint_steps == steps
-          && game.log.ticks + game.log.actions > steps, "the branch's log ends there, and the original keeps its own");
+          && log_steps(&game.log) > steps, "the branch's log ends there, and the original keeps its own");
     check(play(&branch, 500, 12) && game_replay(branch.start, branch.start_len, branch.mode, &branch.log, &hash, &replayed)
           && hash == automata_hash(branch.automata) && play_state_equal(&replayed, &branch.state), "the branch goes on, and its proof replays");
     uint64_t before = automata_hash(branch.automata);
     check(game_recover(&branch) && automata_hash(branch.automata) == before, "and it is rebuilt from its own checkpoint");
     game_free(&branch);
+    game_free(&game);
+}
+
+
+// upgrades: v32's prices, bought with score as steps of the game, replayed with its proof
+static void test_upgrades(void)
+{
+    play_state_t state = { 0 };
+    check(economy_price(&state, UPGRADE_CAPACITY) == 2000 && economy_price(&state, UPGRADE_REWARD_MACHINES) == 3000,
+          "the first prices");
+    state.levels[UPGRADE_CAPACITY] = 2;
+    state.levels[UPGRADE_REWARD_PLAYER] = 3;
+    check(economy_price(&state, UPGRADE_CAPACITY) == 4500 && economy_price(&state, UPGRADE_REWARD_PLAYER) == 4394,
+          "each level dearer, rounded down once per level (2000, 3000, 4500; 2000, 2600, 3380, 4394)");
+    state.levels[UPGRADE_REWARD_MACHINES] = 1000;
+    check(economy_price(&state, UPGRADE_REWARD_MACHINES) == UINT64_MAX, "a price too high to count saturates");
+
+    game_t game;
+    bool bought;
+    if (!game_new(&game, &SMALL_WORLD)) {
+        check(false, "a new game");
+        return;
+    }
+    game.state.score = 4000;
+    check(game_buy(&game, UPGRADE_REWARD_PLAYER, &bought) == STEP_OK && bought && game.state.score == 2000
+          && game.state.levels[UPGRADE_REWARD_PLAYER] == 1 && game.log.purchases == 1, "an upgrade is bought, and logged");
+    check(game_buy(&game, UPGRADE_REWARD_MACHINES, &bought) == STEP_OK && !bought && game.state.score == 2000
+          && game.log.purchases == 1, "one the score cannot pay is not, and leaves no trace");
+    game.speed = SPEED_FAST;
+    check(play(&game, 300, 4), "played on");
+    // the proof's start keeps no score, so the replay is given the same: the starting score comes with the economy
+    // TODO: replaced by the starting score of the mode once the economy gives one
+    uint64_t hash;
+    play_state_t replayed;
+    bool ok = game_replay(game.start, game.start_len, game.mode, &game.log, &hash, &replayed);
+    check(ok && replayed.levels[UPGRADE_REWARD_PLAYER] == 0 && replayed.score == game.state.score - 2000,
+          "a replay from no score cannot pay for it, and goes on without it");
+    game_free(&game);
+
+    check(game_new(&game, &(new_world_t){ .mode = MODE_CREATIVE, .side_bits = 7 }), "a creative game");
+    game.state.score = 1000000;
+    check(game_buy(&game, UPGRADE_CAPACITY, &bought) == STEP_OK && !bought && game.log.purchases == 0, "creative buys nothing");
+    game_free(&game);
+
+    // a file whose proof buys an upgrade that does not exist is refused
+    uint8_t *bytes;
+    size_t len;
+    game_t loaded;
+    check(game_new(&game, &SMALL_WORLD) && log_purchase(&game.log, UPGRADE_COUNT) && game_to_bytes(&game, &bytes, &len),
+          "a proof buying an unknown upgrade");
+    check(game_from_bytes(&loaded, bytes, len) != nullptr, "is refused");
+    free(bytes);
     game_free(&game);
 }
 
@@ -267,8 +329,13 @@ static void test_save_load(void)
     }
     game.speed = SPEED_FAST;
     game.played_ms = 3723000;
+    game.state.score = 5000;
+    game.state.won = true;
+    bool bought;
     const char *path = "build/test_world.esk";
-    const char *error = play(&game, 2000, 3) ? game_save(&game, path) : "play failed";
+    const char *error = play(&game, 1000, 3) && game_buy(&game, UPGRADE_CAPACITY, &bought) == STEP_OK && bought && play(&game, 1000, 5)
+                            ? game_save(&game, path)
+                            : "play failed";
     check(error == nullptr, error ? error : "a game is saved");
     error = game_load(&loaded, path);
     check(error == nullptr, error ? error : "and loaded");
@@ -281,7 +348,7 @@ static void test_save_load(void)
           && loaded.log.count == game.log.count
           && memcmp(loaded.log.tokens, game.log.tokens, game.log.count * sizeof *game.log.tokens) == 0
           && loaded.start_len == game.start_len && memcmp(loaded.start, game.start, game.start_len) == 0,
-          "with its world, score, mode, speed, time played and proof");
+          "with its world, state of play (score, upgrades, goal), mode, speed, time played and proof");
     loaded.slots = game.slots;
     loaded.forward = game.forward;
     check(play(&game, 1000, 9) && play(&loaded, 1000, 9) && automata_hash(loaded.automata) == automata_hash(game.automata)
@@ -330,6 +397,7 @@ int main(void)
     test_score();
     test_proof_and_recovery();
     test_branch();
+    test_upgrades();
     test_save_load();
 
     if (failures > 0) {
