@@ -1,6 +1,7 @@
 #include "engines/esk_base/stats.h"
 #include "engines/common/clock.h"
 #include "engines/common/economy.h"
+#include "engines/common/numbers.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -54,17 +55,11 @@ static int compare_u64(const void *pa, const void *pb)
 }
 
 
-// a number with spaces between groups of three digits: 1 234 567
-static void grouped(uint64_t v, char *out, size_t size)
+// a number of the game line: short (see numbers.h), or in full where there is room for it
+static void number(uint64_t v, bool exact, char *out, size_t size)
 {
-    char digits[24];
-    int n = snprintf(digits, sizeof digits, "%llu", (unsigned long long)v);
-    size_t o = 0;
-    for (int i = 0; i < n && o + 2 < size; i++) {
-        if (i > 0 && (n - i) % 3 == 0) out[o++] = ' ';
-        out[o++] = digits[i];
-    }
-    out[o] = '\0';
+    if (exact) snprintf(out, size, "%llu", (unsigned long long)v);
+    else number_short(v, out, size);
 }
 
 
@@ -76,30 +71,38 @@ static const char *const SPEED_NAMES[SPEED_COUNT] = { [SPEED_SLOW] = "slow", [SP
 /*
     The game line: the mode, the score (none in creative), the score the machines make per
     tick (when they make any), the tiles (with an economy, what matter costs and the count it
-    gets dearer at), the speed, the player's place.
+    gets dearer at), the speed, the player's place. Its counts are short (numbers.h) on the
+    game line alone, and in full with the statistics (`exact`); the place is always in full.
 */
-static void game_line(const stats_t *stats, const game_t *game, status_t *status)
+static void game_line(const stats_t *stats, const game_t *game, bool exact, status_t *status)
 {
-    char number[40];
+    char a[32], b[32], c[32];
     status_line(status);
     status_add(status, STYLE_BOLD, "%s", MODE_NAMES[game->mode]);
     if (game->mode != MODE_CREATIVE) {
-        grouped(game->state.score, number, sizeof number);
+        number(game->state.score, exact, a, sizeof a);
         status_add(status, STYLE_TEXT, "    score ");
-        status_add(status, STYLE_BOLD, "%s", number);
+        status_add(status, STYLE_BOLD, "%s", a);
     }
     uint64_t made = 0;
     for (size_t i = 0; i < stats->count; i++) made += stats->made[i];
-    if (made > 0) status_add(status, STYLE_TEXT, "    +%.1f per tick", (double)made / (double)stats->count);
+    if (made > 0) {
+        double per_tick = (double)made / (double)stats->count;
+        number((uint64_t)per_tick, exact, a, sizeof a);
+        if (exact || per_tick < 10000) status_add(status, STYLE_TEXT, "    +%.1f per tick", per_tick);
+        else status_add(status, STYLE_TEXT, "    +%s per tick", a);
+    }
     uint64_t tiles = 0;
     for (tile_t t = T_EMPTY + 1; t < T_COUNT; t++) tiles += t == T_BORDER || t == T_PLAYER ? 0 : automata_count(game->automata, t);
-    grouped(tiles, number, sizeof number);
-    status_add(status, STYLE_TEXT, "    tiles %s", number);
+    number(tiles, exact, a, sizeof a);
+    status_add(status, STYLE_TEXT, "    tiles %s", a);
     if (economy_on(game->mode)) {
         uint64_t cost = economy_matter_cost(&game->state, tiles);
-        grouped(economy_next_cost_at(&game->state, tiles), number, sizeof number);
-        status_add(status, STYLE_TEXT, "    matter %llu", (unsigned long long)cost);
-        status_add(status, STYLE_DIM, " (%llu from %s)", (unsigned long long)cost + 1, number);
+        number(cost, exact, a, sizeof a);
+        number(cost + 1, exact, b, sizeof b);
+        number(economy_next_cost_at(&game->state, tiles), exact, c, sizeof c);
+        status_add(status, STYLE_TEXT, "    matter %s", a);
+        status_add(status, STYLE_DIM, " (%s from %s)", b, c);
     }
     status_add(status, STYLE_TEXT, "    %s", SPEED_NAMES[game->speed]);
 
@@ -170,6 +173,6 @@ static void details(const stats_t *stats, const game_t *game, status_t *status)
 void stats_status(const stats_t *stats, const game_t *game, view_t view, status_t *status)
 {
     if (view == VIEW_NONE) return;
-    game_line(stats, game, status);
+    game_line(stats, game, view == VIEW_DETAILS, status);
     if (view == VIEW_DETAILS) details(stats, game, status);
 }

@@ -1,5 +1,6 @@
 #include "engines/esk_base/menu.h"
 #include "engines/common/economy.h"
+#include "engines/common/numbers.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -340,22 +341,23 @@ static const char *subtitle(const menu_session_t *session, status_t *text)
 
 /*
     The upgrades: each row the upgrade's name, the price of its next level at the right, and
-    what that level does under it.
+    what that level does under it; the numbers short (see numbers.h).
 */
 static void upgrade_rows(const play_state_t *state, menu_row_t *rows, status_t *text)
 {
+    char now[16], then[16], price[16];
     for (upgrade_t u = 0; u < UPGRADE_COUNT; u++) {
         play_state_t next = *state;
         next.levels[u]++;
-        const char *effect = u == UPGRADE_CAPACITY
-                                 ? stash(text, "level %u: %llu -> %llu blocks per step of the cost of matter", state->levels[u],
-                                         (unsigned long long)economy_capacity(state), (unsigned long long)economy_capacity(&next))
-                                 : stash(text, "level %u: %llu -> %llu score per score block", state->levels[u],
-                                         (unsigned long long)economy_reward(state, u == UPGRADE_REWARD_PLAYER),
-                                         (unsigned long long)economy_reward(&next, u == UPGRADE_REWARD_PLAYER));
-        const char *price = state->levels[u] >= UPGRADE_MAX_LEVEL ? "highest level"
-                                                                  : stash(text, "%llu", (unsigned long long)economy_price(state, u));
-        rows[u] = (menu_row_t){ .text = economy_upgrade_name(u), .right = price, .detail = effect };
+        bool capacity = u == UPGRADE_CAPACITY, player = u == UPGRADE_REWARD_PLAYER;
+        number_short(capacity ? economy_capacity(state) : economy_reward(state, player), now, sizeof now);
+        number_short(capacity ? economy_capacity(&next) : economy_reward(&next, player), then, sizeof then);
+        number_short(economy_price(state, u), price, sizeof price);
+        const char *effect = stash(text, "level %u: %s -> %s %s", state->levels[u], now, then,
+                                   capacity ? "blocks per step of the cost of matter" : "score per score block");
+        rows[u] = (menu_row_t){ .text = economy_upgrade_name(u),
+                                .right = state->levels[u] >= UPGRADE_MAX_LEVEL ? "highest level" : stash(text, "%s", price),
+                                .detail = effect };
     }
 }
 
@@ -419,14 +421,16 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             }
             keys = "enter: load   esc: back";
             break;
-        case MENU_UPGRADES:
+        case MENU_UPGRADES: {
+            char score[16];
             view->title = "Upgrades";
-            view->subtitle = stash(text, "score %llu    upgrades change no rule, only what score things give and cost",
-                                   (unsigned long long)session->game->state.score);
+            number_short(session->game->state.score, score, sizeof score);
+            view->subtitle = stash(text, "score %s    upgrades change no rule, only what score things give and cost", score);
             upgrade_rows(&session->game->state, rows, text);
             view->count = UPGRADE_COUNT;
             keys = "enter: buy   esc: back";
             break;
+        }
         case MENU_CONFIRM:
             view->title = menu->confirm.title;
             view->subtitle = menu->confirm.question;

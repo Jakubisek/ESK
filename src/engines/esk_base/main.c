@@ -44,6 +44,7 @@
 #include "automata/automata.h"
 #include "engines/common/clock.h"
 #include "engines/common/economy.h"
+#include "engines/common/numbers.h"
 #include "engines/common/game.h"
 #include "engines/common/rewind.h"
 #include "engines/common/save.h"
@@ -500,7 +501,11 @@ static void act(session_t *s, menu_action_t action)
             }
             if (bought) snprintf(text, sizeof text, "bought %s, level %u", economy_upgrade_name(u), s->game.state.levels[u]);
             else if (s->game.state.levels[u] >= UPGRADE_MAX_LEVEL) snprintf(text, sizeof text, "%s is at its highest level", economy_upgrade_name(u));
-            else snprintf(text, sizeof text, "not enough score: %s costs %llu", economy_upgrade_name(u), (unsigned long long)price);
+            else {
+                char short_price[16];
+                number_short(price, short_price, sizeof short_price);
+                snprintf(text, sizeof text, "not enough score: %s costs %s", economy_upgrade_name(u), short_price);
+            }
             tell(s, text);
             break;
         }
