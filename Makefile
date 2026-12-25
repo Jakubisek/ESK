@@ -79,8 +79,18 @@ $(AUTOMATA_LIB): $(AUTOMATA_OBJ)
 # ---- the engines' common library ---------------------------------------------
 
 COMMON_SRC := $(wildcard src/engines/common/*.c)
-COMMON_OBJ := $(COMMON_SRC:src/%.c=$(BUILD)/%.o)
+COMMON_OBJ := $(COMMON_SRC:src/%.c=$(BUILD)/%.o) $(BUILD)/generated/docs.o
 COMMON_LIB := $(BUILD)/libesk_common.a
+
+# the help documents, built in as C arrays of their lines (see src/engines/common/docs.h)
+DOCS := $(wildcard docs/*.md)
+
+$(BUILD)/generated/docs.c: $(DOCS) tools/embed_docs.awk
+	@mkdir -p $(@D)
+	awk -f tools/embed_docs.awk $(DOCS) > $@
+
+$(BUILD)/generated/docs.o: $(BUILD)/generated/docs.c
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(COMMON_LIB): $(COMMON_OBJ)
 	@mkdir -p $(@D)
@@ -128,6 +138,13 @@ $(BUILD)/tests/common/%: tests/common/%.c $(COMMON_LIB) $(AUTOMATA_LIB)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $< $(COMMON_LIB) $(AUTOMATA_LIB) $(LDFLAGS)
 
+# the render's tests use none of curses (only what lays out text), so they link without it
+RENDER_TESTS := $(patsubst tests/%.c,$(BUILD)/tests/%,$(wildcard tests/render/test_*.c))
+
+$(BUILD)/tests/render/%: tests/render/%.c $(RENDER_LIB) $(COMMON_LIB) $(AUTOMATA_LIB)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -o $@ $< $(RENDER_LIB) $(COMMON_LIB) $(AUTOMATA_LIB) $(LDFLAGS)
+
 # ---- common rules ------------------------------------------------------------
 
 $(BUILD)/%.o: src/%.c
@@ -137,7 +154,7 @@ $(BUILD)/%.o: src/%.c
 .PHONY: all engines release test crosscheck fuzz bench clean check-includes compile_commands.json
 .DEFAULT_GOAL := all
 
-all: check-includes $(AUTOMATA_LIB) $(COMMON_LIB) $(RENDER_LIB) $(ENGINE_BINS) $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RUN_WORLD) $(BENCH)
+all: check-includes $(AUTOMATA_LIB) $(COMMON_LIB) $(RENDER_LIB) $(ENGINE_BINS) $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RENDER_TESTS) $(RUN_WORLD) $(BENCH)
 
 engines: check-includes $(ENGINE_BINS)
 
@@ -156,8 +173,8 @@ endif
 	@tar -C build -czf $(PACKAGE).tar.gz esk-$(VERSION)
 	@echo "packed $(PACKAGE)/ and $(PACKAGE).tar.gz: $(ENGINES) and README.md"
 
-test: check-includes $(AUTOMATA_TESTS) $(COMMON_TESTS)
-	@for t in $(AUTOMATA_TESTS) $(COMMON_TESTS); do $$t || exit 1; done
+test: check-includes $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RENDER_TESTS)
+	@for t in $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RENDER_TESTS); do $$t || exit 1; done
 
 crosscheck: $(RUN_WORLD)
 	@sh tools/crosscheck.sh $(RUN_WORLD)
@@ -202,4 +219,4 @@ compile_commands.json:
 	   done; printf '\n]\n'; } > $@
 	@echo "wrote $@ ($(words $(ALL_SRC)) files)"
 
--include $(AUTOMATA_OBJ:.o=.d) $(COMMON_OBJ:.o=.d) $(RENDER_OBJ:.o=.d) $(ENGINE_OBJ:.o=.d) $(AUTOMATA_TESTS:=.d) $(COMMON_TESTS:=.d) $(RUN_WORLD).d $(BENCH).d
+-include $(BUILD)/generated/docs.d $(RENDER_TESTS:=.d) $(AUTOMATA_OBJ:.o=.d) $(COMMON_OBJ:.o=.d) $(RENDER_OBJ:.o=.d) $(ENGINE_OBJ:.o=.d) $(AUTOMATA_TESTS:=.d) $(COMMON_TESTS:=.d) $(RUN_WORLD).d $(BENCH).d

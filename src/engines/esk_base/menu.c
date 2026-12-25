@@ -1,4 +1,5 @@
 #include "engines/esk_base/menu.h"
+#include "engines/common/docs.h"
 #include "engines/common/economy.h"
 #include "engines/common/numbers.h"
 
@@ -316,6 +317,37 @@ static menu_action_t key_confirm(menu_t *menu, int key)
 }
 
 
+// the parts of the help, in the order left and right go through them
+static const doc_t *const HELP_DOCS[HELP_PARTS] = { &DOC_CONTROLS, &DOC_RULES, &DOC_RULES_FULL };
+static const char *const HELP_NAMES[HELP_PARTS] = { "controls", "rules", "full rules" };
+
+/// how far PgUp and PgDn scroll the help, in rows
+constexpr size_t HELP_PAGE = 10;
+
+
+// the help: left and right switch its part (from its top), the rest scrolls it
+static void key_help(menu_t *menu, int key)
+{
+    if (key == RKEY_ESC) {
+        go(menu, MENU_TOP);
+        return;
+    }
+    if (key == RKEY_LEFT || key == RKEY_RIGHT || key == 'a' || key == 'A' || key == 'd' || key == 'D') {
+        bool back = key == RKEY_LEFT || key == 'a' || key == 'A';
+        menu->help_part = (menu->help_part + (back ? HELP_PARTS - 1 : 1)) % HELP_PARTS;
+        menu->top = 0;
+        return;
+    }
+    // too far down is fine: the box keeps the last rows in view (and sets `top` back)
+    if ((is_up(key) || key == 'w' || key == 'W') && menu->top > 0) menu->top--;
+    if (is_down(key) || key == 's' || key == 'S') menu->top++;
+    if (key == RKEY_PAGE_UP) menu->top = menu->top > HELP_PAGE ? menu->top - HELP_PAGE : 0;
+    if (key == RKEY_PAGE_DOWN) menu->top += HELP_PAGE;
+    if (key == RKEY_HOME) menu->top = 0;
+    if (key == RKEY_END) menu->top = SIZE_MAX / 2;
+}
+
+
 menu_action_t menu_key(menu_t *menu, int key, const menu_session_t *session)
 {
     menu->message[0] = '\0';
@@ -329,11 +361,7 @@ menu_action_t menu_key(menu_t *menu, int key, const menu_session_t *session)
             if (is_up(key) || key == 'w' || key == 'W') move(menu, -1, UPGRADE_COUNT);
             if (is_down(key) || key == 's' || key == 'S') move(menu, 1, UPGRADE_COUNT);
             return key == RKEY_ENTER ? ACTION_BUY : ACTION_NONE;
-        case MENU_HELP:
-            if (key == RKEY_ESC || key == RKEY_ENTER) go(menu, MENU_TOP);
-            else if (is_up(key) && menu->top > 0) menu->top--;
-            else if (is_down(key)) menu->top++;
-            return ACTION_NONE;
+        case MENU_HELP: key_help(menu, key); return ACTION_NONE;
         default: return ACTION_NONE;
     }
 }
@@ -396,21 +424,6 @@ static void upgrade_rows(const play_state_t *state, menu_row_t *rows, status_t *
 }
 
 
-static const char *const HELP[] = {
-    "w a s d or the arrows: move (step, push, pull)",
-    "f: fast-forward (the next tick as soon as fast would)",
-    "1 2 3 or the mouse wheel: speed (slow, normal, fast)",
-    "Tab: the status lines (the game, with statistics, none)",
-    "L: the legend (recipes, blocks, both, none); PgUp PgDn scroll it",
-    "i: the label view (every tile's letter, the held tile marked)",
-    "c: centre the view",
-    "Space: rewind (left/right a step, up/down 100 steps, the wheel 10, Home/End the start and the present;"
-    " Enter plays on from there, Esc goes back to the present)",
-    "Ctrl+R: after playing on from a past state, jump to the end of the proof rewound from (and back)",
-    "Esc: this menu (the world stands still)",
-    "Ctrl+S: save    Ctrl+C: quit without saving",
-    "q (in the menu): save and quit",
-};
 
 
 void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, menu_row_t *rows, size_t room, status_t *text)
@@ -475,20 +488,24 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             view->count = menu->confirm.no ? 2 : 1;
             keys = menu->confirm.no ? "enter: choose   esc: no" : "enter: go on";
             break;
-        case MENU_HELP:
+        case MENU_HELP: {
+            // each part laid out once, when first shown
+            markdown_t *md = &menu->help[menu->help_part];
+            const doc_t *doc = HELP_DOCS[menu->help_part];
+            if (md->count == 0 && !markdown_lines(md, doc->lines, doc->count)) menu_message(menu, "not enough memory for the help");
             view->title = "Help";
-            view->subtitle = "the keys (a temporary help)";
-            status_clear(text);
-            for (size_t i = 0; i < sizeof HELP / sizeof HELP[0]; i++) {
-                status_line(text);
-                status_add(text, STYLE_TEXT, "%s", HELP[i]);
-            }
+            view->subtitle = stash(text, "%s%s%s   %s%s%s   %s%s%s", menu->help_part == 0 ? "[" : " ", HELP_NAMES[0],
+                                   menu->help_part == 0 ? "]" : " ", menu->help_part == 1 ? "[" : " ", HELP_NAMES[1],
+                                   menu->help_part == 1 ? "]" : " ", menu->help_part == 2 ? "[" : " ", HELP_NAMES[2],
+                                   menu->help_part == 2 ? "]" : " ");
             view->rows = nullptr;
             view->count = 0;
-            view->lines = text->lines;
-            view->line_count = text->count;
-            keys = "esc: back";
+            view->lines = md->lines;
+            view->line_count = md->count;
+            view->width = HELP_WIDTH;
+            keys = "left/right: the part   up/down, PgUp/PgDn, Home/End: scroll   esc: back";
             break;
+        }
         default: break;
     }
     view->footer = menu->message[0] != '\0' ? menu->message : keys;
@@ -498,5 +515,6 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
 
 void menu_free(menu_t *menu)
 {
+    for (size_t i = 0; i < HELP_PARTS; i++) markdown_free(&menu->help[i]);
     worlds_free(&menu->files);
 }

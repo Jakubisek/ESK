@@ -79,6 +79,7 @@ typedef struct {
 typedef struct {
     const segment_t *segments;
     size_t count;
+    uint8_t hang;       ///< the column the rows it wraps onto begin at, plus one (0: the default, column 1)
 } status_line_t;
 
 /**
@@ -91,9 +92,9 @@ typedef enum : uint8_t {
 
 /**
     A window: a box with a title and lines, at the left or right edge, below the status lines.
-    Lines too long for it are wrapped at spaces (the rest indented by one column), and if they
-    do not all fit, it shows them from `*scroll` on (which it corrects if it is too far) and
-    where it is ("3/7") at its bottom. A window that would be narrower than 15 columns is not
+    Lines too long for it are wrapped at spaces (the rest at the line's hang, see
+    status_line_t), and if they do not all fit, it shows them from `*scroll` on (which it
+    corrects if it is too far) and where it is ("3/7") at its bottom. A window that would be narrower than 15 columns is not
     shown at all.
 */
 typedef struct {

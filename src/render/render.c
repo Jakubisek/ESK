@@ -363,6 +363,7 @@ typedef struct {
     bool draw;          ///< draw (or only count)
     size_t row;         ///< the row being laid out
     int col;            ///< the column in it
+    int hang;           ///< the column the line's wrapped rows begin at
 } layout_t;
 
 static void piece(layout_t *l, const char *text, int len, style_t style, tile_t tile)
@@ -378,11 +379,11 @@ static void piece(layout_t *l, const char *text, int len, style_t style, tile_t 
     attroff(style_attr(style));
 }
 
-// a new row, its text indented by one column
+// a new row, its text at the line's hang
 static void wrap(layout_t *l)
 {
     l->row++;
-    l->col = 1;
+    l->col = l->hang;
 }
 
 /*
@@ -392,6 +393,7 @@ static void wrap(layout_t *l)
 static void lay_out_line(layout_t *l, const status_line_t *line)
 {
     l->col = 0;
+    l->hang = line->hang > 0 && line->hang - 1 < l->width / 2 ? line->hang - 1 : 1;   // see status_line_t
     for (size_t k = 0; k < line->count; k++) {
         const segment_t *seg = &line->segments[k];
         if (seg->style == STYLE_TILE) {

@@ -3,6 +3,7 @@
 
 #include "engines/common/game.h"
 #include "engines/esk_base/worlds.h"
+#include "render/markdown.h"
 #include "render/render.h"
 #include "render/status.h"
 
@@ -21,12 +22,15 @@
       WORLD_BITS_NORMAL), its background (empty or matter) and its border (on or off).
     - Load world: the world saves and text worlds of the game's directory (next to its
       executable, see worlds.h).
-    - Help: what the keys do.
+    - Help: three parts, which left and right switch: how to play (docs/controls.md), the rules
+      in short (docs/rules.md) and the full rules (docs/rules-full.md).
     - A confirmation (menu_confirm()): a choice the player is asked about, opened by main.c
       over the menu or straight from the world.
-
-    TODO: the help is a temporary window, until the help is written (in two parts)
 */
+
+/// the parts of the help, and how wide its box is (it gets less on a narrow terminal)
+constexpr size_t HELP_PARTS = 3;
+constexpr int HELP_WIDTH = 100;
 
 /// the longest name of a new world
 constexpr size_t MENU_NAME_MAX = 32;
@@ -97,6 +101,8 @@ typedef struct {
     new_world_t settings;           ///< the new world's settings
     world_list_t files;             ///< the files to load
     char message[512];              ///< a message in place of the footer, until the next key
+    size_t help_part;               ///< the part of the help shown
+    markdown_t help[HELP_PARTS];    ///< each part's lines, once laid out
     confirm_t confirm;              ///< the confirmation, while it is open
     menu_screen_t confirm_from;     ///< the screen it was opened over (MENU_CLOSED: the world)
 } menu_t;
