@@ -38,14 +38,17 @@ static const char *const ITEM_TEXT[ITEM_COUNT] = {
     What each mode is, under its row on the new world screen.
 */
 static const char *const MODE_DESCRIPTIONS[MODE_COUNT] = {
-    [MODE_FREEPLAY] = "The game: every score block destroyed, by you or by the world, scores 1000. A generator you "
-                      "pull away from matter leaves matter behind, as a generator does in a tick.",
+    [MODE_FREEPLAY] = "The game: every score block destroyed, by you or by the world, scores 1000. Every matter a "
+                      "generator makes costs score, more the more blocks the world holds; score also buys upgrades. "
+                      "The goal is a score of 1 000 000.",
+    [MODE_SURVIVAL] = "Freeplay, and every move costs 1 score: a score of 0, reached any way, loses the world.",
     [MODE_CREATIVE] = "For building and testing machines: no score is kept, but the statistics (Tab) still measure "
                       "the score the world makes. A generator you pull away from any tile leaves a copy of it.",
 };
 
 // the mode names on the new world screen
-static const char *const MODE_VALUES[MODE_COUNT] = { [MODE_FREEPLAY] = "freeplay", [MODE_CREATIVE] = "creative" };
+static const char *const MODE_VALUES[MODE_COUNT] = { [MODE_FREEPLAY] = "freeplay", [MODE_CREATIVE] = "creative",
+                                                     [MODE_SURVIVAL] = "survival" };
 
 // the size of a new world, as a power of two
 // TODO: the small looping test world; the game's default size is 2^16
@@ -287,7 +290,8 @@ menu_action_t menu_key(menu_t *menu, int key, const menu_session_t *session)
 // ---------------------------------------------------------------------------------------------
 // what the menu shows
 
-static const char *const MODE_NAMES[MODE_COUNT] = { [MODE_FREEPLAY] = "FREEPLAY", [MODE_CREATIVE] = "CREATIVE" };
+static const char *const MODE_NAMES[MODE_COUNT] = { [MODE_FREEPLAY] = "FREEPLAY", [MODE_CREATIVE] = "CREATIVE",
+                                                    [MODE_SURVIVAL] = "SURVIVAL" };
 
 // the subtitle: the loaded world, its mode and score; or that none is loaded
 static const char *subtitle(const menu_session_t *session, status_t *text)

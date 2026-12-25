@@ -43,6 +43,7 @@
 
 #include "automata/automata.h"
 #include "engines/common/clock.h"
+#include "engines/common/economy.h"
 #include "engines/common/game.h"
 #include "engines/common/rewind.h"
 #include "engines/common/save.h"
@@ -581,11 +582,11 @@ static void slot(session_t *s)
         return;
     }
     rewind_note(&s->ladder, &s->game, (uint64_t)spent);
-    if (result.acted) stats_move(&s->stats, &result.action);
+    if (result.acted) stats_move(&s->stats, &result.action, economy_reward(&s->game.state, true));
     if (result.ticked) {
         automata_stats_t a;
         automata_stats(s->game.automata, &a);
-        stats_tick(&s->stats, (uint64_t)spent, &a, &result.tick);
+        stats_tick(&s->stats, (uint64_t)spent, &a, &result.tick, economy_reward(&s->game.state, false));
     }
 }
 

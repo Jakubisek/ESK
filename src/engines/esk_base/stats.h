@@ -74,8 +74,9 @@ void stats_phase(void *context, phase_t next);
  *
  * @param stats the statistics
  * @param events the move's events (for the score it made, counted in every mode)
+ * @param reward the reward of a score block the player destroys (economy_reward())
  */
-void stats_move(stats_t *stats, const events_t *events);
+void stats_move(stats_t *stats, const events_t *events, uint64_t reward);
 
 
 /**
@@ -85,8 +86,9 @@ void stats_move(stats_t *stats, const events_t *events);
  * @param ns how long the tick took (its whole slot)
  * @param report what the automata reported after it
  * @param events the tick's events (for the score it made, counted in every mode)
+ * @param reward the reward of a score block the world destroys (economy_reward())
  */
-void stats_tick(stats_t *stats, uint64_t ns, const automata_stats_t *report, const events_t *events);
+void stats_tick(stats_t *stats, uint64_t ns, const automata_stats_t *report, const events_t *events, uint64_t reward);
 
 
 /**

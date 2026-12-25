@@ -1,5 +1,6 @@
 #include "engines/esk_base/stats.h"
 #include "engines/common/clock.h"
+#include "engines/common/economy.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -23,19 +24,20 @@ void stats_phase(void *context, phase_t next)
 /*
     The score is counted as the game would count it in a mode that keeps a score, even in
     creative, which keeps none: the statistics measure what is made, whatever the mode does
-    with it.
+    with it. The rewards are the upgraded ones (see economy_reward()); what matter costs is
+    not taken off.
 */
-void stats_move(stats_t *stats, const events_t *events)
+void stats_move(stats_t *stats, const events_t *events, uint64_t reward)
 {
-    stats->moves_gained += events->destroyed[T_SCORE] * SCORE_PER_BLOCK;
+    stats->moves_gained += events->destroyed[T_SCORE] * reward;
 }
 
 
-void stats_tick(stats_t *stats, uint64_t ns, const automata_stats_t *report, const events_t *events)
+void stats_tick(stats_t *stats, uint64_t ns, const automata_stats_t *report, const events_t *events, uint64_t reward)
 {
     stats->tick_ns[stats->next] = ns;
     for (phase_t p = 0; p < PHASE_COUNT; p++) stats->phase_ns[stats->next][p] = stats->current[p];
-    stats->made[stats->next] = events->destroyed[T_SCORE] * SCORE_PER_BLOCK;
+    stats->made[stats->next] = events->destroyed[T_SCORE] * reward;
     stats->gained[stats->next] = stats->made[stats->next] + stats->moves_gained;
     stats->moves_gained = 0;
     stats->next = (stats->next + 1) % STATS_WINDOW;
@@ -66,13 +68,15 @@ static void grouped(uint64_t v, char *out, size_t size)
 }
 
 
-static const char *const MODE_NAMES[MODE_COUNT] = { [MODE_FREEPLAY] = "FREEPLAY", [MODE_CREATIVE] = "CREATIVE" };
+static const char *const MODE_NAMES[MODE_COUNT] = { [MODE_FREEPLAY] = "FREEPLAY", [MODE_CREATIVE] = "CREATIVE",
+                                                    [MODE_SURVIVAL] = "SURVIVAL" };
 static const char *const SPEED_NAMES[SPEED_COUNT] = { [SPEED_SLOW] = "slow", [SPEED_NORMAL] = "normal", [SPEED_FAST] = "fast" };
 
 
 /*
     The game line: the mode, the score (none in creative), the score the machines make per
-    tick (when they make any), the tiles, the speed, the player's place.
+    tick (when they make any), the tiles (with an economy, what matter costs and the count it
+    gets dearer at), the speed, the player's place.
 */
 static void game_line(const stats_t *stats, const game_t *game, status_t *status)
 {
@@ -91,6 +95,12 @@ static void game_line(const stats_t *stats, const game_t *game, status_t *status
     for (tile_t t = T_EMPTY + 1; t < T_COUNT; t++) tiles += t == T_BORDER || t == T_PLAYER ? 0 : automata_count(game->automata, t);
     grouped(tiles, number, sizeof number);
     status_add(status, STYLE_TEXT, "    tiles %s", number);
+    if (economy_on(game->mode)) {
+        uint64_t cost = economy_matter_cost(&game->state, tiles);
+        grouped(economy_next_cost_at(&game->state, tiles), number, sizeof number);
+        status_add(status, STYLE_TEXT, "    matter %llu", (unsigned long long)cost);
+        status_add(status, STYLE_DIM, " (%llu from %s)", (unsigned long long)cost + 1, number);
+    }
     status_add(status, STYLE_TEXT, "    %s", SPEED_NAMES[game->speed]);
 
     // the player's place, from the middle of the world (where a new world puts it)
