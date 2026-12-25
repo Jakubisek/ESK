@@ -477,33 +477,47 @@ static void draw_window(const window_t *w, int top, int screen_rows, int screen_
 constexpr int MENU_DETAIL_INDENT = 4;
 
 
-// one row: "> label" when selected (reversed), the input after the label, the value at the right end
+/*
+    One row: "> label" when selected, the input after the label (bold, with a cursor while
+    selected), the value at the right end; or, centered, only "> label" in the middle. A
+    selected row is reversed across the whole box, its input too.
+*/
 static void draw_menu_row(const menu_row_t *row, bool selected, int y, int x, int width)
 {
     char line[256];
+    int room = width < (int)sizeof line - 1 ? width : (int)sizeof line - 1;
     int len = snprintf(line, sizeof line, "%s %s%s", selected ? ">" : " ", row->text, row->input ? ": " : "");
     if (len < 0) return;
-    if (len > (int)sizeof line - 1) len = (int)sizeof line - 1;
-    if (row->right != nullptr) {
-        int right = (int)strlen(row->right), room = width < (int)sizeof line - 1 ? width : (int)sizeof line - 1;
-        while (len < room) line[len++] = ' ';
-        line[len] = '\0';
-        if (room - right > (int)strlen(row->text) + 2) memcpy(line + room - right, row->right, (size_t)right);
+    if (len > room) len = room;
+    int label = len, input_at = len;
+    if (row->centered) {        // the label moved to the middle (its marker counted, so it stays put when selected)
+        int shift = (room - len) / 2;
+        memmove(line + shift, line, (size_t)len);
+        memset(line, ' ', (size_t)shift);
+        len += shift;
     }
-    attr_t a = selected ? (COLOR_PAIR(PAIR_TEXT) | A_REVERSE) : COLOR_PAIR(PAIR_TEXT);
+    if (selected || row->right != nullptr) {
+        while (len < room) line[len++] = ' ';
+    }
+    line[len] = '\0';
+    if (row->right != nullptr && !row->centered) {
+        int right = (int)strlen(row->right);
+        if (room - right > label) memcpy(line + room - right, row->right, (size_t)right);
+    }
+    attr_t a = COLOR_PAIR(PAIR_TEXT) | (selected ? A_REVERSE : 0);
     attron(a);
-    mvaddnstr(y, x, line, width);
+    mvaddnstr(y, x, line, room);
     attroff(a);
-    if (row->input == nullptr) return;
-    int col = len;
-    attron(COLOR_PAIR(PAIR_TEXT) | A_BOLD);
-    mvaddnstr(y, x + col, row->input, width - col);
-    attroff(COLOR_PAIR(PAIR_TEXT) | A_BOLD);
+    if (row->input == nullptr || row->centered) return;
+    int col = input_at;
+    attron(a | A_BOLD);
+    mvaddnstr(y, x + col, row->input, room - col);
+    attroff(a | A_BOLD);
     col += (int)strlen(row->input);
-    if (selected && col < width) {
-        attron(COLOR_PAIR(PAIR_TEXT) | A_REVERSE);
-        mvaddch(y, x + col, ' ');     // the cursor
-        attroff(COLOR_PAIR(PAIR_TEXT) | A_REVERSE);
+    if (selected && col < room) {     // the cursor: the one cell not reversed
+        attron(COLOR_PAIR(PAIR_TEXT));
+        mvaddch(y, x + col, ' ');
+        attroff(COLOR_PAIR(PAIR_TEXT));
     }
 }
 

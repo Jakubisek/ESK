@@ -198,10 +198,29 @@ static bool name_char(int key)
 }
 
 
+// "create": the name checked, the new world asked for
+static menu_action_t create(menu_t *menu)
+{
+    char file[MENU_NAME_MAX + 8];
+    snprintf(file, sizeof file, "%s%s", menu->name, WORLD_EXTENSION);
+    if (menu->name_len == 0 || menu->name[0] == ' ' || menu->name[menu->name_len - 1] == ' ') {
+        menu_message(menu, "type a name first (it may not start or end with a space)");
+        menu->selected = FIELD_NAME;
+        return ACTION_NONE;
+    }
+    if (worlds_exists(file)) {
+        menu_message(menu, "a world of that name exists already");
+        menu->selected = FIELD_NAME;
+        return ACTION_NONE;
+    }
+    return ACTION_NEW;
+}
+
+
 /*
     The name is typed whenever its row is selected (so the arrows move between rows, not the
-    letters w and s); left, right and Enter change the other settings; Enter on "create"
-    checks the name.
+    letters w and s); left and right change the other settings; Enter creates the world from
+    any row (a name that will not do selects the name, with a message).
 */
 static menu_action_t key_new(menu_t *menu, int key)
 {
@@ -209,9 +228,10 @@ static menu_action_t key_new(menu_t *menu, int key)
         go(menu, MENU_TOP);
         return ACTION_NONE;
     }
+    if (key == RKEY_ENTER) return create(menu);
     if (is_up(key)) move(menu, -1, FIELD_COUNT);
     if (is_down(key)) move(menu, 1, FIELD_COUNT);
-    bool change = key == RKEY_LEFT || key == RKEY_RIGHT || key == RKEY_ENTER;
+    bool change = key == RKEY_LEFT || key == RKEY_RIGHT;
     switch ((field_t)menu->selected) {
         case FIELD_NAME:
             if (name_char(key) && menu->name_len < MENU_NAME_MAX) {
@@ -219,9 +239,8 @@ static menu_action_t key_new(menu_t *menu, int key)
                 menu->name[menu->name_len] = '\0';
             }
             if (key == RKEY_BACKSPACE && menu->name_len > 0) menu->name[--menu->name_len] = '\0';
-            if (key == RKEY_ENTER) menu->selected = FIELD_CREATE;
             break;
-        case FIELD_MODE:      // left goes back through the modes, right and Enter forward
+        case FIELD_MODE:      // left goes back through the modes, right forward
             if (change) {
                 int by = key == RKEY_LEFT ? MODE_COUNT - 1 : 1;
                 menu->settings.mode = (game_mode_t)((menu->settings.mode + by) % MODE_COUNT);
@@ -233,19 +252,6 @@ static menu_action_t key_new(menu_t *menu, int key)
         case FIELD_BORDER:
             if (change) menu->settings.border = !menu->settings.border;
             break;
-        case FIELD_CREATE: {
-            if (key != RKEY_ENTER) break;
-            char file[MENU_NAME_MAX + 8];
-            snprintf(file, sizeof file, "%s%s", menu->name, WORLD_EXTENSION);
-            if (menu->name_len == 0 || menu->name[0] == ' ' || menu->name[menu->name_len - 1] == ' ') {
-                menu_message(menu, "type a name first (it may not start or end with a space)");
-            } else if (worlds_exists(file)) {
-                menu_message(menu, "a world of that name exists already");
-            } else {
-                return ACTION_NEW;
-            }
-            break;
-        }
         default: break;
     }
     return ACTION_NONE;
@@ -404,9 +410,9 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
                                              .detail = MODE_DESCRIPTIONS[menu->settings.mode] };
             rows[FIELD_BACKGROUND] = (menu_row_t){ .text = "background", .right = menu->settings.background == T_MATTER ? "matter" : "empty" };
             rows[FIELD_BORDER] = (menu_row_t){ .text = "border", .right = menu->settings.border ? "on" : "off" };
-            rows[FIELD_CREATE] = (menu_row_t){ .text = "create" };
+            rows[FIELD_CREATE] = (menu_row_t){ .text = "create", .centered = true };
             view->count = FIELD_COUNT;
-            keys = menu->selected == FIELD_NAME ? "type the name   up/down: other settings   esc: back"
+            keys = menu->selected == FIELD_NAME ? "type the name   up/down: other settings   enter: create   esc: back"
                                                 : "left/right: change   enter: create   esc: back";
             break;
         case MENU_LOAD:

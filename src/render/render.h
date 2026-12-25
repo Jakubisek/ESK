@@ -113,6 +113,7 @@ typedef struct {
     const char *right;              ///< a value shown at the right end ("on", "matter"), or nullptr
     const char *input;              ///< text being typed, shown after the label with a cursor, or nullptr
     const char *detail;             ///< a dimmed description under the row, wrapped to the box, or nullptr
+    bool centered;                  ///< in the middle of the box (a button rather than a setting)
 } menu_row_t;
 
 /**
