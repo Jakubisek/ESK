@@ -5,14 +5,14 @@
 
 /**
     @file
-    The world files the base game offers: every world save (.esk) and text world (.txt) in the
+    The world files the base game offers: every world save (.eskw) and text world (.txt) in the
     game's directory (the one its executable lies in), where new worlds are saved too. The game
     moves there when it starts (worlds_enter()), so its world files are named as they are in
     it; the rest of this file speaks of the current directory, which that makes it.
 */
 
 /// the extension of a world save
-constexpr char WORLD_EXTENSION[] = ".esk";
+constexpr char WORLD_EXTENSION[] = ".eskw";
 /// the extension of a text world
 constexpr char TEXT_EXTENSION[] = ".txt";
 
@@ -47,7 +47,7 @@ const char *worlds_enter(const char *argv0, const char *file, char *out, size_t 
 
 
 /**
- * Lists the world files of the current directory: names ending in .esk or .txt, sorted.
+ * Lists the world files of the current directory: names ending in .eskw or .txt, sorted.
  *
  * @param list the list to fill (its previous contents are freed)
  * @return true on success, false if the directory could not be read or memory ran out (the

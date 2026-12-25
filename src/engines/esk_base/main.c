@@ -3,12 +3,12 @@
 
         esk_base [WORLD]
 
-    WORLD is a world save (.esk; a missing one is a new world with the default settings, saved
+    WORLD is a world save (.eskw; a missing one is a new world with the default settings, saved
     there on the first save) or a text world (.txt, in the standard notation: played as
     creative, in a large borderless world, and saved back into the same text file). The game's
     world files lie next to its executable (see worlds.h): the menu offers the world saves and
     text worlds there, and saves new worlds there. Without WORLD the game loads the default
-    world, world.esk there; while there is none, it starts at the new world screen, the name
+    world, world.eskw there; while there is none, it starts at the new world screen, the name
     "world" offered.
 
     Keys: w a s d or the arrows move (step, push, pull), f fast-forward, 1 2 3 the speed (slow,

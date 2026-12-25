@@ -191,7 +191,7 @@ static menu_action_t key_top(menu_t *menu, int key, const menu_session_t *sessio
             return ACTION_NONE;
         case ITEM_LOAD:
             if (!worlds_list(&menu->files)) menu_message(menu, "the game's directory could not be read");
-            else if (menu->files.count == 0) menu_message(menu, "no worlds here (.esk or .txt files)");
+            else if (menu->files.count == 0) menu_message(menu, "no worlds here (.eskw or .txt files)");
             else go(menu, MENU_LOAD);
             return ACTION_NONE;
         case ITEM_EXPORT: return ACTION_EXPORT;
@@ -429,7 +429,7 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
         }
         case MENU_NEW:
             view->title = "New world";
-            view->subtitle = "a world of its own, saved here as NAME.esk";
+            view->subtitle = "a world of its own, saved here as NAME.eskw";
             rows[FIELD_NAME] = (menu_row_t){ .text = "name", .input = menu->name };
             rows[FIELD_MODE] = (menu_row_t){ .text = "mode", .right = MODE_VALUES[menu->settings.mode],
                                              .detail = MODE_DESCRIPTIONS[menu->settings.mode] };

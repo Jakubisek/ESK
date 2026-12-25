@@ -324,7 +324,7 @@ static void test_save_load(void)
     game.state.score = 5000;
     game.state.won = true;
     bool bought;
-    const char *path = "build/test_world.esk";
+    const char *path = "build/test_world.eskw";
     const char *error = play(&game, 1000, 3) && game_buy(&game, UPGRADE_CAPACITY, &bought) == STEP_OK && bought && play(&game, 1000, 5)
                             ? game_save(&game, path)
                             : "play failed";
