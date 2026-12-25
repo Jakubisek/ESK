@@ -68,7 +68,7 @@ typedef struct {
     const char *question;
     const char *yes;
     const char *details;        ///< under the yes, or nullptr
-    const char *no;
+    const char *no;             ///< nullptr: no second choice (a message to acknowledge)
     menu_action_t action;       ///< what the yes returns
 } confirm_t;
 

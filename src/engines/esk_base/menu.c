@@ -273,7 +273,7 @@ void menu_confirm(menu_t *menu, const confirm_t *confirm)
 // a confirmation: its yes (the first row) returns its action; its no and Esc go back
 static menu_action_t key_confirm(menu_t *menu, int key)
 {
-    if (is_up(key) || is_down(key) || key == RKEY_LEFT || key == RKEY_RIGHT) move(menu, 1, 2);
+    if (is_up(key) || is_down(key) || key == RKEY_LEFT || key == RKEY_RIGHT) move(menu, 1, menu->confirm.no ? 2 : 1);
     if (key != RKEY_ENTER && key != RKEY_ESC) return ACTION_NONE;
     menu_action_t action = key == RKEY_ENTER && menu->selected == 0 ? menu->confirm.action : ACTION_NONE;
     go(menu, menu->confirm_from);
@@ -432,8 +432,8 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             view->subtitle = menu->confirm.question;
             rows[0] = (menu_row_t){ .text = menu->confirm.yes, .detail = menu->confirm.details };
             rows[1] = (menu_row_t){ .text = menu->confirm.no };
-            view->count = 2;
-            keys = "enter: choose   esc: no";
+            view->count = menu->confirm.no ? 2 : 1;
+            keys = menu->confirm.no ? "enter: choose   esc: no" : "enter: go on";
             break;
         case MENU_HELP:
             view->title = "Help";

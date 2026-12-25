@@ -183,6 +183,10 @@ static bool save_for(session_t *s, menu_action_t after)
         tell(s, "not saved: the world could not be calculated (quit, and load it again)");
         return false;
     }
+    if (game_lost(&s->game)) {
+        tell(s, "a lost world is not saved (its file keeps the last save)");
+        return false;
+    }
     if (s->saved_steps - s->shared >= TRUNCATE_WARN_STEPS && !s->truncate_ok) {
         ask_truncate(s, after);
         return false;
@@ -208,12 +212,12 @@ static bool save(session_t *s)
 
 
 /*
-    Before leaving the world for another one: saves it. A world that could not be calculated
-    cannot be saved, and is left as it is (its file keeps the last save).
+    Before leaving the world for another one: saves it. A world that could not be calculated,
+    or a lost one, is not saved, and is left as it is (its file keeps the last save).
 */
 static bool save_before_leaving(session_t *s, menu_action_t leaving)
 {
-    return s->broken || save_for(s, leaving);
+    return s->broken || game_lost(&s->game) || save_for(s, leaving);
 }
 
 
@@ -609,7 +613,40 @@ static void key(session_t *s, int k)
 }
 
 
-// one slot of the game, timed when it ticks
+static const confirm_t LOST_CONFIRM = {
+    .title = "Lost",
+    .question = "the score reached 0: the world is lost",
+    .yes = "rewind the world",
+    .details = "A lost world takes no more steps, and it is not saved: its file keeps the last save. Rewind it and play "
+               "on from before, or load or start another world from the menu.",
+    .no = "look at it",
+    .action = ACTION_REWIND,
+};
+
+
+// the goal's summary: what it took to get there
+static void show_goal(session_t *s)
+{
+    const game_t *g = &s->game;
+    uint64_t seconds = g->played_ms / 1000;
+    snprintf(s->confirm_question, sizeof s->confirm_question, "a score of %llu: the goal is reached",
+             (unsigned long long)g->state.score);
+    snprintf(s->confirm_details, sizeof s->confirm_details,
+             "%llu moves, %llu ticks, played for %llu:%02u:%02u, %llu blocks in the world; upgrades: block capacity %u, "
+             "your reward %u, the machines' reward %u. Nothing changes: the world goes on.",
+             (unsigned long long)g->log.actions, (unsigned long long)g->log.ticks, (unsigned long long)(seconds / 3600),
+             (unsigned)(seconds / 60 % 60), (unsigned)(seconds % 60), (unsigned long long)economy_blocks(g->automata),
+             g->state.levels[UPGRADE_CAPACITY], g->state.levels[UPGRADE_REWARD_PLAYER], g->state.levels[UPGRADE_REWARD_MACHINES]);
+    confirm_t confirm = { .title = "Goal", .question = s->confirm_question, .yes = "go on", .details = s->confirm_details,
+                          .action = ACTION_RESUME };
+    menu_confirm(&s->menu, &confirm);
+}
+
+
+/*
+    One slot of the game, timed when it ticks. Reaching the goal shows its summary, and losing
+    the world says so (both stop the world while they are open, as the menu does).
+*/
 static void slot(session_t *s)
 {
     input_t input = s->pending;
@@ -631,6 +668,8 @@ static void slot(session_t *s)
         automata_stats(s->game.automata, &a);
         stats_tick(&s->stats, (uint64_t)spent, &a, &result.tick, economy_reward(&s->game.state, false));
     }
+    if (result.goal) show_goal(s);
+    if (game_lost(&s->game) && (result.acted || result.ticked)) menu_confirm(&s->menu, &LOST_CONFIRM);
 }
 
 
@@ -657,6 +696,11 @@ static void draw(session_t *s)
     status_clear(&lines);
     if (s->seeking) rewind_status(s, &lines);
     else if (s->loaded) stats_status(&s->stats, &s->game, s->view, &lines);
+    if (s->loaded && !s->seeking && game_lost(&s->game)) {
+        status_line(&lines);
+        status_add(&lines, STYLE_BOLD, "LOST");
+        status_add(&lines, STYLE_DIM, "    the score reached 0: Space rewinds the world, Esc opens the menu");
+    }
     if (s->note_until > clock_ms()) {
         status_line(&lines);
         status_add(&lines, STYLE_TEXT, "%s", s->note);
@@ -757,7 +801,7 @@ int main(int argc, char **argv)
         slot_end = slot_end + SLOT_MS > now ? slot_end + SLOT_MS : now + SLOT_MS;
         if (s.seeking) {
             run_rewind(&s);
-        } else if (s.loaded && !menu_open_now(&s) && !s.broken) {
+        } else if (s.loaded && !menu_open_now(&s) && !s.broken && !game_lost(&s.game)) {
             slot(&s);
             s.game.played_ms += (uint64_t)(clock_ms() - counted);
         }
