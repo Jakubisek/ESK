@@ -5,7 +5,7 @@
 
 /**
     @file
-    The economy of the modes that keep a score (freeplay and survival), as v32 had it. None of
+    The economy of the modes that keep a score (freeplay and survival). None of
     it changes the world's rules: it only decides how much score things give and cost, and
     whether generators can pay.
 
@@ -31,8 +31,7 @@
     theirs takes over. v32's fourth upgrade, the world's size, has no place here: a world's
     size never changes.
 
-    One difference from v32: v32 paid a tick's matter after the tick's score blocks had paid
-    out, at the cost of the blocks then. Here the budget is set before the tick (the automata
+    The budget is set before the tick (the automata
     decides the spawns inside it), so a tick's own score pays for the next tick's matter, and
     the cost is counted from the blocks before the tick.
 */

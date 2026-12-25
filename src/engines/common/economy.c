@@ -7,10 +7,16 @@ static const char *const UPGRADE_NAMES[UPGRADE_COUNT] = {
 };
 
 // the first level's price, and each next level's growth in tenths
-static const uint64_t UPGRADE_PRICE[UPGRADE_COUNT] = { [UPGRADE_CAPACITY] = 2000, [UPGRADE_REWARD_PLAYER] = 2000,
-                                                       [UPGRADE_REWARD_MACHINES] = 3000 };
-static const uint64_t UPGRADE_GROWTH[UPGRADE_COUNT] = { [UPGRADE_CAPACITY] = 15, [UPGRADE_REWARD_PLAYER] = 13,
-                                                        [UPGRADE_REWARD_MACHINES] = 16 };
+static const uint64_t UPGRADE_PRICE[UPGRADE_COUNT] = {
+    [UPGRADE_CAPACITY] = 2000,
+    [UPGRADE_REWARD_PLAYER] = 2000,
+    [UPGRADE_REWARD_MACHINES] = 3000 
+};
+static const uint64_t UPGRADE_GROWTH[UPGRADE_COUNT] = { 
+    [UPGRADE_CAPACITY] = 15,
+    [UPGRADE_REWARD_PLAYER] = 13,
+    [UPGRADE_REWARD_MACHINES] = 16
+};
 
 
 bool economy_on(game_mode_t mode)
@@ -66,7 +72,7 @@ const char *economy_upgrade_name(upgrade_t upgrade)
 }
 
 
-// rounded down once per level, as v32 did, so the prices stay the same integers
+// rounded down once per level, the prices stay the same integers
 uint64_t economy_price(const play_state_t *state, upgrade_t upgrade)
 {
     uint64_t price = UPGRADE_PRICE[upgrade];
