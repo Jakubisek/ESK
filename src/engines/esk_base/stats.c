@@ -55,6 +55,15 @@ static int compare_u64(const void *pa, const void *pb)
 }
 
 
+static style_t score_style(uint64_t score)
+{
+    if (score > SCORE_PER_BLOCK) return STYLE_BOLD;
+    if (score * 2 >= SCORE_PER_BLOCK) return STYLE_GOOD;
+    if (score * 5 >= SCORE_PER_BLOCK) return STYLE_WARNING;
+    return STYLE_DANGER;
+}
+
+
 // a number of the game line: short (see numbers.h), or in full where there is room for it
 static void number(uint64_t v, bool exact, char *out, size_t size)
 {
@@ -82,7 +91,7 @@ static void game_line(const stats_t *stats, const game_t *game, bool exact, stat
     if (game->mode != MODE_CREATIVE) {
         number(game->state.score, exact, a, sizeof a);
         status_add(status, STYLE_TEXT, "    score ");
-        status_add(status, STYLE_BOLD, "%s", a);
+        status_add(status, score_style(game->state.score), "%s", a);
     }
     uint64_t made = 0;
     for (size_t i = 0; i < stats->count; i++) made += stats->made[i];

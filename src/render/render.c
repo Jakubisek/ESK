@@ -32,11 +32,23 @@ static const short PALETTE[T_COUNT] = {
 
 enum { COLOR_TEXT_WHITE = 231, COLOR_TEXT_GRAY = 244, COLOR_TEXT_BLACK = 16, COLOR_BORDER_LABEL = 238 };
 
+// the colours of STYLE_GOOD, STYLE_WARNING and STYLE_DANGER (v32's score gauge)
+enum { COLOR_GOOD = 34, COLOR_WARNING = 178, COLOR_DANGER = 160 };
+
 /*
     The colour pairs: one per tile as a solid block, one per tile as a label (its letter in
     black or white, whichever reads better on its colour), then the text styles.
 */
-enum { PAIR_TILE = 1, PAIR_LABEL = PAIR_TILE + T_COUNT, PAIR_TEXT = PAIR_LABEL + T_COUNT, PAIR_DIM, PAIR_COUNT };
+enum {
+    PAIR_TILE = 1,
+    PAIR_LABEL = PAIR_TILE + T_COUNT,
+    PAIR_TEXT = PAIR_LABEL + T_COUNT,
+    PAIR_DIM,
+    PAIR_GOOD,
+    PAIR_WARNING,
+    PAIR_DANGER,
+    PAIR_COUNT
+};
 
 
 // the rough brightness of an xterm-256 colour (0 to 255), to pick black or white letters on it
@@ -88,6 +100,9 @@ const char *render_open(void)
     }
     init_pair(PAIR_TEXT, COLOR_TEXT_WHITE, COLOR_TEXT_BLACK);
     init_pair(PAIR_DIM, COLOR_TEXT_GRAY, COLOR_TEXT_BLACK);
+    init_pair(PAIR_GOOD, COLOR_GOOD, COLOR_TEXT_BLACK);
+    init_pair(PAIR_WARNING, COLOR_WARNING, COLOR_TEXT_BLACK);
+    init_pair(PAIR_DANGER, COLOR_DANGER, COLOR_TEXT_BLACK);
     return nullptr;
 }
 
@@ -267,6 +282,9 @@ static attr_t style_attr(style_t style)
     switch (style) {
         case STYLE_BOLD: return COLOR_PAIR(PAIR_TEXT) | A_BOLD;
         case STYLE_DIM:  return COLOR_PAIR(PAIR_DIM);
+        case STYLE_GOOD: return COLOR_PAIR(PAIR_GOOD) | A_BOLD;
+        case STYLE_WARNING: return COLOR_PAIR(PAIR_WARNING) | A_BOLD;
+        case STYLE_DANGER: return COLOR_PAIR(PAIR_DANGER) | A_BOLD;
         default:         return COLOR_PAIR(PAIR_TEXT);
     }
 }

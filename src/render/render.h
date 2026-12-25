@@ -59,6 +59,9 @@ typedef enum : uint8_t {
     STYLE_BOLD,
     STYLE_DIM,
     STYLE_TILE,         ///< a tile: its letter on its colour, three columns wide (the text is not used)
+    STYLE_GOOD,         ///< bold green: fine, for now
+    STYLE_WARNING,      ///< bold orange: worth a look
+    STYLE_DANGER,       ///< bold red: look now
 } style_t;
 
 /**
