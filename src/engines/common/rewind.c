@@ -2,6 +2,7 @@
 #include "engines/common/clock.h"
 #include "engines/common/economy.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -186,7 +187,7 @@ bool seek_run(seek_t *s, const game_t *game, rewind_t *r, uint64_t budget_ns)
     }
     if (s->work == nullptr && s->shown != nullptr && s->at == s->target) return true;
 
-    const rewind_point_t *p = point_before(r, s->target);
+    const rewind_point_t *p = point_before(r, s->target > 0 ? s->target - 1 : 0);   // before: the last step is replayed
     if (s->work == nullptr || s->work_at > s->target || p->steps > s->work_at) {
         automata_free(s->work);
         s->work = automata_decode(p->snapshot->bytes, p->snapshot->len, GAME_CACHE);
@@ -196,12 +197,15 @@ bool seek_run(seek_t *s, const game_t *game, rewind_t *r, uint64_t budget_ns)
         s->work_state = p->state;
         s->cursor = log_seek(&game->log, p->steps);
         s->since_ns = 0;
+        s->work_has_last = false;
     }
 
     int64_t start = clock_ns(), last = start;
     step_t step;
     events_t events;
     while (s->work_at < s->target && log_next(&game->log, &s->cursor, &step)) {
+        pos_t held;
+        bool final = s->work_at + 1 == s->target, grab_before = final && automata_grab(s->work, &held);
         if (game_apply(s->work, game->mode, step, &events, &s->work_state) != STEP_OK) {
             automata_free(s->work);     // an unusable world: replayed again from a snapshot next time
             s->work = nullptr;
@@ -209,6 +213,13 @@ bool seek_run(seek_t *s, const game_t *game, rewind_t *r, uint64_t budget_ns)
         }
         s->work_at++;
         s->work_ticks += step.kind == KIND_TICK;
+        if (final) {
+            s->work_has_last = true;
+            s->work_last = step;
+            s->work_moved = step.kind == KIND_ACTION && events.player_moved;
+            s->work_grab_before = grab_before;
+            s->work_grab_after = automata_grab(s->work, &held);
+        }
         int64_t now = clock_ns();
         s->since_ns += (uint64_t)(now - last);
         last = now;
@@ -225,8 +236,47 @@ bool seek_run(seek_t *s, const game_t *game, rewind_t *r, uint64_t budget_ns)
     s->at = s->work_at;
     s->at_ticks = s->work_ticks;
     s->at_state = s->work_state;
+    s->has_last = s->work_has_last;
+    s->last = s->work_last;
+    s->last_moved = s->work_moved;
+    s->last_grab_before = s->work_grab_before;
+    s->last_grab_after = s->work_grab_after;
     s->work = nullptr;
     return true;
+}
+
+
+/*
+    An action is told apart by what the replay saw: a tile taken hold of (grab), the player
+    moving away from a tile it held (pull), the player not moving at all (blocked).
+*/
+void rewind_describe(const seek_t *s, const game_t *game, char *out, size_t size)
+{
+    static const char *const DIRS[] = { [DIR_UP] = "up", [DIR_DOWN] = "down", [DIR_LEFT] = "left", [DIR_RIGHT] = "right" };
+    if (s->at == 0) {
+        snprintf(out, size, "the start");
+        return;
+    }
+    step_t step = s->last;
+    bool seen = s->has_last && s->shown != nullptr;
+    if (!seen) {                // the present: its step from the log alone
+        log_cursor_t cursor = log_seek(&game->log, s->at - 1);
+        if (!log_next(&game->log, &cursor, &step)) {
+            snprintf(out, size, "?");
+            return;
+        }
+    }
+    switch (step.kind) {
+        case KIND_TICK: snprintf(out, size, "world update"); return;
+        case KIND_PURCHASE: snprintf(out, size, "bought %s", economy_upgrade_name((upgrade_t)step.upgrade)); return;
+        default: break;
+    }
+    const char *dir = DIRS[step.dir];
+    if (!seen) snprintf(out, size, "move %s", dir);
+    else if (s->last_moved && s->last_grab_before) snprintf(out, size, "pull %s", dir);
+    else if (s->last_moved) snprintf(out, size, "move %s", dir);
+    else if (s->last_grab_after && !s->last_grab_before) snprintf(out, size, "grab %s", dir);
+    else snprintf(out, size, "move %s (blocked)", dir);
 }
 
 

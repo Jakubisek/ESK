@@ -82,6 +82,16 @@ typedef struct {
     play_state_t work_state;
     log_cursor_t cursor;    ///< the work's next step in the log
     uint64_t since_ns;      ///< the work's computation since its last snapshot
+    // ---- the step into the state shown, as replayed (see rewind_describe()) ----
+    bool has_last;          ///< known for the state shown (not for the start, nor the present)
+    step_t last;
+    bool last_moved;        ///< an action that moved the player
+    bool last_grab_before;  ///< the player held a tile before it
+    bool last_grab_after;   ///< and after it
+    // ---- the same for the work, moved to the above with it ----
+    bool work_has_last;
+    step_t work_last;
+    bool work_moved, work_grab_before, work_grab_after;
 } seek_t;
 
 
@@ -157,7 +167,9 @@ void seek_move(seek_t *s, const game_t *game, int64_t by);
 
 /**
  * Replays toward the state asked for, for about a time budget (at least one step, so a seek
- * always gets somewhere), adding snapshots to the ladder on the way.
+ * always gets somewhere), adding snapshots to the ladder on the way. The replay starts before
+ * the state asked for (from a snapshot of an earlier one), so the step into it is replayed
+ * too, and can be described (rewind_describe()).
  *
  * @param s the seek
  * @param game the game
@@ -167,6 +179,20 @@ void seek_move(seek_t *s, const game_t *game, int64_t by);
  *         or if memory ran out (the world shown is then the last one reached)
  */
 bool seek_run(seek_t *s, const game_t *game, rewind_t *r, uint64_t budget_ns);
+
+
+/**
+ * The step into the state shown, in plain words, for the screen: "world update", "move up",
+ * "bought block capacity"; where the replay saw it, also "grab left", "pull right", "move
+ * down (blocked)". The present is not replayed (its world is the game's own), so it gets the
+ * plain words of its log alone; the start has no step: "the start".
+ *
+ * @param s the seek
+ * @param game the game
+ * @param out receives the words
+ * @param size room in `out` (64 is always enough)
+ */
+void rewind_describe(const seek_t *s, const game_t *game, char *out, size_t size);
 
 
 /**

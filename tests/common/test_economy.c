@@ -239,7 +239,47 @@ static void test_purchases(void)
           "rewound past it: the upgrade is not bought there");
     seek_move(&seek, &game, 2);
     while (!seek_run(&seek, &game, &ladder, UINT64_MAX)) {}
-    check(seek.at_state.levels[UPGRADE_CAPACITY] == 1, "and forward again: bought");
+    char words[64];
+    rewind_describe(&seek, &game, words, sizeof words);
+    check(seek.at_state.levels[UPGRADE_CAPACITY] == 1 && strcmp(words, "bought block capacity") == 0,
+          "and forward again: bought, and told so");
+    seek_free(&seek);
+    rewind_free(&ladder);
+    game_free(&game);
+}
+
+
+// a seek to a step of a game, described
+static bool described(seek_t *seek, const game_t *game, rewind_t *ladder, uint64_t steps, const char *expected)
+{
+    seek_move(seek, game, (int64_t)steps - (int64_t)seek->target);
+    while (!seek_run(seek, game, ladder, UINT64_MAX)) {}
+    char words[64];
+    rewind_describe(seek, game, words, sizeof words);
+    if (strcmp(words, expected) != 0) fprintf(stderr, "step %llu: \"%s\"\n", (unsigned long long)steps, words);
+    return strcmp(words, expected) == 0;
+}
+
+
+// rewinding tells the step into the state shown in plain words
+static void test_describe(void)
+{
+    game_t game;
+    slot_result_t r;
+    rewind_t ladder;
+    seek_t seek;
+    // a grab of the generator held by the matter, a pull (making matter), a move, a blocked move, then ticks
+    bool ok = game_of(&game, MODE_FREEPLAY, "MG@..") && slot(&game, INPUT_LEFT, &r) && slot(&game, INPUT_RIGHT, &r)
+              && slot(&game, INPUT_UP, &r) && slot(&game, INPUT_DOWN, &r) && slot(&game, INPUT_LEFT, &r);
+    for (int i = 0; ok && i < 60; i++) ok = slot(&game, INPUT_NONE, &r);
+    check(ok && rewind_init(&ladder, &game, REWIND_MAX_BYTES), "a game with a grab, a pull and moves");
+    seek_start(&seek, &game);
+    check(described(&seek, &game, &ladder, 0, "the start"), "the start");
+    check(described(&seek, &game, &ladder, 1, "grab left"), "a grab");
+    check(described(&seek, &game, &ladder, 2, "pull right"), "a pull");
+    check(described(&seek, &game, &ladder, 3, "move up"), "a move");
+    check(described(&seek, &game, &ladder, 6, "world update"), "a tick");
+    check(described(&seek, &game, &ladder, rewind_steps(&game), "world update"), "the present, from its log");
     seek_free(&seek);
     rewind_free(&ladder);
     game_free(&game);
@@ -254,6 +294,7 @@ int main(void)
     test_ticks();
     test_goal();
     test_purchases();
+    test_describe();
 
     if (failures > 0) {
         fprintf(stderr, "economy: %zu of %zu checks FAILED\n", failures, checks);

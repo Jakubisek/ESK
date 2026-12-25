@@ -414,7 +414,8 @@ static void rewind_key(session_t *s, int k)
 
 /*
     The rewind's status lines: where the state shown lies in the proof (and the score then, in
-    a mode that keeps one), whether a replay is still on its way, and the keys.
+    a mode that keeps one), the step into it in plain words, whether a replay is still on its
+    way, and the keys.
 */
 static void rewind_status(const session_t *s, status_t *lines)
 {
@@ -424,6 +425,9 @@ static void rewind_status(const session_t *s, status_t *lines)
     status_add(lines, STYLE_TEXT, "    tick %llu of %llu    step %llu of %llu", (unsigned long long)k->at_ticks,
                (unsigned long long)s->game.log.ticks, (unsigned long long)k->at, (unsigned long long)rewind_steps(&s->game));
     if (s->game.mode != MODE_CREATIVE) status_add(lines, STYLE_TEXT, "    score %llu", (unsigned long long)k->at_state.score);
+    char step[64];
+    rewind_describe(k, &s->game, step, sizeof step);
+    status_add(lines, STYLE_BOLD, "    %s", step);
     if (k->target != k->at || k->work != nullptr) {
         status_add(lines, STYLE_DIM, "    replaying to step %llu", (unsigned long long)k->target);
     }
