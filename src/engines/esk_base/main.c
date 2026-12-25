@@ -442,6 +442,16 @@ static const char *load_file(game_t *game, const char *file, bool *text_world)
 }
 
 
+// the file beside a world's file with another extension (its own .eskw or .txt replaced)
+static void sibling(const char *file, const char *extension, char *out, size_t size)
+{
+    size_t stem = strlen(file);
+    if (worlds_has_extension(file, WORLD_EXTENSION)) stem -= strlen(WORLD_EXTENSION);
+    else if (worlds_has_extension(file, TEXT_EXTENSION)) stem -= strlen(TEXT_EXTENSION);
+    snprintf(out, size, "%.*s%s", (int)stem, file, extension);
+}
+
+
 /*
     Loads a world in place of the current one, which is saved first (and stays if that fails,
     or waits if the save asks first). A world that fails to load leaves the current one as it
@@ -549,13 +559,22 @@ static void act(session_t *s, menu_action_t action)
             break;
         case ACTION_EXPORT: {
             char file[FILE_MAX + 8];
-            size_t stem = strlen(s->file);
-            if (worlds_has_extension(s->file, WORLD_EXTENSION)) stem -= strlen(WORLD_EXTENSION);
-            snprintf(file, sizeof file, "%.*s%s", (int)stem, s->file, TEXT_EXTENSION);
+            sibling(s->file, TEXT_EXTENSION, file, sizeof file);
             const char *error = worlds_exists(file) ? "the file exists already (it is not overwritten)"
                                                     : game_save_text(&s->game, file);
             if (error) snprintf(text, sizeof text, "not exported: %s: %s", file, error);
             else snprintf(text, sizeof text, "exported as %s (only the tiles: no size, border or background)", file);
+            tell(s, text);
+            break;
+        }
+        case ACTION_EXPORT_PROOF: {
+            char file[FILE_MAX + 8];
+            sibling(s->file, PROOF_EXTENSION, file, sizeof file);
+            const char *error = worlds_exists(file) ? "the file exists already (it is not overwritten)"
+                                                    : game_save_proof(&s->game, file);
+            if (error) snprintf(text, sizeof text, "not exported: %s: %s", file, error);
+            else snprintf(text, sizeof text, "the proof exported as %s (%llu steps)", file,
+                          (unsigned long long)rewind_steps(&s->game));
             tell(s, text);
             break;
         }

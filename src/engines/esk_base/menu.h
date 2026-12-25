@@ -14,7 +14,7 @@
 
     - The top: continue (back to the world), rewind it, upgrades (with an economy), new world,
       load world, export as text (a saved world only: a text world is saved as text anyway),
-      help, quit (saving the world first).
+      export proof, help, quit (saving the world first).
     - Upgrades: each with the price of its next level and what it does; Enter buys.
     - New world: its name (offered as the default world's, while there is no such file), its
       mode (with what the mode is under it), its size (small, normal, large: see
@@ -53,6 +53,7 @@ typedef enum {
     ACTION_NEW,         ///< create the new world (menu_t.name, .settings)
     ACTION_LOAD,        ///< load the chosen file (menu_chosen_file())
     ACTION_EXPORT,      ///< write the world as text
+    ACTION_EXPORT_PROOF,    ///< write the world's proof to a proof file
     ACTION_QUIT,        ///< save the world and quit
     ACTION_REWIND,      ///< rewind the world (seek back through its proof)
     ACTION_SWITCH,      ///< confirmed: jump to the end of the proof rewound from (Ctrl+R)

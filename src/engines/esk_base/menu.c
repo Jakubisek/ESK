@@ -16,6 +16,7 @@ typedef enum {
     ITEM_NEW,
     ITEM_LOAD,
     ITEM_EXPORT,
+    ITEM_EXPORT_PROOF,
     ITEM_HELP,
     ITEM_QUIT,
     ITEM_COUNT
@@ -36,7 +37,7 @@ typedef enum {
 
 static const char *const ITEM_TEXT[ITEM_COUNT] = {
     [ITEM_RESUME] = "continue", [ITEM_REWIND] = "rewind world", [ITEM_UPGRADES] = "upgrades", [ITEM_NEW] = "new world", [ITEM_LOAD] = "load world",
-    [ITEM_EXPORT] = "export as text", [ITEM_HELP] = "help", [ITEM_QUIT] = "quit esk",
+    [ITEM_EXPORT] = "export as text", [ITEM_EXPORT_PROOF] = "export proof", [ITEM_HELP] = "help", [ITEM_QUIT] = "quit esk",
 };
 
 /*
@@ -84,6 +85,7 @@ static size_t top_items(const menu_session_t *session, item_t items[ITEM_COUNT])
     items[n++] = ITEM_NEW;
     items[n++] = ITEM_LOAD;
     if (session->loaded && !session->text_world) items[n++] = ITEM_EXPORT;
+    if (session->loaded) items[n++] = ITEM_EXPORT_PROOF;
     items[n++] = ITEM_HELP;
     items[n++] = ITEM_QUIT;
     return n;
@@ -195,6 +197,7 @@ static menu_action_t key_top(menu_t *menu, int key, const menu_session_t *sessio
             else go(menu, MENU_LOAD);
             return ACTION_NONE;
         case ITEM_EXPORT: return ACTION_EXPORT;
+        case ITEM_EXPORT_PROOF: return ACTION_EXPORT_PROOF;
         case ITEM_HELP: go(menu, MENU_HELP); return ACTION_NONE;
         case ITEM_QUIT: return ACTION_QUIT;
         default: return ACTION_NONE;

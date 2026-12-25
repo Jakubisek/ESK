@@ -16,6 +16,9 @@ constexpr char WORLD_EXTENSION[] = ".eskw";
 /// the extension of a text world
 constexpr char TEXT_EXTENSION[] = ".txt";
 
+/// the extension of a proof file (an exported proof, see save.h)
+constexpr char PROOF_EXTENSION[] = ".eskp";
+
 /// the default world: loaded when the game starts without a world named, and the name a new
 /// world is offered while there is no such file
 constexpr char DEFAULT_WORLD_NAME[] = "world";
