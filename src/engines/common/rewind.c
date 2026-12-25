@@ -1,5 +1,6 @@
 #include "engines/common/rewind.h"
 #include "engines/common/clock.h"
+#include "engines/common/economy.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -96,7 +97,7 @@ bool rewind_init(rewind_t *r, const game_t *game, size_t max_bytes)
     start->len = game->start_len;
     start->refs = 1;
     r->cap = 64;
-    r->points[r->count++] = (rewind_point_t){ .snapshot = start };
+    r->points[r->count++] = (rewind_point_t){ .state = economy_start(game->mode), .snapshot = start };
     r->bytes = start->len;
     return true;
 }

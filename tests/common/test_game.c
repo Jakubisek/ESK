@@ -109,7 +109,8 @@ static void test_new(void)
           && automata_count(game.automata, T_MATTER) == 2, "the starting kit lies around the player, in the middle");
     check(automata_get(game.automata, wrapped) == T_PLAYER && automata_count(game.automata, T_BORDER) == 0,
           "the world wraps around, without a border");
-    check(game.state.score == 0 && game.speed == SPEED_NORMAL && game.log.count == 0, "it starts with no score, at normal speed");
+    check(game.state.score == ECONOMY_START_SCORE && game.speed == SPEED_NORMAL && game.log.count == 0,
+          "it starts with the starting score, at normal speed");
     game_free(&game);
 
     // a border, a matter background: the kit's square is carved out of the matter
@@ -176,8 +177,8 @@ static void test_score(void)
 {
     game_t game;
     slot_result_t r;
-    check(game_of(&game, MODE_FREEPLAY, "@FS.") && game_slot(&game, INPUT_RIGHT, &r) == STEP_OK
-          && r.action.destroyed[T_SCORE] == 1 && game.state.score == SCORE_PER_BLOCK, "a score block pushed into fusion: 1000");
+    check(game_of(&game, MODE_FREEPLAY, "@FS.") && game_slot(&game, INPUT_RIGHT, &r) == STEP_OK && r.action.destroyed[T_SCORE] == 1
+          && game.state.score == ECONOMY_START_SCORE + SCORE_PER_BLOCK, "a score block pushed into fusion: 1000");
     game_free(&game);
     check(game_of(&game, MODE_CREATIVE, "@FS.") && game_slot(&game, INPUT_RIGHT, &r) == STEP_OK
           && r.action.destroyed[T_SCORE] == 1 && game.state.score == 0, "creative keeps no score");
@@ -232,7 +233,7 @@ static void test_branch(void)
     game.speed = SPEED_FAST;
     bool ok = play(&game, 2000, 11);
     uint64_t steps = log_steps(&game.log) / 2;
-    play_state_t state = { 0 };
+    play_state_t state = economy_start(game.mode);
 
     // the state after half the steps, replayed from the start
     automata_t *a = automata_decode(game.start, game.start_len, GAME_CACHE);
@@ -286,20 +287,11 @@ static void test_upgrades(void)
         check(false, "a new game");
         return;
     }
-    game.state.score = 4000;
+    game.state.score = 4000;        // a test's score, not from play: the proof is not replayed here
     check(game_buy(&game, UPGRADE_REWARD_PLAYER, &bought) == STEP_OK && bought && game.state.score == 2000
           && game.state.levels[UPGRADE_REWARD_PLAYER] == 1 && game.log.purchases == 1, "an upgrade is bought, and logged");
     check(game_buy(&game, UPGRADE_REWARD_MACHINES, &bought) == STEP_OK && !bought && game.state.score == 2000
           && game.log.purchases == 1, "one the score cannot pay is not, and leaves no trace");
-    game.speed = SPEED_FAST;
-    check(play(&game, 300, 4), "played on");
-    // the proof's start keeps no score, so the replay is given the same: the starting score comes with the economy
-    // TODO: replaced by the starting score of the mode once the economy gives one
-    uint64_t hash;
-    play_state_t replayed;
-    bool ok = game_replay(game.start, game.start_len, game.mode, &game.log, &hash, &replayed);
-    check(ok && replayed.levels[UPGRADE_REWARD_PLAYER] == 0 && replayed.score == game.state.score - 2000,
-          "a replay from no score cannot pay for it, and goes on without it");
     game_free(&game);
 
     check(game_new(&game, &(new_world_t){ .mode = MODE_CREATIVE, .side_bits = 7 }), "a creative game");

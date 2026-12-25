@@ -15,7 +15,48 @@ static const uint64_t UPGRADE_GROWTH[UPGRADE_COUNT] = { [UPGRADE_CAPACITY] = 15,
 
 bool economy_on(game_mode_t mode)
 {
-    return mode == MODE_FREEPLAY;
+    return mode == MODE_FREEPLAY || mode == MODE_SURVIVAL;
+}
+
+
+play_state_t economy_start(game_mode_t mode)
+{
+    return (play_state_t){ .score = economy_on(mode) ? ECONOMY_START_SCORE : 0 };
+}
+
+
+uint64_t economy_reward(const play_state_t *state, bool player)
+{
+    uint32_t level = state->levels[player ? UPGRADE_REWARD_PLAYER : UPGRADE_REWARD_MACHINES];
+    return SCORE_PER_BLOCK + ECONOMY_REWARD_STEP * level;
+}
+
+
+uint64_t economy_capacity(const play_state_t *state)
+{
+    return ECONOMY_CAPACITY + ECONOMY_CAPACITY_STEP * state->levels[UPGRADE_CAPACITY];
+}
+
+
+uint64_t economy_blocks(const automata_t *a)
+{
+    uint64_t blocks = 0;
+    for (tile_t t = T_EMPTY + 1; t < T_COUNT; t++) {
+        if (t != T_PLAYER && t != T_BORDER) blocks += automata_count(a, t);
+    }
+    return blocks;
+}
+
+
+uint64_t economy_matter_cost(const play_state_t *state, uint64_t blocks)
+{
+    return 1 + (blocks > 0 ? blocks - 1 : 0) / economy_capacity(state);
+}
+
+
+uint64_t economy_next_cost_at(const play_state_t *state, uint64_t blocks)
+{
+    return economy_matter_cost(state, blocks) * economy_capacity(state) + 1;
 }
 
 

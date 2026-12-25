@@ -19,18 +19,13 @@ unsigned game_speed_slots(speed_t speed)
 // ---------------------------------------------------------------------------------------------
 // steps
 
-// the score a step's events give: every score block destroyed, in modes that keep a score
-static uint64_t score_of(game_mode_t mode, const events_t *events)
-{
-    return mode == MODE_CREATIVE ? 0 : events->destroyed[T_SCORE] * SCORE_PER_BLOCK;
-}
-
-
 /*
-    One step on an automata, with the rules of the mode. Spawns are not limited yet (there is
-    no economy): every tick may spawn as much as its generators want. A purchase changes only
-    the state of play (and only if it can be paid: one that cannot changes nothing, though a
-    game never logs one).
+    One step on an automata, with the rules of the mode and its economy (see economy.h): the
+    step's budget for spawns first, from the score and the cost of matter before it; then
+    what the step made is paid, its score blocks pay out, a survival move costs its 1, and the
+    goal is marked once reached. Without an economy nothing is counted, and spawns have no
+    limit. A purchase changes only the state of play (and only if it can be paid: one that
+    cannot changes nothing, though a game never logs one).
 */
 step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t *events, play_state_t *state)
 {
@@ -39,12 +34,22 @@ step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t 
         (void)economy_buy(state, mode, step.upgrade);
         return STEP_OK;
     }
-    step_status_t status = step.kind == KIND_TICK
-                               ? automata_step_world(a, UINT64_MAX, events)
-                               : automata_step_action(a, step.dir, mode == MODE_CREATIVE ? RULES_CREATIVE : RULES_NORMAL,
-                                                      UINT64_MAX, events);
-    if (status == STEP_OK) state->score += score_of(mode, events);
-    return status;
+    bool economy = economy_on(mode), action = step.kind == KIND_ACTION;
+    uint64_t cost = 0, budget = UINT64_MAX;
+    if (economy) {
+        uint64_t reserve = mode == MODE_SURVIVAL && action ? 1 : 0;    // the move's own 1
+        cost = economy_matter_cost(state, economy_blocks(a));
+        budget = state->score > reserve ? (state->score - reserve) / cost : 0;
+    }
+    step_status_t status = action ? automata_step_action(a, step.dir, mode == MODE_CREATIVE ? RULES_CREATIVE : RULES_NORMAL,
+                                                         budget, events)
+                                  : automata_step_world(a, budget, events);
+    if (status != STEP_OK || !economy) return status;
+    state->score -= events->spawns * cost;          // within the budget: the score covers it
+    state->score += events->destroyed[T_SCORE] * economy_reward(state, action);
+    if (mode == MODE_SURVIVAL && action && events->player_moved && state->score > 0) state->score--;
+    if (state->score >= ECONOMY_GOAL) state->won = true;
+    return STEP_OK;
 }
 
 
@@ -132,12 +137,16 @@ static step_status_t step_game(game_t *game, step_t step, events_t *events)
 step_status_t game_slot(game_t *game, input_t input, slot_result_t *result)
 {
     *result = (slot_result_t){ 0 };
+    if (game_lost(game)) return STEP_OK;
+    bool won = game->state.won;
     game->slots++;
     if (input >= INPUT_UP && input <= INPUT_RIGHT) {
         static const dir_t DIRS[] = { [INPUT_UP] = DIR_UP, [INPUT_DOWN] = DIR_DOWN, [INPUT_LEFT] = DIR_LEFT, [INPUT_RIGHT] = DIR_RIGHT };
         step_status_t status = step_game(game, (step_t){ .kind = KIND_ACTION, .dir = DIRS[input] }, &result->action);
         if (status != STEP_OK) return status;
         result->acted = true;
+        result->goal = game->state.won && !won;
+        if (game_lost(game)) return STEP_OK;        // nothing more, not even the tick
     }
     if (input == INPUT_FORWARD) game->forward = true;
 
@@ -147,9 +156,16 @@ step_status_t game_slot(game_t *game, input_t input, slot_result_t *result)
     step_status_t status = step_game(game, (step_t){ .kind = KIND_TICK }, &result->tick);
     if (status != STEP_OK) return status;
     result->ticked = true;
+    result->goal = game->state.won && !won;
     game->slots = 0;
     game->forward = false;
     return STEP_OK;
+}
+
+
+bool game_lost(const game_t *game)
+{
+    return game->mode == MODE_SURVIVAL && game->state.score == 0;
 }
 
 
@@ -174,11 +190,11 @@ step_status_t game_buy(game_t *game, upgrade_t upgrade, bool *bought)
 
 /*
     The world as it starts is the proof's start, and the first checkpoint too. The speed starts
-    at normal.
+    at normal, the state of play as the mode starts it (see economy_start()).
 */
 bool game_from_start(game_t *game, game_mode_t mode, setup_t setup, size_t w, size_t h, const tile_t *tiles)
 {
-    *game = (game_t){ .mode = mode, .speed = SPEED_NORMAL };
+    *game = (game_t){ .mode = mode, .speed = SPEED_NORMAL, .state = economy_start(mode) };
     game->automata = automata_create(setup, GAME_CACHE, w, h, tiles);
     if (game->automata == nullptr || !automata_encode(game->automata, &game->start, &game->start_len)) {
         game_free(game);
@@ -191,6 +207,7 @@ bool game_from_start(game_t *game, game_mode_t mode, setup_t setup, size_t w, si
     }
     memcpy(game->checkpoint, game->start, game->start_len);
     game->checkpoint_len = game->start_len;
+    game->checkpoint_state = game->state;
     return true;
 }
 
@@ -242,7 +259,7 @@ bool game_replay(const uint8_t *start, size_t start_len, game_mode_t mode, const
 {
     automata_t *a = automata_decode(start, start_len, GAME_CACHE);
     if (a == nullptr) return false;
-    *state = (play_state_t){ 0 };
+    *state = economy_start(mode);
     bool ok = replay_from(a, mode, log, (log_cursor_t){ 0 }, state) == STEP_OK;
     if (ok) *hash = automata_hash(a);
     automata_free(a);

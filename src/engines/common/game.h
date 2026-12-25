@@ -25,10 +25,10 @@
 /// the length of one slot, in milliseconds: how often the engine takes input
 constexpr unsigned SLOT_MS = 10;
 
-/// the version of the rules of play (score, modes): a proof replays only under the same one
-constexpr uint32_t GAME_RULES = 1;
+/// the version of the rules of play (score, modes, the economy): a proof replays only under the same one
+constexpr uint32_t GAME_RULES = 2;     // 2: the economy
 
-/// the score of every score block destroyed, by the player or by the world
+/// the score of every score block destroyed, by the player or by the world, before upgrades
 constexpr uint64_t SCORE_PER_BLOCK = 1000;
 
 /// how a game's automata caches periodic regions (an engine setting, never saved)
@@ -41,8 +41,9 @@ constexpr uint64_t CHECKPOINT_STEPS = 4096;
     The modes of play. The values are saved: never change one.
 */
 typedef enum : uint8_t {
-    MODE_FREEPLAY = 0,  ///< score counts, generators make only matter
+    MODE_FREEPLAY = 0,  ///< score counts and pays for matter, generators make only matter
     MODE_CREATIVE = 1,  ///< no score, a generator pulled away copies any regular tile
+    MODE_SURVIVAL = 2,  ///< freeplay, and every move costs 1: a score of 0 loses the world
     MODE_COUNT
 } game_mode_t;
 
@@ -95,6 +96,7 @@ typedef enum : uint8_t {
 typedef struct {
     bool acted;         ///< the player's action was taken
     bool ticked;        ///< the world ticked at the end of the slot
+    bool goal;          ///< the goal was reached in this slot (for the first time)
     events_t action;    ///< the action's events, if acted
     events_t tick;      ///< the tick's events, if ticked
 } slot_result_t;
@@ -188,7 +190,8 @@ void game_set_phase_hook(game_t *game, phase_hook_t hook, void *context);
 
 
 /**
- * One slot: the player's action if the input is one, then the tick if one is due.
+ * One slot: the player's action if the input is one, then the tick if one is due. A lost
+ * game (game_lost()) takes no more steps: the slot does nothing.
  *
  * @param game the game
  * @param input the slot's input
@@ -227,6 +230,15 @@ step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t 
  * @return true on success, false if memory ran out (the new game is then empty)
  */
 bool game_branch(game_t *out, const game_t *game, uint64_t steps, automata_t *world, const play_state_t *state);
+
+
+/**
+ * Whether the game is lost: in survival, once the score is 0. It takes no more steps.
+ *
+ * @param game the game
+ * @return true if it is lost
+ */
+bool game_lost(const game_t *game);
 
 
 /**
