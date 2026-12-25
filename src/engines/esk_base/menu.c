@@ -1,5 +1,7 @@
 #include "engines/esk_base/menu.h"
+#include "engines/common/economy.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -9,6 +11,7 @@
 typedef enum {
     ITEM_RESUME,
     ITEM_REWIND,
+    ITEM_UPGRADES,
     ITEM_NEW,
     ITEM_LOAD,
     ITEM_EXPORT,
@@ -30,7 +33,7 @@ typedef enum {
 } field_t;
 
 static const char *const ITEM_TEXT[ITEM_COUNT] = {
-    [ITEM_RESUME] = "resume world", [ITEM_REWIND] = "rewind world", [ITEM_NEW] = "new world", [ITEM_LOAD] = "load world",
+    [ITEM_RESUME] = "resume world", [ITEM_REWIND] = "rewind world", [ITEM_UPGRADES] = "upgrades", [ITEM_NEW] = "new world", [ITEM_LOAD] = "load world",
     [ITEM_EXPORT] = "export as text", [ITEM_HELP] = "help", [ITEM_QUIT] = "quit esk",
 };
 
@@ -55,13 +58,15 @@ static const char *const MODE_VALUES[MODE_COUNT] = { [MODE_FREEPLAY] = "freeplay
 constexpr uint8_t NEW_WORLD_BITS = 7;
 
 
-// the rows the top screen has now: resume, rewind and export only with a world (export not for text)
+// the rows the top screen has now: resume, rewind and export only with a world (export not for
+// text), upgrades only with an economy
 static size_t top_items(const menu_session_t *session, item_t items[ITEM_COUNT])
 {
     size_t n = 0;
     if (session->loaded) {
         items[n++] = ITEM_RESUME;
         items[n++] = ITEM_REWIND;
+        if (economy_on(session->game->mode)) items[n++] = ITEM_UPGRADES;
     }
     items[n++] = ITEM_NEW;
     items[n++] = ITEM_LOAD;
@@ -85,6 +90,12 @@ void menu_open(menu_t *menu)
 void menu_message(menu_t *menu, const char *message)
 {
     snprintf(menu->message, sizeof menu->message, "%s", message);
+}
+
+
+upgrade_t menu_chosen_upgrade(const menu_t *menu)
+{
+    return menu->selected < UPGRADE_COUNT ? (upgrade_t)menu->selected : UPGRADE_CAPACITY;
 }
 
 
@@ -161,6 +172,7 @@ static menu_action_t key_top(menu_t *menu, int key, const menu_session_t *sessio
     switch (items[menu->selected]) {
         case ITEM_RESUME: return ACTION_RESUME;
         case ITEM_REWIND: return ACTION_REWIND;
+        case ITEM_UPGRADES: go(menu, MENU_UPGRADES); return ACTION_NONE;
         case ITEM_NEW:
             go_new(menu);
             return ACTION_NONE;
@@ -277,6 +289,11 @@ menu_action_t menu_key(menu_t *menu, int key, const menu_session_t *session)
         case MENU_NEW: return key_new(menu, key);
         case MENU_LOAD: return key_load(menu, key);
         case MENU_CONFIRM: return key_confirm(menu, key);
+        case MENU_UPGRADES:
+            if (key == RKEY_ESC) go(menu, MENU_TOP);
+            if (is_up(key) || key == 'w' || key == 'W') move(menu, -1, UPGRADE_COUNT);
+            if (is_down(key) || key == 's' || key == 'S') move(menu, 1, UPGRADE_COUNT);
+            return key == RKEY_ENTER ? ACTION_BUY : ACTION_NONE;
         case MENU_HELP:
             if (key == RKEY_ESC || key == RKEY_ENTER) go(menu, MENU_TOP);
             else if (is_up(key) && menu->top > 0) menu->top--;
@@ -305,6 +322,41 @@ static const char *subtitle(const menu_session_t *session, status_t *text)
                    (unsigned long long)session->game->state.score);
     }
     return text->segments[text->segment_count - 1].text;
+}
+
+
+// a piece of text kept in the frame's storage, for a row
+[[gnu::format(printf, 2, 3)]] static const char *stash(status_t *text, const char *format, ...)
+{
+    char piece[200];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(piece, sizeof piece, format, args);
+    va_end(args);
+    status_add(text, STYLE_TEXT, "%s", piece);
+    return text->segments[text->segment_count - 1].text;
+}
+
+
+/*
+    The upgrades: each row the upgrade's name, the price of its next level at the right, and
+    what that level does under it.
+*/
+static void upgrade_rows(const play_state_t *state, menu_row_t *rows, status_t *text)
+{
+    for (upgrade_t u = 0; u < UPGRADE_COUNT; u++) {
+        play_state_t next = *state;
+        next.levels[u]++;
+        const char *effect = u == UPGRADE_CAPACITY
+                                 ? stash(text, "level %u: %llu -> %llu blocks per step of the cost of matter", state->levels[u],
+                                         (unsigned long long)economy_capacity(state), (unsigned long long)economy_capacity(&next))
+                                 : stash(text, "level %u: %llu -> %llu score per score block", state->levels[u],
+                                         (unsigned long long)economy_reward(state, u == UPGRADE_REWARD_PLAYER),
+                                         (unsigned long long)economy_reward(&next, u == UPGRADE_REWARD_PLAYER));
+        const char *price = state->levels[u] >= UPGRADE_MAX_LEVEL ? "highest level"
+                                                                  : stash(text, "%llu", (unsigned long long)economy_price(state, u));
+        rows[u] = (menu_row_t){ .text = economy_upgrade_name(u), .right = price, .detail = effect };
+    }
 }
 
 
@@ -366,6 +418,14 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
                 rows[i] = (menu_row_t){ .text = menu->files.names[i], .right = current ? "(loaded)" : nullptr };
             }
             keys = "enter: load   esc: back";
+            break;
+        case MENU_UPGRADES:
+            view->title = "Upgrades";
+            view->subtitle = stash(text, "score %llu    upgrades change no rule, only what score things give and cost",
+                                   (unsigned long long)session->game->state.score);
+            upgrade_rows(&session->game->state, rows, text);
+            view->count = UPGRADE_COUNT;
+            keys = "enter: buy   esc: back";
             break;
         case MENU_CONFIRM:
             view->title = menu->confirm.title;

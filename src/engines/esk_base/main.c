@@ -103,6 +103,7 @@ typedef struct {
     bool loaded;
     bool seeking;           ///< rewinding: the world stands still, a past state is shown
     seek_t seek;
+    uint32_t seek_levels[UPGRADE_COUNT];    ///< the upgrades of the state shown last (to tell when a purchase is passed)
     bool has_other;         ///< the world last rewound from (or the branch switched away from) is kept
     timeline_t other;       ///< it
     uint64_t branch_at;     ///< the steps the two have in common
@@ -271,7 +272,30 @@ static void start_rewind(session_t *s)
     s->menu.screen = MENU_CLOSED;
     s->pending = INPUT_NONE;
     seek_start(&s->seek, &s->game);
+    memcpy(s->seek_levels, s->game.state.levels, sizeof s->seek_levels);
     s->seeking = true;
+}
+
+
+/*
+    One piece of a rewind's replay. When the state shown has other upgrades than the one shown
+    before, the rewind passed a purchase (back or forth), which nothing on the world shows: a
+    note says so.
+*/
+static void run_rewind(session_t *s)
+{
+    (void)seek_run(&s->seek, &s->game, &s->ladder, REWIND_BUDGET_NS);
+    const uint32_t *now = s->seek.at_state.levels;
+    char text[300] = "", piece[120];
+    for (upgrade_t u = 0; u < UPGRADE_COUNT; u++) {
+        if (now[u] == s->seek_levels[u]) continue;
+        snprintf(piece, sizeof piece, "%s%s %s (level %u -> %u)", text[0] ? "; " : "",
+                 now[u] < s->seek_levels[u] ? "rewound past buying" : "replayed buying", economy_upgrade_name(u),
+                 s->seek_levels[u], now[u]);
+        strncat(text, piece, sizeof text - strlen(text) - 1);
+    }
+    if (text[0]) note(s, text);
+    memcpy(s->seek_levels, now, sizeof s->seek_levels);
 }
 
 
@@ -457,6 +481,25 @@ static void act(session_t *s, menu_action_t action)
         case ACTION_SWITCH:
             switch_timelines(s);
             break;
+        case ACTION_BUY: {
+            upgrade_t u = menu_chosen_upgrade(&s->menu);
+            uint64_t price = economy_price(&s->game.state, u);
+            bool bought = false;
+            if (s->broken || game_lost(&s->game)) {
+                tell(s, "nothing can be bought in a world that does not go on");
+                break;
+            }
+            if (game_buy(&s->game, u, &bought) != STEP_OK) {
+                s->broken = true;
+                tell(s, "out of memory: the world could not be calculated (quit, and load it again)");
+                break;
+            }
+            if (bought) snprintf(text, sizeof text, "bought %s, level %u", economy_upgrade_name(u), s->game.state.levels[u]);
+            else if (s->game.state.levels[u] >= UPGRADE_MAX_LEVEL) snprintf(text, sizeof text, "%s is at its highest level", economy_upgrade_name(u));
+            else snprintf(text, sizeof text, "not enough score: %s costs %llu", economy_upgrade_name(u), (unsigned long long)price);
+            tell(s, text);
+            break;
+        }
         case ACTION_SAVE_ANYWAY:
             s->truncate_ok = true;
             if (s->after_save == ACTION_LOAD) load_world(s, s->after_file);
@@ -713,7 +756,7 @@ int main(int argc, char **argv)
         int64_t now = clock_ms();
         slot_end = slot_end + SLOT_MS > now ? slot_end + SLOT_MS : now + SLOT_MS;
         if (s.seeking) {
-            (void)seek_run(&s.seek, &s.game, &s.ladder, REWIND_BUDGET_NS);
+            run_rewind(&s);
         } else if (s.loaded && !menu_open_now(&s) && !s.broken) {
             slot(&s);
             s.game.played_ms += (uint64_t)(clock_ms() - counted);

@@ -12,8 +12,10 @@
     stands still while the menu is open. The menu only says what was chosen (menu_action_t);
     main.c does it, and tells the menu how it went (menu_message()).
 
-    - The top: resume the world, rewind it, new world, load world, export as text (a saved
-      world only: a text world is saved as text anyway), help, quit (saving the world first).
+    - The top: resume the world, rewind it, upgrades (with an economy), new world, load world,
+      export as text (a saved world only: a text world is saved as text anyway), help, quit
+      (saving the world first).
+    - Upgrades: each with the price of its next level and what it does; Enter buys.
     - New world: its name (offered as the default world's, while there is no such file), its mode (with what the mode is under it), its background (empty
       or matter) and its border (on or off).
     - Load world: the world saves and text worlds of the game's directory (next to its
@@ -38,6 +40,7 @@ typedef enum {
     MENU_LOAD,
     MENU_HELP,
     MENU_CONFIRM,
+    MENU_UPGRADES,
 } menu_screen_t;
 
 /**
@@ -53,6 +56,7 @@ typedef enum {
     ACTION_REWIND,      ///< rewind the world (seek back through its proof)
     ACTION_SWITCH,      ///< confirmed: jump to the end of the proof rewound from (Ctrl+R)
     ACTION_SAVE_ANYWAY, ///< confirmed: save, though it drops much of the saved proof
+    ACTION_BUY,         ///< buy the chosen upgrade (menu_chosen_upgrade())
 } menu_action_t;
 
 /**
@@ -142,6 +146,15 @@ void menu_open_new(menu_t *menu);
  * @param confirm the confirmation
  */
 void menu_confirm(menu_t *menu, const confirm_t *confirm);
+
+
+/**
+ * The upgrade chosen to buy (after ACTION_BUY).
+ *
+ * @param menu the menu
+ * @return the upgrade
+ */
+upgrade_t menu_chosen_upgrade(const menu_t *menu);
 
 
 /**
