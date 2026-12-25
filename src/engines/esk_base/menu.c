@@ -27,6 +27,7 @@ typedef enum {
 typedef enum {
     FIELD_NAME,
     FIELD_MODE,
+    FIELD_SIZE,
     FIELD_BACKGROUND,
     FIELD_BORDER,
     FIELD_CREATE,
@@ -54,9 +55,20 @@ static const char *const MODE_DESCRIPTIONS[MODE_COUNT] = {
 static const char *const MODE_VALUES[MODE_COUNT] = { [MODE_FREEPLAY] = "freeplay", [MODE_CREATIVE] = "creative",
                                                      [MODE_SURVIVAL] = "survival" };
 
-// the size of a new world, as a power of two
-// TODO: the small looping test world; the game's default size is 2^16
-constexpr uint8_t NEW_WORLD_BITS = 7;
+// the sizes on the new world screen, in the order left and right go through them
+static const uint8_t SIZE_BITS[] = { WORLD_BITS_SMALL, WORLD_BITS_NORMAL, WORLD_BITS_LARGE };
+static const char *const SIZE_VALUES[] = { "small: 1024 x 1024", "normal: 65536 x 65536", "large: 2^32 x 2^32" };
+constexpr size_t SIZE_COUNT = sizeof SIZE_BITS / sizeof SIZE_BITS[0];
+
+
+// the place of a size in SIZE_BITS (a size not there counts as the first)
+static size_t size_index(uint8_t side_bits)
+{
+    for (size_t i = 0; i < SIZE_COUNT; i++) {
+        if (SIZE_BITS[i] == side_bits) return i;
+    }
+    return 0;
+}
 
 
 // the rows the top screen has now: resume, rewind and export only with a world (export not for
@@ -149,7 +161,7 @@ static void go_new(menu_t *menu)
     snprintf(file, sizeof file, "%s%s", DEFAULT_WORLD_NAME, WORLD_EXTENSION);
     snprintf(menu->name, sizeof menu->name, "%s", worlds_exists(file) ? "" : DEFAULT_WORLD_NAME);
     menu->name_len = strlen(menu->name);
-    menu->settings = (new_world_t){ .mode = MODE_FREEPLAY, .side_bits = NEW_WORLD_BITS, .background = T_EMPTY };
+    menu->settings = (new_world_t){ .mode = MODE_FREEPLAY, .side_bits = WORLD_BITS_NORMAL, .background = T_EMPTY };
 }
 
 
@@ -249,6 +261,14 @@ static menu_action_t key_new(menu_t *menu, int key)
             if (change) {
                 int by = key == RKEY_LEFT ? MODE_COUNT - 1 : 1;
                 menu->settings.mode = (game_mode_t)((menu->settings.mode + by) % MODE_COUNT);
+            }
+            break;
+        case FIELD_SIZE:      // left smaller, right larger, stopping at the ends
+            if (change) {
+                size_t i = size_index(menu->settings.side_bits);
+                if (key == RKEY_LEFT && i > 0) i--;
+                if (key == RKEY_RIGHT && i + 1 < SIZE_COUNT) i++;
+                menu->settings.side_bits = SIZE_BITS[i];
             }
             break;
         case FIELD_BACKGROUND:
@@ -413,6 +433,7 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             rows[FIELD_NAME] = (menu_row_t){ .text = "name", .input = menu->name };
             rows[FIELD_MODE] = (menu_row_t){ .text = "mode", .right = MODE_VALUES[menu->settings.mode],
                                              .detail = MODE_DESCRIPTIONS[menu->settings.mode] };
+            rows[FIELD_SIZE] = (menu_row_t){ .text = "size", .right = SIZE_VALUES[size_index(menu->settings.side_bits)] };
             rows[FIELD_BACKGROUND] = (menu_row_t){ .text = "background", .right = menu->settings.background == T_MATTER ? "matter" : "empty" };
             rows[FIELD_BORDER] = (menu_row_t){ .text = "border", .right = menu->settings.border ? "on" : "off" };
             rows[FIELD_CREATE] = (menu_row_t){ .text = "create", .centered = true };

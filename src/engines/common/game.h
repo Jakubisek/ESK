@@ -139,6 +139,13 @@ unsigned game_speed_slots(speed_t speed);
 /// the width of a new world's border band, when it has one
 constexpr coord_t NEW_WORLD_BORDER = 1;
 
+/// the sizes a new world comes in, as powers of two: small (1024 x 1024, small enough to come
+/// round to where one started), normal (65536 x 65536, the default: large, but a player can
+/// still cross it) and large (the largest an automata takes)
+constexpr uint8_t WORLD_BITS_SMALL = 10;
+constexpr uint8_t WORLD_BITS_NORMAL = 16;
+constexpr uint8_t WORLD_BITS_LARGE = 32;
+
 /**
     The settings of a new world.
 */

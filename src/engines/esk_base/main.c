@@ -55,9 +55,9 @@
 #include "render/render.h"
 #include "render/status.h"
 
-/// a world started from the command line, when its file is missing
-// TODO: the small looping test world, as the menu's new world; the game's default size is 2^16
-static const new_world_t DEFAULT_WORLD = { .mode = MODE_FREEPLAY, .side_bits = 7, .border = false, .background = T_EMPTY };
+/// a world started from the command line, when its file is missing: the new world screen's defaults
+static const new_world_t DEFAULT_WORLD = { .mode = MODE_FREEPLAY, .side_bits = WORLD_BITS_NORMAL, .border = false,
+                                           .background = T_EMPTY };
 
 /// the longest file name of a world
 constexpr size_t FILE_MAX = 256;
