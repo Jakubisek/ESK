@@ -161,7 +161,7 @@ bool decide_wishes(automata_t *a)
     // the keeper always has a record: it kept an arrow
     for (size_t i = 0; i < wishes->fallbacks_count; i++) {
         const fallback_t *f = &wishes->fallbacks[i];
-        uint64_t keeper;
+        uint64_t keeper = 0;        // always found: the start only quiets the compiler (link-time optimized)
         bool found = hmap_get(&wishes->index, pos_key(f->keeper), &keeper);
         assert(found);
         (void)found;    // only read by the assertion, which release builds leave out

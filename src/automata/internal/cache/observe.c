@@ -186,7 +186,7 @@ static bool window_end(automata_t *a)
         c->hashes[r * (CACHE_WINDOW + 1)] = 0;
     }
     for (size_t i = 0; i < c->foot_count; i++) {
-        size_t r;
+        size_t r = 0;               // always found: the start only quiets the compiler (link-time optimized)
         regions_find(&c->regions, c->foot[i], &r);
         tile_t tile = world_get(world, c->foot[i]);
         if (tile != world->setup.background) c->hashes[r * (CACHE_WINDOW + 1)] ^= world_cell_hash(c->foot[i], tile);

@@ -129,7 +129,7 @@ static bool beaten_on(const automata_t *a, const hmap_t *lists, pos_t cell, size
 {
     const contests_t *c = &a->contests;
     cost_t mine = step_of_wish(a, w)->cost;
-    uint64_t first;
+    uint64_t first = SIZE_MAX;      // set below: the start only quiets the compiler, which cannot see that
     hmap_get(lists, pos_key(cell), &first);     // w claimed the cell itself, so the list exists
     for (size_t k = (size_t)first; k != SIZE_MAX; k = c->claims[k].next) {
         size_t v = c->claims[k].wish;
