@@ -133,6 +133,7 @@ typedef struct {
     const char *footer;             ///< the keys, or a message
     bool footer_bold;               ///< the footer is a message
     int width;                      ///< the width it wants, its box included (it may get less)
+    bool cursor_hidden;             ///< the input's cursor is off in this frame (it blinks as the engine times it)
     size_t *top;                    ///< the first row or line shown, or nullptr: from the first
 } menu_view_t;
 

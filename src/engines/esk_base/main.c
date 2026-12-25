@@ -78,6 +78,10 @@ constexpr int64_t REWIND_WHEEL = 10;
 /// the time a rewind replays for before a frame is drawn (and keys are taken again)
 constexpr uint64_t REWIND_BUDGET_NS = 40000000;
 
+/// the cursor of a typed input is on, then off, for this long each (counted from the last key,
+/// so it shows while typing)
+constexpr int64_t CURSOR_BLINK_MS = 500;
+
 /// Ctrl+R (the terminal sends it as the byte 18)
 constexpr int KEY_CTRL_R = 'R' & 0x1f;
 
@@ -122,6 +126,7 @@ typedef struct {
     legend_t legend;
     bool labels;            ///< the label view
     menu_t menu;            ///< the menu; the world stands still while it is open
+    int64_t last_key_ms;    ///< when the last key came (the cursor's blinking starts from it)
     bool broken;            ///< a step failed even after rebuilding the world: nothing more runs
     bool running;
     input_t pending;        ///< the input waiting for the next slot
@@ -565,6 +570,7 @@ static void act(session_t *s, menu_action_t action)
 */
 static void key(session_t *s, int k)
 {
+    s->last_key_ms = clock_ms();
     input_t input = INPUT_NONE;
     if (k == RKEY_INTERRUPT) {
         s->running = false;
@@ -734,6 +740,7 @@ static void draw(session_t *s)
     if (menu_open_now(s)) {
         menu_session_t session = { .loaded = s->loaded, .text_world = s->text_world, .file = s->file, .game = &s->game };
         menu_view(&s->menu, &session, &menu, rows, MENU_ROWS, &menu_text);
+        menu.cursor_hidden = (clock_ms() - s->last_key_ms) / CURSOR_BLINK_MS % 2 == 1;
         frame.menu = &menu;
     }
     render_frame(&frame);

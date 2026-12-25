@@ -479,10 +479,11 @@ constexpr int MENU_DETAIL_INDENT = 4;
 
 /*
     One row: "> label" when selected, the input after the label (bold, with a cursor while
-    selected), the value at the right end; or, centered, only "> label" in the middle. A
-    selected row is reversed across the whole box, its input too.
+    selected: a bold "|" in the cell after it, unless `cursor` is off for this frame), the
+    value at the right end; or, centered, only "> label" in the middle. A selected row is
+    reversed across the whole box, its input too, so the cursor is black on white.
 */
-static void draw_menu_row(const menu_row_t *row, bool selected, int y, int x, int width)
+static void draw_menu_row(const menu_row_t *row, bool selected, bool cursor, int y, int x, int width)
 {
     char line[256];
     int room = width < (int)sizeof line - 1 ? width : (int)sizeof line - 1;
@@ -514,10 +515,10 @@ static void draw_menu_row(const menu_row_t *row, bool selected, int y, int x, in
     mvaddnstr(y, x + col, row->input, room - col);
     attroff(a | A_BOLD);
     col += (int)strlen(row->input);
-    if (selected && col < room) {     // the cursor: the one cell not reversed
-        attron(COLOR_PAIR(PAIR_TEXT));
-        mvaddch(y, x + col, ' ');
-        attroff(COLOR_PAIR(PAIR_TEXT));
+    if (selected && cursor && col < room) {
+        attron(a | A_BOLD);
+        mvaddch(y, x + col, '|');
+        attroff(a | A_BOLD);
     }
 }
 
@@ -631,7 +632,7 @@ static void draw_menu(const menu_view_t *m, int screen_rows, int screen_cols)
     if (m->count > 0) {
         int row_y = y + 3, limit = y + 3 + shown;
         for (size_t r = top; r < m->count && row_y < limit; r++) {
-            draw_menu_row(&m->rows[r], r == m->selected, row_y, x + 2, inner);
+            draw_menu_row(&m->rows[r], r == m->selected, !m->cursor_hidden, row_y, x + 2, inner);
             if (m->rows[r].detail != nullptr) {
                 menu_detail(m->rows[r].detail, row_y + 1, x + 2 + MENU_DETAIL_INDENT, inner - MENU_DETAIL_INDENT, limit, true);
             }
