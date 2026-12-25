@@ -1,7 +1,9 @@
 /*
     esk_base: the base game. One world file, played in the terminal.
 
-        esk_base [WORLD]
+        esk_base [WORLD | PROOF]
+        esk_base --verify PROOF
+        esk_base --verify-full PROOF
 
     WORLD is a world save (.eskw; a missing one is a new world with the default settings, saved
     there on the first save) or a text world (.txt, in the standard notation: played as
@@ -10,6 +12,12 @@
     text worlds there, and saves new worlds there. Without WORLD the game loads the default
     world, world.eskw there; while there is none, it starts at the new world screen, the name
     "world" offered.
+
+    PROOF is a proof file (.eskp, exported from the menu, see save.h). It is replayed, then
+    shown as a rewind that cannot be played on: only looked through, from its start to its
+    end; Esc quits. --verify replays it without showing anything and prints its final score;
+    --verify-full prints everything the replay tells (the steps, the state of play, the world).
+    A proof that does not replay is refused, with the exit status 1.
 
     Keys: w a s d or the arrows move (step, push, pull), f fast-forward, 1 2 3 the speed (slow,
     normal, fast; also the mouse wheel), Tab cycles the status lines (the game line, the game
@@ -106,6 +114,7 @@ typedef struct {
     game_t game;            ///< the world, if one is loaded
     rewind_t ladder;        ///< its snapshots, for rewinding (empty if memory ran out: no rewinding then)
     bool loaded;
+    bool proof_only;        ///< a proof file: only rewound through, never played on or saved
     bool seeking;           ///< rewinding: the world stands still, a past state is shown
     seek_t seek;
     uint32_t seek_levels[UPGRADE_COUNT];    ///< the upgrades of the state shown last (to tell when a purchase is passed)
@@ -185,6 +194,10 @@ static void ask_truncate(session_t *s, menu_action_t after)
 static bool save_for(session_t *s, menu_action_t after)
 {
     if (!s->loaded) return true;
+    if (s->proof_only) {
+        tell(s, "a proof is only looked through: it is not saved");
+        return false;
+    }
     if (s->broken) {
         tell(s, "not saved: the world could not be calculated (quit, and load it again)");
         return false;
@@ -390,6 +403,14 @@ static const confirm_t SWITCH_CONFIRM = {
 // a key while rewinding: moving through the proof, playing on, going back; the views work too
 static void rewind_key(session_t *s, int k)
 {
+    if (s->proof_only && (k == RKEY_ESC || k == ' ')) {      // a proof has no world to go back to
+        s->running = false;
+        return;
+    }
+    if (s->proof_only && k == RKEY_ENTER) {
+        note(s, "a proof is only looked through: it cannot be played on");
+        return;
+    }
     switch (k) {
         case RKEY_ESC: case ' ': stop_rewind(s); return;
         case RKEY_ENTER: play_on(s); return;
@@ -421,7 +442,7 @@ static void rewind_status(const session_t *s, status_t *lines)
 {
     const seek_t *k = &s->seek;
     status_line(lines);
-    status_add(lines, STYLE_BOLD, "REWIND");
+    status_add(lines, STYLE_BOLD, "%s", s->proof_only ? "PROOF" : "REWIND");
     status_add(lines, STYLE_TEXT, "    tick %llu of %llu    step %llu of %llu", (unsigned long long)k->at_ticks,
                (unsigned long long)s->game.log.ticks, (unsigned long long)k->at, (unsigned long long)rewind_steps(&s->game));
     if (s->game.mode != MODE_CREATIVE) status_add(lines, STYLE_TEXT, "    score %llu", (unsigned long long)k->at_state.score);
@@ -431,10 +452,14 @@ static void rewind_status(const session_t *s, status_t *lines)
     if (k->target != k->at || k->work != nullptr) {
         status_add(lines, STYLE_DIM, "    replaying to step %llu", (unsigned long long)k->target);
     }
-    if (k->at == rewind_steps(&s->game)) status_add(lines, STYLE_DIM, "    (the present)");
+    if (k->at == rewind_steps(&s->game)) status_add(lines, STYLE_DIM, s->proof_only ? "    (the end)" : "    (the present)");
     status_line(lines);
-    status_add(lines, STYLE_DIM, "left/right: a step   up/down: 100   wheel: 10   Home/End: the start, the present   "
-                                 "enter: play on from here   esc: back to the present");
+    if (s->proof_only) {
+        status_add(lines, STYLE_DIM, "left/right: a step   up/down: 100   wheel: 10   Home/End: the start, the end   esc: quit");
+    } else {
+        status_add(lines, STYLE_DIM, "left/right: a step   up/down: 100   wheel: 10   Home/End: the start, the present   "
+                                     "enter: play on from here   esc: back to the present");
+    }
 }
 
 
@@ -783,9 +808,13 @@ static bool open_world(session_t *s, const char *file)
         return false;
     }
     game_t game;
-    bool text_world = worlds_has_extension(file, TEXT_EXTENSION);
+    bool text_world = worlds_has_extension(file, TEXT_EXTENSION), proof = worlds_has_extension(file, PROOF_EXTENSION);
     const char *error = nullptr;
-    if (!worlds_exists(file) && !text_world) {
+    if (proof) {
+        fprintf(stderr, "esk_base: replaying %s\n", file);
+        error = game_load_proof(&game, file);
+        text_world = false;
+    } else if (!worlds_exists(file) && !text_world) {
         if (!game_new(&game, &DEFAULT_WORLD)) error = "not enough memory for a new world";
     } else {
         error = load_file(&game, file, &text_world);
@@ -795,14 +824,62 @@ static bool open_world(session_t *s, const char *file)
         return false;
     }
     switch_to(s, &game, file, text_world);
+    s->proof_only = proof;
     return true;
+}
+
+
+/*
+    A proof replayed without the screen (--verify, --verify-full): its final score, or with
+    `full` everything the replay tells. The file is named as on the command line (the game's
+    directory plays no part here).
+*/
+static int verify(const char *file, bool full)
+{
+    game_t game;
+    int64_t started = clock_ms();
+    const char *error = game_load_proof(&game, file);
+    if (error != nullptr) {
+        fprintf(stderr, "esk_base: %s: %s\n", file, error);
+        return EXIT_FAILURE;
+    }
+    if (!full) {
+        printf("%llu\n", (unsigned long long)game.state.score);
+        game_free(&game);
+        return EXIT_SUCCESS;
+    }
+    static const char *const MODES[MODE_COUNT] = { [MODE_FREEPLAY] = "freeplay", [MODE_CREATIVE] = "creative",
+                                                   [MODE_SURVIVAL] = "survival" };
+    setup_t setup = automata_setup(game.automata);
+    pos_t p = automata_player(game.automata);
+    printf("proof        %s\n", file);
+    printf("rules        game %u, automata %u\n", (unsigned)GAME_RULES, (unsigned)AUTOMATA_RULES);
+    printf("mode         %s\n", MODES[game.mode]);
+    printf("world        2^%u x 2^%u, border %u, background %s\n", (unsigned)setup.side_bits, (unsigned)setup.side_bits,
+           (unsigned)setup.border, setup.background == T_MATTER ? "matter" : "empty");
+    printf("steps        %llu: %llu ticks, %llu moves, %llu purchases\n", (unsigned long long)log_steps(&game.log),
+           (unsigned long long)game.log.ticks, (unsigned long long)game.log.actions, (unsigned long long)game.log.purchases);
+    printf("score        %llu%s\n", (unsigned long long)game.state.score, economy_on(game.mode) ? "" : " (the mode keeps none)");
+    for (upgrade_t u = 0; u < UPGRADE_COUNT; u++) printf("upgrade      %s: level %u\n", economy_upgrade_name(u), game.state.levels[u]);
+    printf("goal         %s\n", game.state.won ? "reached" : "not reached");
+    printf("lost         %s\n", game_lost(&game) ? "yes" : "no");
+    printf("blocks       %llu\n", (unsigned long long)economy_blocks(game.automata));
+    printf("player       %lld, %lld (from the middle of the world)\n",
+           (long long)((int64_t)p.x - ((int64_t)1 << setup.side_bits) / 2), (long long)((int64_t)p.y - ((int64_t)1 << setup.side_bits) / 2));
+    printf("world hash   %016llx\n", (unsigned long long)automata_hash(game.automata));
+    printf("replayed in  %lld ms\n", (long long)(clock_ms() - started));
+    game_free(&game);
+    return EXIT_SUCCESS;
 }
 
 
 int main(int argc, char **argv)
 {
-    if (argc > 2) {
-        fprintf(stderr, "usage: esk_base [WORLD]\n");
+    if (argc == 3 && (strcmp(argv[1], "--verify") == 0 || strcmp(argv[1], "--verify-full") == 0)) {
+        return verify(argv[2], strcmp(argv[1], "--verify-full") == 0);
+    }
+    if (argc > 2 || (argc == 2 && argv[1][0] == '-')) {
+        fprintf(stderr, "usage: esk_base [WORLD | PROOF]\n       esk_base --verify PROOF\n       esk_base --verify-full PROOF\n");
         return EXIT_FAILURE;
     }
     static session_t s;
@@ -818,6 +895,7 @@ int main(int argc, char **argv)
     if (argc < 2) snprintf(file, sizeof file, "%s%s", DEFAULT_WORLD_NAME, WORLD_EXTENSION);
     if ((argc == 2 || worlds_exists(file)) && !open_world(&s, file)) return EXIT_FAILURE;
     if (!s.loaded) menu_open_new(&s.menu);
+    if (s.proof_only) start_rewind(&s);
     const char *error = render_open();
     if (error != nullptr) {
         fprintf(stderr, "esk_base: %s\n", error);
