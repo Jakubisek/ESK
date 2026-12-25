@@ -267,6 +267,32 @@ bool game_replay(const uint8_t *start, size_t start_len, game_mode_t mode, const
 }
 
 
+/*
+    The replay is done on the world that becomes the game's, and the present is its first
+    checkpoint (a proof carries none of its own).
+*/
+bool game_from_proof(game_t *game, const uint8_t *start, size_t start_len, game_mode_t mode, step_log_t *log)
+{
+    *game = (game_t){ .mode = mode, .speed = SPEED_NORMAL, .state = economy_start(mode), .log = *log };
+    *log = (step_log_t){ 0 };
+    game->automata = automata_decode(start, start_len, GAME_CACHE);
+    game->start = malloc(start_len);
+    if (game->automata == nullptr || game->start == nullptr
+        || replay_from(game->automata, mode, &game->log, (log_cursor_t){ 0 }, &game->state) != STEP_OK) {
+        game_free(game);
+        return false;
+    }
+    memcpy(game->start, start, start_len);
+    game->start_len = start_len;
+    take_checkpoint(game);
+    if (game->checkpoint == nullptr) {
+        game_free(game);
+        return false;
+    }
+    return true;
+}
+
+
 bool play_state_equal(const play_state_t *a, const play_state_t *b)
 {
     if (a->score != b->score || a->won != b->won) return false;

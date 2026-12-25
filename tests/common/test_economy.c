@@ -218,6 +218,13 @@ static void test_purchases(void)
     check(game_replay(game.start, game.start_len, game.mode, &game.log, &hash, &replayed)
           && hash == automata_hash(game.automata) && play_state_equal(&replayed, &game.state)
           && replayed.levels[UPGRADE_CAPACITY] == 1, "the proof replays the purchase");
+    uint8_t *bytes;
+    size_t len;
+    game_t from_proof;
+    check(game_proof_to_bytes(&game, &bytes, &len) && game_from_proof_bytes(&from_proof, bytes, len) == nullptr
+          && play_state_equal(&from_proof.state, &game.state), "and so does an exported proof");
+    free(bytes);
+    game_free(&from_proof);
 
     rewind_t ladder;
     seek_t seek;

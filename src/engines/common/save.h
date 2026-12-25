@@ -34,10 +34,26 @@
 
     A file is written to a temporary file beside it first (a dot, its name and ".tmp"), which
     then replaces it, so a failed save never damages the last good one.
+
+    Proof files: a game's proof alone, exported for checking, in the same frame:
+
+        "ESKPROOF"          8 bytes, the magic
+        version             4 bytes, little endian (PROOF_VERSION)
+        sections
+          1 header          varints: game rules, automata rules; then a byte: the mode
+          3 proof           as in a world file
+        0 end
+        checksum
+
+    Nothing in a proof file says where the game got to: loading one replays it (and refuses
+    it if a step fails), so whatever it claims is what it does.
 */
 
 /// the version of the world file format
 constexpr uint32_t SAVE_VERSION = 3;     // 2: the time played; 3: purchases, the upgrades, the goal
+
+/// the version of the proof file format
+constexpr uint32_t PROOF_VERSION = 1;
 
 
 /**
@@ -81,6 +97,48 @@ const char *game_save(const game_t *game, const char *path);
  * @return nullptr on success, otherwise why it failed (a message for the player)
  */
 const char *game_load(game_t *game, const char *path);
+
+
+/**
+ * Exports a game's proof to a proof file.
+ *
+ * @param game the game
+ * @param path the file
+ * @return nullptr on success, otherwise why it failed (a message for the player)
+ */
+const char *game_save_proof(const game_t *game, const char *path);
+
+
+/**
+ * A game from a proof file: its proof replayed (see game_from_proof()).
+ *
+ * @param game the game to fill (its previous contents are ignored; it is left empty on failure)
+ * @param path the file
+ * @return nullptr on success, otherwise why it failed (a message for the player)
+ */
+const char *game_load_proof(game_t *game, const char *path);
+
+
+/**
+ * The contents of a game's proof file (what game_save_proof() writes).
+ *
+ * @param game the game
+ * @param out receives the bytes, which the caller frees
+ * @param len receives their number
+ * @return true on success, false if memory ran out
+ */
+bool game_proof_to_bytes(const game_t *game, uint8_t **out, size_t *len);
+
+
+/**
+ * A game from the contents of a proof file (what game_load_proof() reads).
+ *
+ * @param game the game to fill (left empty on failure)
+ * @param in the bytes
+ * @param len their number
+ * @return nullptr on success, otherwise why it failed
+ */
+const char *game_from_proof_bytes(game_t *game, const uint8_t *in, size_t len);
 
 
 /**

@@ -311,6 +311,52 @@ static void test_upgrades(void)
 }
 
 
+// proof files: a proof exported and loaded is replayed to the same game; anything else is refused
+static void test_proof_files(void)
+{
+    game_t game, loaded;
+    if (!game_new(&game, &SMALL_WORLD)) {
+        check(false, "a new game");
+        return;
+    }
+    game.speed = SPEED_FAST;
+    uint8_t *bytes = nullptr, *world_bytes = nullptr;
+    size_t len = 0, world_len = 0;
+    check(play(&game, 2000, 21) && game_proof_to_bytes(&game, &bytes, &len) && game_to_bytes(&game, &world_bytes, &world_len)
+          && len < world_len, "a proof exported (smaller than the world file: no world, no header)");
+    const char *error = game_from_proof_bytes(&loaded, bytes, len);
+    check(error == nullptr && automata_hash(loaded.automata) == automata_hash(game.automata)
+          && play_state_equal(&loaded.state, &game.state) && log_steps(&loaded.log) == log_steps(&game.log)
+          && loaded.mode == game.mode && loaded.start_len == game.start_len && memcmp(loaded.start, game.start, game.start_len) == 0,
+          error ? error : "loaded: replayed to the same world, state of play and log");
+    slot_result_t r;
+    check(game_slot(&loaded, INPUT_UP, &r) == STEP_OK && r.acted, "and it goes on as a game");
+    game_free(&loaded);
+
+    check(game_from_proof_bytes(&loaded, world_bytes, world_len) != nullptr, "a world file is not a proof file");
+    check(game_from_bytes(&loaded, bytes, len) != nullptr, "nor a proof file a world file");
+    bytes[len / 2] ^= 0x10;
+    check(game_from_proof_bytes(&loaded, bytes, len) != nullptr, "a damaged proof is refused");
+    free(bytes);
+    free(world_bytes);
+
+    check(log_purchase(&game.log, UPGRADE_COUNT) && game_proof_to_bytes(&game, &bytes, &len)
+          && game_from_proof_bytes(&loaded, bytes, len) != nullptr, "and one buying an upgrade that does not exist");
+    free(bytes);
+
+    const char *path = "build/test_proof.eskp";
+    game_t creative;
+    check(game_new(&creative, &(new_world_t){ .mode = MODE_CREATIVE, .side_bits = 7 }) && play(&creative, 500, 22)
+          && game_save_proof(&creative, path) == nullptr && game_load_proof(&loaded, path) == nullptr
+          && loaded.mode == MODE_CREATIVE && automata_hash(loaded.automata) == automata_hash(creative.automata),
+          "a creative proof, through a file");
+    remove(path);
+    game_free(&loaded);
+    game_free(&creative);
+    game_free(&game);
+}
+
+
 // saving and loading: everything comes back, and the loaded game goes on as the original
 static void test_save_load(void)
 {
@@ -390,6 +436,7 @@ int main(void)
     test_proof_and_recovery();
     test_branch();
     test_upgrades();
+    test_proof_files();
     test_save_load();
 
     if (failures > 0) {

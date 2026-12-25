@@ -288,6 +288,21 @@ bool game_replay(const uint8_t *start, size_t start_len, game_mode_t mode, const
 
 
 /**
+ * A game from a proof alone (an exported proof, see save.h): its world and state of play are
+ * the proof's start replayed through the whole log. The speed is normal and no time is
+ * played; the log is taken over.
+ *
+ * @param game the game to fill (its previous contents are ignored; left empty on failure)
+ * @param start the proof's start (a snapshot), copied
+ * @param start_len its length
+ * @param mode the mode of play
+ * @param log the steps; taken over, even on failure (it is then freed)
+ * @return true on success, false if the start is refused, a step fails or memory ran out
+ */
+bool game_from_proof(game_t *game, const uint8_t *start, size_t start_len, game_mode_t mode, step_log_t *log);
+
+
+/**
  * Whether two states of play are the same.
  *
  * @param a one

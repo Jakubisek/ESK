@@ -5,6 +5,7 @@
 #include <string.h>
 
 static const char MAGIC[8] = { 'E', 'S', 'K', 'W', 'O', 'R', 'L', 'D' };
+static const char PROOF_MAGIC[8] = { 'E', 'S', 'K', 'P', 'R', 'O', 'O', 'F' };
 
 enum { SECTION_END = 0, SECTION_HEADER = 1, SECTION_WORLD = 2, SECTION_PROOF = 3 };
 
@@ -81,6 +82,32 @@ static uint64_t checksum(const uint8_t *bytes, size_t len)
 }
 
 
+// the proof section's contents: the start and the log's tokens (the same in both kinds of files)
+static void put_proof(writer_t *proof, const game_t *game)
+{
+    put_varint(proof, game->start_len);
+    put_bytes(proof, game->start, game->start_len);
+    put_varint(proof, game->log.count);
+    for (size_t i = 0; i < game->log.count; i++) put_varint(proof, game->log.tokens[i]);
+}
+
+
+// the frame around sections: the magic and version before, the end and the checksum after
+static bool frame(writer_t *o, const char magic[8], uint32_t version, const writer_t *sections, const uint8_t *types,
+                  size_t count, uint8_t **out, size_t *len)
+{
+    put_bytes(o, magic, 8);
+    put_le(o, version, 4);
+    for (size_t i = 0; i < count; i++) put_section(o, types[i], &sections[i]);
+    put_byte(o, SECTION_END);
+    if (!o->failed) put_le(o, checksum(o->bytes, o->len), 8);
+    if (o->failed) return false;            // the caller frees what was written
+    *out = o->bytes;
+    *len = o->len;
+    return true;
+}
+
+
 bool game_to_bytes(const game_t *game, uint8_t **out, size_t *len)
 {
     writer_t o = { 0 }, header = { 0 }, world = { 0 }, proof = { 0 };
@@ -100,30 +127,34 @@ bool game_to_bytes(const game_t *game, uint8_t **out, size_t *len)
     put_byte(&header, game->speed);
     put_byte(&header, game->state.won);
     put_bytes(&world, snapshot, snapshot_len);
-    put_varint(&proof, game->start_len);
-    put_bytes(&proof, game->start, game->start_len);
-    put_varint(&proof, game->log.count);
-    for (size_t i = 0; i < game->log.count; i++) put_varint(&proof, game->log.tokens[i]);
+    put_proof(&proof, game);
 
-    put_bytes(&o, MAGIC, sizeof MAGIC);
-    put_le(&o, SAVE_VERSION, 4);
-    put_section(&o, SECTION_HEADER, &header);
-    put_section(&o, SECTION_WORLD, &world);
-    put_section(&o, SECTION_PROOF, &proof);
-    put_byte(&o, SECTION_END);
-    if (!o.failed) put_le(&o, checksum(o.bytes, o.len), 8);
-
+    writer_t sections[] = { header, world, proof };
+    static const uint8_t TYPES[] = { SECTION_HEADER, SECTION_WORLD, SECTION_PROOF };
+    ok = ok && frame(&o, MAGIC, SAVE_VERSION, sections, TYPES, 3, out, len);
+    if (!ok) free(o.bytes);
     free(snapshot);
     free(header.bytes);
     free(world.bytes);
     free(proof.bytes);
-    if (!ok || o.failed) {
-        free(o.bytes);
-        return false;
-    }
-    *out = o.bytes;
-    *len = o.len;
-    return true;
+    return ok;
+}
+
+
+bool game_proof_to_bytes(const game_t *game, uint8_t **out, size_t *len)
+{
+    writer_t o = { 0 }, header = { 0 }, proof = { 0 };
+    put_varint(&header, GAME_RULES);
+    put_varint(&header, AUTOMATA_RULES);
+    put_byte(&header, game->mode);
+    put_proof(&proof, game);
+    writer_t sections[] = { header, proof };
+    static const uint8_t TYPES[] = { SECTION_HEADER, SECTION_PROOF };
+    bool ok = frame(&o, PROOF_MAGIC, PROOF_VERSION, sections, TYPES, 2, out, len);
+    if (!ok) free(o.bytes);
+    free(header.bytes);
+    free(proof.bytes);
+    return ok;
 }
 
 
@@ -159,6 +190,17 @@ const char *game_save(const game_t *game, const char *path)
     bool written = file_write(path, bytes, len);
     free(bytes);
     return written ? nullptr : "the world could not be written";
+}
+
+
+const char *game_save_proof(const game_t *game, const char *path)
+{
+    uint8_t *bytes;
+    size_t len;
+    if (!game_proof_to_bytes(game, &bytes, &len)) return "not enough memory to export the proof";
+    bool written = file_write(path, bytes, len);
+    free(bytes);
+    return written ? nullptr : "the proof could not be written";
 }
 
 
@@ -227,6 +269,54 @@ static reader_t get_section(reader_t *in, uint8_t type)
 
 
 /*
+    The proof section: the start (pointed to, in the file's bytes) and the log, which must hold
+    only purchases of upgrades that exist. Returns why it is refused, or nullptr.
+*/
+static const char *get_proof(reader_t proof, step_log_t *log, const uint8_t **start, size_t *start_len)
+{
+    uint64_t len = get_varint(&proof);
+    if (proof.failed || len > proof.len - proof.at) return "damaged";
+    *start = proof.bytes + proof.at;
+    *start_len = (size_t)len;
+    proof.at += (size_t)len;
+    uint64_t count = get_varint(&proof);
+    if (proof.failed || count > proof.len - proof.at) return "damaged";     // a token takes a byte at least
+    uint64_t *tokens = malloc(((size_t)count + 1) * sizeof *tokens);
+    if (tokens == nullptr) return "memory";
+    bool purchases_ok = true;           // only upgrades that exist are bought
+    for (uint64_t i = 0; i < count; i++) {
+        tokens[i] = get_varint(&proof);
+        purchases_ok = purchases_ok && (tokens[i] < LOG_PURCHASE + UPGRADE_COUNT || tokens[i] >= LOG_RUN);
+    }
+    bool ok = !proof.failed && proof.at == proof.len && purchases_ok && log_from_tokens(log, tokens, (size_t)count);
+    free(tokens);
+    return ok ? nullptr : "damaged";
+}
+
+
+// the frame: the magic, the version and the checksum; the sections are left in the reader
+static const char *get_frame(reader_t *file, const uint8_t *in, size_t len, const char magic[8], uint32_t version, const char *what)
+{
+    static char error[100];
+    if (len < 8 + 4 + 8 || memcmp(in, magic, 8) != 0) {
+        snprintf(error, sizeof error, "not an ESK %s file", what);
+        return error;
+    }
+    *file = (reader_t){ .bytes = in, .len = len - 8, .at = 8 };
+    if (get_le(file, 4) != version) {
+        snprintf(error, sizeof error, "a %s file of another version (convert it with the tools)", what);
+        return error;
+    }
+    reader_t sum = { .bytes = in + len - 8, .len = 8 };
+    if (get_le(&sum, 8) != checksum(in, len - 8)) {
+        snprintf(error, sizeof error, "the %s file is damaged (its checksum does not match)", what);
+        return error;
+    }
+    return nullptr;
+}
+
+
+/*
     Everything is checked before anything is kept: the frame (magic, version, checksum, the
     sections in order, nothing after them), the rules, the header's values, both snapshots and
     the log. Only then is the game filled.
@@ -234,13 +324,9 @@ static reader_t get_section(reader_t *in, uint8_t type)
 const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
 {
     *game = (game_t){ 0 };
-    if (len < sizeof MAGIC + 4 + 8 || memcmp(in, MAGIC, sizeof MAGIC) != 0) return "not an ESK world file";
-    reader_t file = { .bytes = in, .len = len - 8 };
-    file.at = sizeof MAGIC;
-    uint64_t version = get_le(&file, 4);
-    if (version != SAVE_VERSION) return "a world file of another version (convert it with the tools)";
-    reader_t sum = { .bytes = in + len - 8, .len = 8 };
-    if (get_le(&sum, 8) != checksum(in, len - 8)) return "the world file is damaged (its checksum does not match)";
+    reader_t file;
+    const char *bad_frame = get_frame(&file, in, len, MAGIC, SAVE_VERSION, "world");
+    if (bad_frame != nullptr) return bad_frame;
 
     reader_t header = get_section(&file, SECTION_HEADER);
     reader_t world = get_section(&file, SECTION_WORLD);
@@ -265,22 +351,11 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
     state.won = won;
     if (game_rules != GAME_RULES || automata_rules != AUTOMATA_RULES) return "a world made under other rules";
 
-    uint64_t start_len = get_varint(&proof);
-    if (proof.failed || start_len > proof.len - proof.at) return "the world file is damaged";
-    const uint8_t *start = proof.bytes + proof.at;
-    proof.at += (size_t)start_len;
-    uint64_t count = get_varint(&proof);
-    if (proof.failed || count > proof.len - proof.at) return "the world file is damaged";     // a token takes a byte at least
-    uint64_t *tokens = malloc(((size_t)count + 1) * sizeof *tokens);
-    if (tokens == nullptr) return "not enough memory to load the world";
-    bool purchases_ok = true;           // only upgrades that exist are bought
-    for (uint64_t i = 0; i < count; i++) {
-        tokens[i] = get_varint(&proof);
-        purchases_ok = purchases_ok && (tokens[i] < LOG_PURCHASE + UPGRADE_COUNT || tokens[i] >= LOG_RUN);
-    }
-    bool log_ok = !proof.failed && proof.at == proof.len && purchases_ok && log_from_tokens(&game->log, tokens, (size_t)count);
-    free(tokens);
-    if (!log_ok || game->log.ticks != ticks || game->log.actions != actions || game->log.purchases != purchases) {
+    const uint8_t *start;
+    size_t start_len;
+    const char *bad_proof = get_proof(proof, &game->log, &start, &start_len);
+    if (bad_proof != nullptr) return strcmp(bad_proof, "memory") == 0 ? "not enough memory to load the world" : "the world file is damaged";
+    if (game->log.ticks != ticks || game->log.actions != actions || game->log.purchases != purchases) {
         game_free(game);
         return "the world file is damaged";
     }
@@ -351,6 +426,46 @@ const char *game_load(game_t *game, const char *path)
     size_t len;
     if (!file_read(path, &bytes, &len)) return "the world file could not be read";
     const char *error = game_from_bytes(game, bytes, len);
+    free(bytes);
+    return error;
+}
+
+
+/*
+    The frame and the header are checked first, then the proof replayed: a proof that does not
+    replay to the end is refused.
+*/
+const char *game_from_proof_bytes(game_t *game, const uint8_t *in, size_t len)
+{
+    *game = (game_t){ 0 };
+    reader_t file;
+    const char *bad_frame = get_frame(&file, in, len, PROOF_MAGIC, PROOF_VERSION, "proof");
+    if (bad_frame != nullptr) return bad_frame;
+    reader_t header = get_section(&file, SECTION_HEADER);
+    reader_t proof = get_section(&file, SECTION_PROOF);
+    if (get_byte(&file) != SECTION_END || file.at != file.len) file.failed = true;
+    uint64_t game_rules = get_varint(&header), automata_rules = get_varint(&header);
+    uint8_t mode = get_byte(&header);
+    if (file.failed || header.failed || header.at != header.len || mode >= MODE_COUNT) return "the proof file is damaged";
+    if (game_rules != GAME_RULES || automata_rules != AUTOMATA_RULES) return "a proof made under other rules";
+
+    step_log_t log = { 0 };
+    const uint8_t *start;
+    size_t start_len;
+    const char *bad_proof = get_proof(proof, &log, &start, &start_len);
+    if (bad_proof != nullptr) return strcmp(bad_proof, "memory") == 0 ? "not enough memory to load the proof" : "the proof file is damaged";
+    if (!game_from_proof(game, start, start_len, mode, &log)) return "the proof does not replay (its start is refused, a step failed, or memory ran out)";
+    return nullptr;
+}
+
+
+const char *game_load_proof(game_t *game, const char *path)
+{
+    *game = (game_t){ 0 };
+    uint8_t *bytes;
+    size_t len;
+    if (!file_read(path, &bytes, &len)) return "the proof file could not be read";
+    const char *error = game_from_proof_bytes(game, bytes, len);
     free(bytes);
     return error;
 }
