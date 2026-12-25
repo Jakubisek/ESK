@@ -388,7 +388,7 @@ static void rewind_status(const session_t *s, status_t *lines)
     status_add(lines, STYLE_BOLD, "REWIND");
     status_add(lines, STYLE_TEXT, "    tick %llu of %llu    step %llu of %llu", (unsigned long long)k->at_ticks,
                (unsigned long long)s->game.log.ticks, (unsigned long long)k->at, (unsigned long long)rewind_steps(&s->game));
-    if (s->game.mode != MODE_CREATIVE) status_add(lines, STYLE_TEXT, "    score %llu", (unsigned long long)k->at_score);
+    if (s->game.mode != MODE_CREATIVE) status_add(lines, STYLE_TEXT, "    score %llu", (unsigned long long)k->at_state.score);
     if (k->target != k->at || k->work != nullptr) {
         status_add(lines, STYLE_DIM, "    replaying to step %llu", (unsigned long long)k->target);
     }

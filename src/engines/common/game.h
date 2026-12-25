@@ -57,6 +57,27 @@ typedef enum : uint8_t {
 } speed_t;
 
 /**
+    The upgrades score can buy. The values are logged in proofs: never change one.
+    TODO: nothing buys them yet, and they change nothing yet
+*/
+typedef enum : uint8_t {
+    UPGRADE_CAPACITY = 0,           ///< more blocks in the world before matter gets dearer
+    UPGRADE_REWARD_PLAYER = 1,      ///< more score for every score block the player destroys
+    UPGRADE_REWARD_MACHINES = 2,    ///< more score for every score block the world destroys
+    UPGRADE_COUNT
+} upgrade_t;
+
+/**
+    The state of play besides the world: what the steps of a game change besides its tiles,
+    and what replaying its proof gives back along with the world.
+*/
+typedef struct {
+    uint64_t score;
+    uint32_t levels[UPGRADE_COUNT];     ///< the level of each upgrade bought
+    bool won;                           ///< the goal was reached (and stays reached)
+} play_state_t;
+
+/**
     The input of one slot.
 */
 typedef enum : uint8_t {
@@ -85,7 +106,7 @@ typedef struct {
     automata_t *automata;
     game_mode_t mode;
     speed_t speed;
-    uint64_t score;
+    play_state_t state;     ///< the score, the upgrades, the goal
     uint64_t played_ms;     ///< the time the world has been played, in milliseconds (the engine counts it)
     unsigned slots;         ///< slots since the last tick
     bool forward;           ///< fast-forward was asked for since the last tick
@@ -97,7 +118,7 @@ typedef struct {
     uint8_t *checkpoint;    ///< a snapshot of the world after `checkpoint_steps` steps
     size_t checkpoint_len;
     uint64_t checkpoint_steps;
-    uint64_t checkpoint_score;
+    play_state_t checkpoint_state;
     // ---- the engine's phase hook, kept on every automata the game makes ----
     phase_hook_t phase_hook;
     void *hook_context;
@@ -186,10 +207,10 @@ step_status_t game_slot(game_t *game, input_t input, slot_result_t *result);
  * @param mode the mode of play
  * @param step the step
  * @param events receives the step's events
- * @param score the score, which the step adds to
+ * @param state the state of play, which the step changes
  * @return as automata_step_world() and automata_step_action() return
  */
-step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t *events, uint64_t *score);
+step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t *events, play_state_t *state);
 
 
 /**
@@ -202,10 +223,10 @@ step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t 
  * @param game the game it branches from (left as it was)
  * @param steps the steps of the past state (at most all of the game's)
  * @param world the world after those steps; taken over, even on failure (it is then freed)
- * @param score the score after those steps
+ * @param state the state of play after those steps
  * @return true on success, false if memory ran out (the new game is then empty)
  */
-bool game_branch(game_t *out, const game_t *game, uint64_t steps, automata_t *world, uint64_t score);
+bool game_branch(game_t *out, const game_t *game, uint64_t steps, automata_t *world, const play_state_t *state);
 
 
 /**
@@ -227,11 +248,21 @@ bool game_recover(game_t *game);
  * @param mode the mode of play
  * @param log the log
  * @param hash receives the hash of the world at the end (automata_hash())
- * @param score receives the score at the end
+ * @param state receives the state of play at the end
  * @return true on success, false if the start is refused or memory ran out
  */
 bool game_replay(const uint8_t *start, size_t start_len, game_mode_t mode, const step_log_t *log,
-                 uint64_t *hash, uint64_t *score);
+                 uint64_t *hash, play_state_t *state);
+
+
+/**
+ * Whether two states of play are the same.
+ *
+ * @param a one
+ * @param b the other
+ * @return true if they are
+ */
+bool play_state_equal(const play_state_t *a, const play_state_t *b);
 
 
 /**

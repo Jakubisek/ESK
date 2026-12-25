@@ -99,7 +99,7 @@ static void test_new(void)
           && automata_count(game.automata, T_MATTER) == 2, "the starting kit lies around the player, in the middle");
     check(automata_get(game.automata, wrapped) == T_PLAYER && automata_count(game.automata, T_BORDER) == 0,
           "the world wraps around, without a border");
-    check(game.score == 0 && game.speed == SPEED_NORMAL && game.log.count == 0, "it starts with no score, at normal speed");
+    check(game.state.score == 0 && game.speed == SPEED_NORMAL && game.log.count == 0, "it starts with no score, at normal speed");
     game_free(&game);
 
     // a border, a matter background: the kit's square is carved out of the matter
@@ -167,10 +167,10 @@ static void test_score(void)
     game_t game;
     slot_result_t r;
     check(game_of(&game, MODE_FREEPLAY, "@FS.") && game_slot(&game, INPUT_RIGHT, &r) == STEP_OK
-          && r.action.destroyed[T_SCORE] == 1 && game.score == SCORE_PER_BLOCK, "a score block pushed into fusion: 1000");
+          && r.action.destroyed[T_SCORE] == 1 && game.state.score == SCORE_PER_BLOCK, "a score block pushed into fusion: 1000");
     game_free(&game);
     check(game_of(&game, MODE_CREATIVE, "@FS.") && game_slot(&game, INPUT_RIGHT, &r) == STEP_OK
-          && r.action.destroyed[T_SCORE] == 1 && game.score == 0, "creative keeps no score");
+          && r.action.destroyed[T_SCORE] == 1 && game.state.score == 0, "creative keeps no score");
     game_free(&game);
 }
 
@@ -197,14 +197,15 @@ static void test_proof_and_recovery(void)
         return;
     }
     game.speed = SPEED_FAST;
-    uint64_t hash, score;
-    check(play(&game, 3000, 7) && game_replay(game.start, game.start_len, game.mode, &game.log, &hash, &score)
-          && hash == automata_hash(game.automata) && score == game.score, "the proof replays to the same world and score");
+    uint64_t hash;
+    play_state_t state;
+    check(play(&game, 3000, 7) && game_replay(game.start, game.start_len, game.mode, &game.log, &hash, &state)
+          && hash == automata_hash(game.automata) && play_state_equal(&state, &game.state), "the proof replays to the same world and score");
     check(game.checkpoint_steps > 0 || game.log.ticks + game.log.actions < CHECKPOINT_STEPS, "checkpoints are taken as the game goes");
     uint64_t before = automata_hash(game.automata);
-    check(game_recover(&game) && automata_hash(game.automata) == before && game.score == score,
+    check(game_recover(&game) && automata_hash(game.automata) == before && play_state_equal(&game.state, &state),
           "rebuilding from the checkpoint gives the same world");
-    check(play(&game, 500, 8) && game_replay(game.start, game.start_len, game.mode, &game.log, &hash, &score)
+    check(play(&game, 500, 8) && game_replay(game.start, game.start_len, game.mode, &game.log, &hash, &state)
           && hash == automata_hash(game.automata), "and the game goes on as before");
     game_free(&game);
 }
@@ -220,7 +221,8 @@ static void test_branch(void)
     }
     game.speed = SPEED_FAST;
     bool ok = play(&game, 2000, 11);
-    uint64_t steps = (game.log.ticks + game.log.actions) / 2, score = 0;
+    uint64_t steps = (game.log.ticks + game.log.actions) / 2;
+    play_state_t state = { 0 };
 
     // the state after half the steps, replayed from the start
     automata_t *a = automata_decode(game.start, game.start_len, GAME_CACHE);
@@ -228,25 +230,26 @@ static void test_branch(void)
     step_t step;
     events_t events;
     for (uint64_t i = 0; ok && a != nullptr && i < steps && log_next(&game.log, &cursor, &step); i++) {
-        ok = game_apply(a, game.mode, step, &events, &score) == STEP_OK;
+        ok = game_apply(a, game.mode, step, &events, &state) == STEP_OK;
     }
     step_log_t half;
-    uint64_t hash = 0, replayed_score = 0;
+    uint64_t hash = 0;
+    play_state_t replayed;
     ok = ok && a != nullptr && log_copy(&half, &game.log, steps);
-    ok = ok && game_replay(game.start, game.start_len, game.mode, &half, &hash, &replayed_score);
+    ok = ok && game_replay(game.start, game.start_len, game.mode, &half, &hash, &replayed);
     log_free(&half);
-    check(ok && automata_hash(a) == hash && score == replayed_score, "a past state, replayed with game_apply()");
+    check(ok && automata_hash(a) == hash && play_state_equal(&state, &replayed), "a past state, replayed with game_apply()");
 
     if (!ok) {              // game_branch() takes the world over, so it is freed here only if never handed over
         automata_free(a);
         game_free(&game);
         return;
     }
-    check(game_branch(&branch, &game, steps, a, score) && branch.log.ticks + branch.log.actions == steps
-          && branch.score == score && branch.speed == game.speed && branch.checkpoint_steps == steps
+    check(game_branch(&branch, &game, steps, a, &state) && branch.log.ticks + branch.log.actions == steps
+          && play_state_equal(&branch.state, &state) && branch.speed == game.speed && branch.checkpoint_steps == steps
           && game.log.ticks + game.log.actions > steps, "the branch's log ends there, and the original keeps its own");
-    check(play(&branch, 500, 12) && game_replay(branch.start, branch.start_len, branch.mode, &branch.log, &hash, &replayed_score)
-          && hash == automata_hash(branch.automata) && replayed_score == branch.score, "the branch goes on, and its proof replays");
+    check(play(&branch, 500, 12) && game_replay(branch.start, branch.start_len, branch.mode, &branch.log, &hash, &replayed)
+          && hash == automata_hash(branch.automata) && play_state_equal(&replayed, &branch.state), "the branch goes on, and its proof replays");
     uint64_t before = automata_hash(branch.automata);
     check(game_recover(&branch) && automata_hash(branch.automata) == before, "and it is rebuilt from its own checkpoint");
     game_free(&branch);
@@ -273,7 +276,7 @@ static void test_save_load(void)
         game_free(&game);
         return;
     }
-    check(automata_hash(loaded.automata) == automata_hash(game.automata) && loaded.score == game.score
+    check(automata_hash(loaded.automata) == automata_hash(game.automata) && play_state_equal(&loaded.state, &game.state)
           && loaded.mode == game.mode && loaded.speed == game.speed && loaded.played_ms == game.played_ms
           && loaded.log.count == game.log.count
           && memcmp(loaded.log.tokens, game.log.tokens, game.log.count * sizeof *game.log.tokens) == 0
@@ -282,7 +285,7 @@ static void test_save_load(void)
     loaded.slots = game.slots;
     loaded.forward = game.forward;
     check(play(&game, 1000, 9) && play(&loaded, 1000, 9) && automata_hash(loaded.automata) == automata_hash(game.automata)
-          && loaded.score == game.score, "the loaded game goes on exactly as the original");
+          && play_state_equal(&loaded.state, &game.state), "the loaded game goes on exactly as the original");
     game_free(&loaded);
     remove(path);
 

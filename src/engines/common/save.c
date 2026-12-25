@@ -90,7 +90,7 @@ bool game_to_bytes(const game_t *game, uint8_t **out, size_t *len)
 
     put_varint(&header, GAME_RULES);
     put_varint(&header, AUTOMATA_RULES);
-    put_varint(&header, game->score);
+    put_varint(&header, game->state.score);
     put_varint(&header, game->log.ticks);
     put_varint(&header, game->log.actions);
     put_varint(&header, game->played_ms);
@@ -286,10 +286,10 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
     memcpy(game->checkpoint, world.bytes, world.len);
     game->checkpoint_len = world.len;
     game->checkpoint_steps = ticks + actions;
-    game->checkpoint_score = score;
+    game->checkpoint_state.score = score;
     game->mode = mode;
     game->speed = speed;
-    game->score = score;
+    game->state.score = score;
     game->played_ms = played_ms;
     return nullptr;
 }

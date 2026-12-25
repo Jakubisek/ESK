@@ -48,7 +48,7 @@ typedef struct {
 typedef struct {
     uint64_t steps;         ///< the steps of the log before it
     uint64_t ticks;         ///< of which ticks
-    uint64_t score;         ///< the score then
+    play_state_t state;     ///< the state of play then
     rewind_bytes_t *snapshot;
 } rewind_point_t;
 
@@ -74,12 +74,12 @@ typedef struct {
     automata_t *shown;      ///< nullptr: the game's own world, at its present
     uint64_t at;            ///< its steps
     uint64_t at_ticks;
-    uint64_t at_score;
+    play_state_t at_state;
     // ---- the world being replayed toward the target ----
     automata_t *work;       ///< nullptr: none
     uint64_t work_at;
     uint64_t work_ticks;
-    uint64_t work_score;
+    play_state_t work_state;
     log_cursor_t cursor;    ///< the work's next step in the log
     uint64_t since_ns;      ///< the work's computation since its last snapshot
 } seek_t;

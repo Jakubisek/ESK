@@ -56,7 +56,7 @@ static void trim(rewind_t *r)
     a snapshot of the same state is already, or if memory runs out (a missing snapshot only
     makes seeking slower).
 */
-static void add_point(rewind_t *r, const automata_t *a, uint64_t steps, uint64_t ticks, uint64_t score)
+static void add_point(rewind_t *r, const automata_t *a, uint64_t steps, uint64_t ticks, const play_state_t *state)
 {
     size_t at = r->count;
     while (at > 0 && r->points[at - 1].steps > steps) at--;
@@ -71,7 +71,7 @@ static void add_point(rewind_t *r, const automata_t *a, uint64_t steps, uint64_t
     rewind_bytes_t *snapshot = snapshot_of(a);
     if (snapshot == nullptr) return;
     memmove(r->points + at + 1, r->points + at, (r->count - at) * sizeof *r->points);
-    r->points[at] = (rewind_point_t){ .steps = steps, .ticks = ticks, .score = score, .snapshot = snapshot };
+    r->points[at] = (rewind_point_t){ .steps = steps, .ticks = ticks, .state = *state, .snapshot = snapshot };
     r->count++;
     r->bytes += snapshot->len;
     trim(r);
@@ -79,7 +79,8 @@ static void add_point(rewind_t *r, const automata_t *a, uint64_t steps, uint64_t
 
 
 /*
-    The start's snapshot is the game's own start, copied: its steps, ticks and score are 0.
+    The start's snapshot is the game's own start, copied: its steps and ticks are 0, and its
+    state of play is the start's.
 */
 bool rewind_init(rewind_t *r, const game_t *game, size_t max_bytes)
 {
@@ -106,7 +107,7 @@ void rewind_note(rewind_t *r, const game_t *game, uint64_t ns)
     r->since_ns += ns;
     if (r->since_ns < r->spacing_ns) return;
     r->since_ns = 0;
-    add_point(r, game->automata, rewind_steps(game), game->log.ticks, game->score);
+    add_point(r, game->automata, rewind_steps(game), game->log.ticks, &game->state);
 }
 
 
@@ -147,7 +148,7 @@ uint64_t rewind_steps(const game_t *game)
 void seek_start(seek_t *s, const game_t *game)
 {
     uint64_t end = rewind_steps(game);
-    *s = (seek_t){ .target = end, .at = end, .at_ticks = game->log.ticks, .at_score = game->score };
+    *s = (seek_t){ .target = end, .at = end, .at_ticks = game->log.ticks, .at_state = game->state };
 }
 
 
@@ -191,7 +192,7 @@ bool seek_run(seek_t *s, const game_t *game, rewind_t *r, uint64_t budget_ns)
         if (s->work == nullptr) return false;
         s->work_at = p->steps;
         s->work_ticks = p->ticks;
-        s->work_score = p->score;
+        s->work_state = p->state;
         s->cursor = log_seek(&game->log, p->steps);
         s->since_ns = 0;
     }
@@ -200,7 +201,7 @@ bool seek_run(seek_t *s, const game_t *game, rewind_t *r, uint64_t budget_ns)
     step_t step;
     events_t events;
     while (s->work_at < s->target && log_next(&game->log, &s->cursor, &step)) {
-        if (game_apply(s->work, game->mode, step, &events, &s->work_score) != STEP_OK) {
+        if (game_apply(s->work, game->mode, step, &events, &s->work_state) != STEP_OK) {
             automata_free(s->work);     // an unusable world: replayed again from a snapshot next time
             s->work = nullptr;
             return false;
@@ -212,7 +213,7 @@ bool seek_run(seek_t *s, const game_t *game, rewind_t *r, uint64_t budget_ns)
         last = now;
         if (s->since_ns >= r->spacing_ns) {
             s->since_ns = 0;
-            add_point(r, s->work, s->work_at, s->work_ticks, s->work_score);
+            add_point(r, s->work, s->work_at, s->work_ticks, &s->work_state);
         }
         if ((uint64_t)(now - start) >= budget_ns) break;
     }
@@ -222,7 +223,7 @@ bool seek_run(seek_t *s, const game_t *game, rewind_t *r, uint64_t budget_ns)
     s->shown = s->work;
     s->at = s->work_at;
     s->at_ticks = s->work_ticks;
-    s->at_score = s->work_score;
+    s->at_state = s->work_state;
     s->work = nullptr;
     return true;
 }
@@ -244,7 +245,7 @@ bool seek_resume(seek_t *s, const game_t *game, const rewind_t *r, game_t *out, 
     if (!rewind_branch(out_r, r, s->at)) return false;
     automata_t *world = s->shown;
     s->shown = nullptr;
-    bool ok = game_branch(out, game, s->at, world, s->at_score);
+    bool ok = game_branch(out, game, s->at, world, &s->at_state);
     automata_free(s->work);
     if (!ok) {
         rewind_free(out_r);

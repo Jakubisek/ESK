@@ -80,7 +80,7 @@ static void game_line(const stats_t *stats, const game_t *game, status_t *status
     status_line(status);
     status_add(status, STYLE_BOLD, "%s", MODE_NAMES[game->mode]);
     if (game->mode != MODE_CREATIVE) {
-        grouped(game->score, number, sizeof number);
+        grouped(game->state.score, number, sizeof number);
         status_add(status, STYLE_TEXT, "    score ");
         status_add(status, STYLE_BOLD, "%s", number);
     }

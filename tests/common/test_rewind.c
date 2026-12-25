@@ -41,11 +41,11 @@ static bool play(game_t *game, rewind_t *r, unsigned count, unsigned seed)
 
 
 // the hash and score of the world after the first steps of a game, replayed from its start
-static bool state_at(const game_t *game, uint64_t steps, uint64_t *hash, uint64_t *score)
+static bool state_at(const game_t *game, uint64_t steps, uint64_t *hash, play_state_t *state)
 {
     step_log_t log;
     if (!log_copy(&log, &game->log, steps)) return false;
-    bool ok = game_replay(game->start, game->start_len, game->mode, &log, hash, score);
+    bool ok = game_replay(game->start, game->start_len, game->mode, &log, hash, state);
     log_free(&log);
     return ok;
 }
@@ -56,9 +56,10 @@ static bool seek_matches(seek_t *s, const game_t *game, rewind_t *r, uint64_t st
 {
     seek_move(s, game, (int64_t)steps - (int64_t)s->target);
     for (int i = 0; i < 1000000 && !seek_run(s, game, r, UINT64_MAX); i++) {}
-    uint64_t hash, score;
-    return s->at == steps && state_at(game, steps, &hash, &score) && automata_hash(seek_world(s, game)) == hash
-           && s->at_score == score;
+    uint64_t hash;
+    play_state_t state;
+    return s->at == steps && state_at(game, steps, &hash, &state) && automata_hash(seek_world(s, game)) == hash
+           && play_state_equal(&s->at_state, &state);
 }
 
 
@@ -97,8 +98,9 @@ static void test_seek(void)
         runs++;
         check(s.shown == nullptr && s.at == end, "a replay in progress is not shown");
     }
-    uint64_t hash, score;
-    check(runs > 1 && state_at(&game, s.target, &hash, &score) && automata_hash(seek_world(&s, &game)) == hash,
+    uint64_t hash;
+    play_state_t state;
+    check(runs > 1 && state_at(&game, s.target, &hash, &state) && automata_hash(seek_world(&s, &game)) == hash,
           "a seek in pieces gets there");
     check(automata_hash(game.automata) != 0 && rewind_steps(&game) == end, "the game is left as it was");
     seek_free(&s);
@@ -168,9 +170,9 @@ static void test_resume(void)
     check(shared, "its ladder holds the snapshots up to there, shared");
     check(rewind_steps(&game) == end && automata_hash(game.automata) == end_hash, "the original is left as it was");
 
-    uint64_t score;
-    check(play(&branch, &branch_r, 500, 14) && game_replay(branch.start, branch.start_len, branch.mode, &branch.log, &hash, &score)
-          && hash == automata_hash(branch.automata) && score == branch.score, "the branch is played on, and its proof replays");
+    play_state_t state;
+    check(play(&branch, &branch_r, 500, 14) && game_replay(branch.start, branch.start_len, branch.mode, &branch.log, &hash, &state)
+          && hash == automata_hash(branch.automata) && play_state_equal(&state, &branch.state), "the branch is played on, and its proof replays");
     seek_free(&s);
     seek_start(&s, &branch);
     check(seek_matches(&s, &branch, &branch_r, mid / 2) && seek_matches(&s, &branch, &branch_r, mid + 100),

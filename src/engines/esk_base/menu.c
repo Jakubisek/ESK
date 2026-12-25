@@ -298,7 +298,7 @@ static const char *subtitle(const menu_session_t *session, status_t *text)
         status_add(text, STYLE_TEXT, "loaded: %s    %s", session->file, MODE_NAMES[session->game->mode]);
     } else {
         status_add(text, STYLE_TEXT, "loaded: %s    %s    score %llu", session->file, MODE_NAMES[session->game->mode],
-                   (unsigned long long)session->game->score);
+                   (unsigned long long)session->game->state.score);
     }
     return text->segments[text->segment_count - 1].text;
 }

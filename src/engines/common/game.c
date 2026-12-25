@@ -29,12 +29,12 @@ static uint64_t score_of(game_mode_t mode, const events_t *events)
     One step on an automata, with the rules of the mode. Spawns are not limited yet (there is
     no economy): every tick may spawn as much as its generators want.
 */
-step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t *events, uint64_t *score)
+step_status_t game_apply(automata_t *a, game_mode_t mode, step_t step, events_t *events, play_state_t *state)
 {
     step_status_t status = step.tick ? automata_step_world(a, UINT64_MAX, events)
                                      : automata_step_action(a, step.dir, mode == MODE_CREATIVE ? RULES_CREATIVE : RULES_NORMAL,
                                                             UINT64_MAX, events);
-    if (status == STEP_OK) *score += score_of(mode, events);
+    if (status == STEP_OK) state->score += score_of(mode, events);
     return status;
 }
 
@@ -49,20 +49,20 @@ static void take_checkpoint(game_t *game)
     game->checkpoint = bytes;
     game->checkpoint_len = len;
     game->checkpoint_steps = game->log.ticks + game->log.actions;
-    game->checkpoint_score = game->score;
+    game->checkpoint_state = game->state;
 }
 
 
 /*
-    Replays the steps of a log from a cursor on an automata, adding their score. Stops at the
-    first step that fails.
+    Replays the steps of a log from a cursor on an automata, changing the state of play as they
+    go. Stops at the first step that fails.
 */
-static step_status_t replay_from(automata_t *a, game_mode_t mode, const step_log_t *log, log_cursor_t cursor, uint64_t *score)
+static step_status_t replay_from(automata_t *a, game_mode_t mode, const step_log_t *log, log_cursor_t cursor, play_state_t *state)
 {
     step_t step;
     events_t events;
     while (log_next(log, &cursor, &step)) {
-        step_status_t status = game_apply(a, mode, step, &events, score);
+        step_status_t status = game_apply(a, mode, step, &events, state);
         if (status != STEP_OK) return status;
     }
     return STEP_OK;
@@ -73,14 +73,14 @@ bool game_recover(game_t *game)
 {
     automata_t *a = automata_decode(game->checkpoint, game->checkpoint_len, GAME_CACHE);
     if (a == nullptr) return false;
-    uint64_t score = game->checkpoint_score;
-    if (replay_from(a, game->mode, &game->log, log_seek(&game->log, game->checkpoint_steps), &score) != STEP_OK) {
+    play_state_t state = game->checkpoint_state;
+    if (replay_from(a, game->mode, &game->log, log_seek(&game->log, game->checkpoint_steps), &state) != STEP_OK) {
         automata_free(a);
         return false;
     }
     automata_free(game->automata);
     game->automata = a;
-    game->score = score;
+    game->state = state;
     automata_set_phase_hook(a, game->phase_hook, game->hook_context);
     return true;
 }
@@ -103,10 +103,10 @@ void game_set_phase_hook(game_t *game, phase_hook_t hook, void *context)
 static step_status_t step_game(game_t *game, step_t step, events_t *events)
 {
     if (!log_reserve(&game->log)) return STEP_OUT_OF_MEMORY;
-    step_status_t status = game_apply(game->automata, game->mode, step, events, &game->score);
+    step_status_t status = game_apply(game->automata, game->mode, step, events, &game->state);
     if (status != STEP_OK) {
         if (!game_recover(game)) return STEP_OUT_OF_MEMORY;
-        status = game_apply(game->automata, game->mode, step, events, &game->score);
+        status = game_apply(game->automata, game->mode, step, events, &game->state);
         if (status != STEP_OK) return status;
     }
     if (step.tick) log_tick(&game->log);
@@ -192,9 +192,9 @@ bool game_new(game_t *game, const new_world_t *settings)
     The new game shares nothing with the old one: the start, the log's first steps and a
     checkpoint of the world are copies of their own.
 */
-bool game_branch(game_t *out, const game_t *game, uint64_t steps, automata_t *world, uint64_t score)
+bool game_branch(game_t *out, const game_t *game, uint64_t steps, automata_t *world, const play_state_t *state)
 {
-    *out = (game_t){ .automata = world, .mode = game->mode, .speed = game->speed, .score = score,
+    *out = (game_t){ .automata = world, .mode = game->mode, .speed = game->speed, .state = *state,
                      .played_ms = game->played_ms, .phase_hook = game->phase_hook, .hook_context = game->hook_context };
     out->start = malloc(game->start_len);
     if (out->start == nullptr || !log_copy(&out->log, &game->log, steps)) {
@@ -214,15 +214,25 @@ bool game_branch(game_t *out, const game_t *game, uint64_t steps, automata_t *wo
 
 
 bool game_replay(const uint8_t *start, size_t start_len, game_mode_t mode, const step_log_t *log,
-                 uint64_t *hash, uint64_t *score)
+                 uint64_t *hash, play_state_t *state)
 {
     automata_t *a = automata_decode(start, start_len, GAME_CACHE);
     if (a == nullptr) return false;
-    *score = 0;
-    bool ok = replay_from(a, mode, log, (log_cursor_t){ 0 }, score) == STEP_OK;
+    *state = (play_state_t){ 0 };
+    bool ok = replay_from(a, mode, log, (log_cursor_t){ 0 }, state) == STEP_OK;
     if (ok) *hash = automata_hash(a);
     automata_free(a);
     return ok;
+}
+
+
+bool play_state_equal(const play_state_t *a, const play_state_t *b)
+{
+    if (a->score != b->score || a->won != b->won) return false;
+    for (size_t i = 0; i < UPGRADE_COUNT; i++) {
+        if (a->levels[i] != b->levels[i]) return false;
+    }
+    return true;
 }
 
 
