@@ -111,7 +111,17 @@ $(COMMON_LIB): $(COMMON_OBJ)
 RENDER_SRC := $(wildcard src/render/*.c)
 RENDER_OBJ := $(RENDER_SRC:src/%.c=$(BUILD)/%.o)
 RENDER_LIB := $(BUILD)/libesk_render.a
-CURSES     := -lncurses
+# The wide ncurses: every distribution has it (Arch has no other); the game uses only its plain
+# calls. A package (make release) carries it inside, so it runs wherever its glibc does: Debian
+# and Ubuntu split ncurses into libncursesw.so.6 and libtinfo.so.6, with versioned symbols, and
+# Arch has neither of those names. Only the terminfo database is then needed from the system.
+ifeq ($(RELEASE)$(NATIVE),1)
+STATIC_CURSES := $(shell $(CC) -print-file-name=libncursesw.a)
+STATIC_TINFO  := $(shell $(CC) -print-file-name=libtinfo.a)
+CURSES     := -Wl,-Bstatic -lncursesw $(if $(filter /%,$(STATIC_TINFO)),-ltinfo) -Wl,-Bdynamic
+else
+CURSES     := -lncursesw
+endif
 
 $(RENDER_LIB): $(RENDER_OBJ)
 	@mkdir -p $(@D)
@@ -126,8 +136,9 @@ ENGINE_OBJ  := $(patsubst src/%.c,$(BUILD)/%.o,$(wildcard src/engines/esk_*/*.c)
 
 engine_obj   = $(patsubst src/%.c,$(BUILD)/%.o,$(wildcard src/engines/$(1)/*.c))
 
+# (relinked when this file changes too: how they link, ncurses above all, is set here)
 .SECONDEXPANSION:
-$(ENGINE_BINS): $(BUILD)/%: $$(call engine_obj,$$*) $(COMMON_LIB) $(RENDER_LIB) $(AUTOMATA_LIB)
+$(ENGINE_BINS): $(BUILD)/%: $$(call engine_obj,$$*) $(COMMON_LIB) $(RENDER_LIB) $(AUTOMATA_LIB) Makefile
 	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^) $(COMMON_LIB) $(RENDER_LIB) $(AUTOMATA_LIB) $(CURSES) $(LDFLAGS)
 
 # ---- tests -------------------------------------------------------------------
@@ -175,6 +186,8 @@ release:
 ifeq ($(DEBUG),1)
 	@echo "release: a release is never a DEBUG=1 build"; exit 1
 endif
+	@[ -f "$$($(CC) -print-file-name=libncursesw.a)" ] || { echo "release: a package carries ncurses inside, \
+		and $(CC) finds no libncursesw.a (libncurses-dev on Debian and Ubuntu; Arch ships none)"; exit 1; }
 	@$(MAKE) --no-print-directory RELEASE=1 engines
 	@rm -rf $(PACKAGE) $(PACKAGE).tar.gz
 	@mkdir -p $(PACKAGE)

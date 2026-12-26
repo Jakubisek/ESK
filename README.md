@@ -32,7 +32,8 @@ It needs:
 - **Linux on x86-64**, or Windows through WSL.
 - **glibc**, at least the version the release says (`make release` prints it; releases are built
   on Ubuntu 24.04 LTS, so any distribution at least that new will do).
-- **ncurses 6**, which every common distribution installs by default.
+- **The terminfo database** (in `/usr/share/terminfo`), which every distribution has: a release
+  carries ncurses inside, so the system's ncurses library is not needed.
 - **A terminal with 256 colours**: Konsole, GNOME Terminal, kitty, Windows Terminal, or xterm with
   `TERM=xterm-256color`.
 
@@ -85,7 +86,7 @@ make CC=gcc-14
 | `make crosscheck` | compare the automata with the reference evaluator on every test world |
 | `make fuzz` | the crosscheck on thousands of generated worlds |
 | `make bench` | time whole ticks of the automata, split by phase, on its built-in cases |
-| `make release` | the engines as they are handed out (link-time optimized, stripped), packed with this README and the licence into `build/esk-<version>.tar.gz` |
+| `make release` | the engines as they are handed out (link-time optimized, stripped, with ncurses inside), packed with this README and the licence into `build/esk-<version>.tar.gz`; needs the static ncurses library (`libncurses-dev` on Debian and Ubuntu has it, Arch has none) |
 | `make release-local` | the same engines tuned for this machine's processor (`-march=native`), in `build/native`; they may not run elsewhere |
 | `make docs` | the code's documentation, in `build/doxygen/html` |
 | `make compile_commands.json` | the compile commands for clangd and other editors |
