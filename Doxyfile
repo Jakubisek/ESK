@@ -1,0 +1,27 @@
+# Generated and maintained by Claude; not reviewed by Jakubisek.
+# The code's documentation: `make docs`, then build/doxygen/html/index.html. Only what differs
+# from doxygen's defaults is set here.
+
+PROJECT_NAME           = ESK
+PROJECT_BRIEF          = "A sokoban-inspired automation game played in a terminal"
+OUTPUT_DIRECTORY       = build/doxygen
+INPUT                  = README.md docs src
+RECURSIVE              = YES
+FILE_PATTERNS          = *.c *.h *.md
+USE_MDFILE_AS_MAINPAGE = README.md
+OPTIMIZE_OUTPUT_FOR_C  = YES
+JAVADOC_AUTOBRIEF      = YES
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+SOURCE_BROWSER         = YES
+STRIP_FROM_PATH        = src
+GENERATE_LATEX         = NO
+HAVE_DOT               = NO
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_IF_INCOMPLETE_DOC = NO
+# C23 that doxygen does not know: attributes and constexpr read as nothing, enums with a fixed
+# type as plain enums
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+PREDEFINED             = "constexpr=static const" "gnu::format(x,y,z)="

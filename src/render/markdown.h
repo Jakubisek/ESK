@@ -13,7 +13,7 @@
     - Lists (-, *, 1.): the marker dimmed, the wrapped rows indented under the text.
     - Quotes (>): a dimmed bar before them.
     - Tables: the columns aligned, the header bold, the rule under it left out.
-    - Code blocks (```): their lines as they are.
+    - Code blocks (between lines of three backticks): their lines as they are.
     - **bold**, *emphasis* (shown as plain text: the terminal has no italics to rely on),
       and `code` (bold).
     - A code span that is nothing but tile letters, each on its own or separated by single

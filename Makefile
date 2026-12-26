@@ -13,6 +13,7 @@
 #                   is the game), and the oldest glibc they run with is printed
 #   make release-local  the same engines for this machine alone (-march=native), in
 #                   build/native, not packed: they may not run on another processor
+#   make docs       the code's documentation (doxygen), in build/doxygen/html
 #   make test CHUNK_BITS=2
 #                   the tests with tiny chunks (2^2 x 2^2 cells), so nearly every
 #                   cell is next to a chunk boundary
@@ -159,7 +160,7 @@ $(BUILD)/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-.PHONY: all engines release release-local test crosscheck fuzz bench clean check-includes compile_commands.json
+.PHONY: all engines release release-local docs test crosscheck fuzz bench clean check-includes compile_commands.json
 .DEFAULT_GOAL := all
 
 all: check-includes $(AUTOMATA_LIB) $(COMMON_LIB) $(RENDER_LIB) $(ENGINE_BINS) $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RENDER_TESTS) $(RUN_WORLD) $(BENCH)
@@ -190,6 +191,13 @@ ifeq ($(DEBUG),1)
 endif
 	@$(MAKE) --no-print-directory RELEASE=1 NATIVE=1 engines
 	@echo "built $(ENGINES:%=build/native/%) for this machine"
+
+# the code's documentation: doxygen reads the comments of the headers and sources
+docs:
+	@command -v doxygen >/dev/null || { echo "docs: doxygen is not installed"; exit 1; }
+	@mkdir -p build/doxygen
+	doxygen Doxyfile
+	@echo "open build/doxygen/html/index.html"
 
 test: check-includes $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RENDER_TESTS)
 	@for t in $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RENDER_TESTS); do $$t || exit 1; done
