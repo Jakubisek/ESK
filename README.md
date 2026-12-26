@@ -2,7 +2,7 @@
 
 A sokoban-inspired automation game played in a terminal.
 
-(TODO gif)
+![ESK](esk.gif)
 
 ## About the game
 
@@ -24,8 +24,8 @@ Replaying it rebuilds the world exactly, so anyone with the game can verify it.
 
 ## Running it
 
-Download a release (TODO), unpack it anywhere, and run `./esk_base` in its folder. The folder is the
-game: worlds are saved next to the executable.
+[Download a release](https://github.com/Jakubisek/ESK/releases), unpack it anywhere, and run `esk_base`.
+The game saves and loads its files from the same path where the executable is placed.
 
 It needs:
 
