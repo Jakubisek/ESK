@@ -268,7 +268,7 @@ static void test_branch(void)
 }
 
 
-// upgrades: v32's prices, bought with score as steps of the game, replayed with its proof
+// upgrades: the prototype's prices, bought with score as steps of the game, replayed with its proof
 static void test_upgrades(void)
 {
     play_state_t state = { 0 };

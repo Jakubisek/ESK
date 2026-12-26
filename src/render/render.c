@@ -32,7 +32,7 @@ static const short PALETTE[T_COUNT] = {
 
 enum { COLOR_TEXT_WHITE = 231, COLOR_TEXT_GRAY = 244, COLOR_TEXT_BLACK = 16, COLOR_BORDER_LABEL = 238 };
 
-// the colours of STYLE_GOOD, STYLE_WARNING and STYLE_DANGER (v32's score gauge)
+// the colours of STYLE_GOOD, STYLE_WARNING and STYLE_DANGER (the prototype's score gauge)
 enum { COLOR_GOOD = 34, COLOR_WARNING = 178, COLOR_DANGER = 160 };
 
 /*

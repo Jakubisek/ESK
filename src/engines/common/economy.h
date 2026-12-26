@@ -5,9 +5,9 @@
 
 /**
     @file
-    The economy of the modes that keep a score (freeplay and survival). None of
-    it changes the world's rules: it only decides how much score things give and cost, and
-    whether generators can pay.
+    The economy of the modes that keep a score (freeplay and survival). None of it changes the
+    world's rules: it only decides how much score things give and cost, and whether generators
+    can pay.
 
     - The score starts at ECONOMY_START_SCORE. Every score block destroyed gives its reward:
       SCORE_PER_BLOCK, and ECONOMY_REWARD_STEP more per level of the reward upgrades (the
@@ -25,15 +25,15 @@
 
     Upgrades: every level costs more than the last: the first price, multiplied by the
     upgrade's growth (in tenths) and rounded down once per level, saturating instead of
-    overflowing. The prices and growths are v32's (block capacity 2000 and x1.5, the player's
-    reward 2000 and x1.3, the machines' reward 3000 and x1.6): the player's own reward is the
-    cheap one, worth buying while score blocks are made by hand; once machines make them,
-    theirs takes over. v32's fourth upgrade, the world's size, has no place here: a world's
-    size never changes.
+    overflowing. The prices and growths come from the prototype (block capacity 2000 and x1.5,
+    the player's reward 2000 and x1.3, the machines' reward 3000 and x1.6): the player's own
+    reward is the cheap one, worth buying while score blocks are made by hand; once machines
+    make them, theirs takes over. The prototype's fourth upgrade, the world's size, has no
+    place here: a world's size never changes.
 
-    The budget is set before the tick (the automata
-    decides the spawns inside it), so a tick's own score pays for the next tick's matter, and
-    the cost is counted from the blocks before the tick.
+    The budget is set before the tick (the automata decides the spawns inside it), so a tick's
+    own score pays for the next tick's matter, and the cost is counted from the blocks before
+    the tick.
 */
 
 /// the score of a new game with an economy

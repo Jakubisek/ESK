@@ -13,7 +13,7 @@ static int digits(uint64_t v)
 /*
     The decimals are cut, never rounded, so a short number never shows more than there is
     (999 999 is 999.9k). The smallest unit whose whole part fits is taken, so a number stays
-    in a unit as long as it can (a million is 1000k, as in v32).
+    in a unit as long as it can (a million is 1000k, as in the prototype).
 */
 void number_short(uint64_t v, char *out, size_t size)
 {
