@@ -7,10 +7,12 @@
 #   make test       build and run all tests
 #   make DEBUG=1    the same with sanitizers, debug info and assertions, in build/debug
 #   make release    the engines alone, as they are handed out: link-time optimized and
-#                   stripped, in build/package; then packed with the README into
-#                   build/esk-<version>/ and build/esk-<version>.tar.gz (the version from
-#                   git describe; worlds are kept next to the engines, so the folder is
-#                   the game)
+#                   stripped, in build/package; then packed with the README and the licence
+#                   into build/esk-<version>/ and build/esk-<version>.tar.gz (the version
+#                   from git describe; worlds are kept next to the engines, so the folder
+#                   is the game), and the oldest glibc they run with is printed
+#   make release-local  the same engines for this machine alone (-march=native), in
+#                   build/native, not packed: they may not run on another processor
 #   make test CHUNK_BITS=2
 #                   the tests with tiny chunks (2^2 x 2^2 cells), so nearly every
 #                   cell is next to a chunk boundary
@@ -44,8 +46,14 @@ CFLAGS  += -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sani
 LDFLAGS += -fsanitize=address,undefined
 else ifeq ($(RELEASE),1)
 # what `make release` builds: link-time optimization across the libraries, symbols stripped;
-# archives of LTO objects need the compiler's own ar (gcc-ar, or gcc-ar-14 for gcc-14)
+# archives of LTO objects need the compiler's own ar (gcc-ar, or gcc-ar-14 for gcc-14);
+# NATIVE=1 (make release-local) also tunes it for this machine's processor
+ifeq ($(NATIVE),1)
+BUILD   := build/native
+CFLAGS  += -march=native
+else
 BUILD   := build/package
+endif
 CFLAGS  += -O2 -DNDEBUG -flto=auto
 LDFLAGS += -flto=auto -s
 ifneq ($(findstring gcc,$(CC)),)
@@ -151,7 +159,7 @@ $(BUILD)/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-.PHONY: all engines release test crosscheck fuzz bench clean check-includes compile_commands.json
+.PHONY: all engines release release-local test crosscheck fuzz bench clean check-includes compile_commands.json
 .DEFAULT_GOAL := all
 
 all: check-includes $(AUTOMATA_LIB) $(COMMON_LIB) $(RENDER_LIB) $(ENGINE_BINS) $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RENDER_TESTS) $(RUN_WORLD) $(BENCH)
@@ -169,9 +177,19 @@ endif
 	@$(MAKE) --no-print-directory RELEASE=1 engines
 	@rm -rf $(PACKAGE) $(PACKAGE).tar.gz
 	@mkdir -p $(PACKAGE)
-	@cp $(ENGINES:%=build/package/%) README.md $(PACKAGE)/
+	@cp $(ENGINES:%=build/package/%) README.md LICENSE $(PACKAGE)/
 	@tar -C build -czf $(PACKAGE).tar.gz esk-$(VERSION)
-	@echo "packed $(PACKAGE)/ and $(PACKAGE).tar.gz: $(ENGINES) and README.md"
+	@echo "packed $(PACKAGE)/ and $(PACKAGE).tar.gz: $(ENGINES), README.md and LICENSE"
+	@# the newest glibc symbol version the engines use: the oldest glibc they run with
+	@command -v objdump >/dev/null && echo "needs glibc $$(objdump -T $(ENGINES:%=build/package/%) \
+		| grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1 | cut -d_ -f2) or newer" || true
+
+release-local:
+ifeq ($(DEBUG),1)
+	@echo "release-local: a release is never a DEBUG=1 build"; exit 1
+endif
+	@$(MAKE) --no-print-directory RELEASE=1 NATIVE=1 engines
+	@echo "built $(ENGINES:%=build/native/%) for this machine"
 
 test: check-includes $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RENDER_TESTS)
 	@for t in $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RENDER_TESTS); do $$t || exit 1; done
