@@ -19,7 +19,7 @@ The same info can be found in-game under the help section with one more part:
   score, rewinding, proofs.
 
 At any point the player can export a proof of their world from the menu: where the world started and everything that happened after that.
-Replaying it rebuilds the world exactly, so anyone with the game can verify it.
+Replaying the proof rebuilds the world exactly, so anyone with the game can verify it.
 
 
 ## Running it
@@ -55,9 +55,9 @@ older files are converted by tools, never by the game itself.
 ### Command line
 
 ```
-esk_base                      the default world, world.eskw
-esk_base WORLD                a world save, or a text world (.txt)
-esk_base PROOF                a proof (.eskp), only to look through, as a rewind
+esk_base                      load and play the default world (world.eskw)
+esk_base WORLD                loads a world save (*.eskw), or a text world (.txt)
+esk_base PROOF                open a proof (*.eskp), only to look through, as a rewind
 esk_base --verify PROOF       replay a proof without the screen and print its final score
 esk_base --verify-full PROOF  the same, with everything the replay tells
 ```
@@ -86,7 +86,7 @@ make CC=gcc-14
 | `make crosscheck` | compare the automata with the reference evaluator on every test world |
 | `make fuzz` | the crosscheck on thousands of generated worlds |
 | `make bench` | time whole ticks of the automata, split by phase, on its built-in cases |
-| `make release` | the engines as they are handed out (link-time optimized, stripped, with ncurses inside), packed with this README and the licence into `build/esk-<version>.tar.gz`; needs the static ncurses library (`libncurses-dev` on Debian and Ubuntu has it, Arch has none) |
+| `make release` | the engines as executables (link-time optimized, stripped, with ncurses inside), packed with this README and the licence
 | `make release-local` | the same engines tuned for this machine's processor (`-march=native`), in `build/native`; they may not run elsewhere |
 | `make docs` | the code's documentation, in `build/doxygen/html` |
 | `make compile_commands.json` | the compile commands for clangd and other editors |
@@ -102,9 +102,9 @@ So releases are built on an older distribution than the ones they should run on:
 with; to check any executable by hand:
 
 ```
-objdump -T esk_base | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1    # the oldest glibc it runs with
-ldd esk_base                                                         # the libraries it loads, and from where
-ldd --version                                                        # this system's glibc
+objdump -T esk_base | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1   # this or newer glibc
+ldd esk_base      # the libraries it loads, and from where
+ldd --version     # this system's glibc
 ```
 
 ## How it is built
