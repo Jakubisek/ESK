@@ -43,7 +43,9 @@
 
     Ctrl+C saves the world and quits, as "save and quit" in the menu does: rewinding can undo
     anything, so nothing is ever quit without saving by accident (interrupt()). A world with
-    nothing to save (none, a proof, a lost or broken one) quits at once.
+    nothing to save (none, a proof, a lost or broken one) quits at once. Closing the terminal
+    window, or ending the game from outside, saves it the same way, without asking anything
+    (see catch_end_signals()).
 
     The loop runs in slots of SLOT_MS (see game.h): it waits out each slot reading keys, then
     gives the game the slot's input and draws the frame. The time played counts the slots run,
@@ -51,6 +53,9 @@
     slot; keys beyond it are dropped, so holding a key never queues up moves. A slot that ends
     late (a slow tick, a slow terminal) is not made up for: the next one starts from now.
 */
+#define _POSIX_C_SOURCE 200809L     // sigaction()
+
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -398,6 +403,25 @@ static void switch_to(session_t *s, game_t *game, const char *file, bool text_wo
     snprintf(s->file, sizeof s->file, "%s", file);
     restart_stats(s);
     render_recenter();
+}
+
+
+/*
+    The game ends with no one left to ask (see catch_end_signals()): the world is saved as
+    Ctrl+C saves it, with each question answered the way that loses the least. A text world is
+    saved as a world save of its own (it is never saved over). A save that drops much of the
+    file's proof is done anyway: the proof dropped is the one the player rewound away from and
+    played on without, while the world not saved would be everything played since. A world
+    with nothing to save is left as it is.
+*/
+static void end_unasked(session_t *s)
+{
+    s->running = false;
+    if (!s->loaded || s->proof_only) return;
+    s->truncate_ok = true;
+    s->save_as_ok = true;
+    s->discard_ok = false;
+    (void)save_before_leaving(s, ACTION_NONE);
 }
 
 
@@ -1030,6 +1054,32 @@ static int verify(const char *file, bool full)
 }
 
 
+/// the signal that ends the game (see catch_end_signals()), 0 while none came
+static volatile sig_atomic_t end_signal = 0;
+
+static void on_end_signal(int signal)
+{
+    end_signal = signal;
+}
+
+
+/*
+    Closing the terminal window sends the game SIGHUP, shutting the machine down or `kill`
+    SIGTERM, and `kill -INT` SIGINT (the terminal's own Ctrl+C is a key here: it never sends
+    one). Each only marks that the game is to end; the loop then saves the world and quits
+    (end_unasked()), the screen no longer drawn. They are caught before the terminal is taken,
+    so ncurses leaves them alone (it catches only signals still at their default).
+*/
+static void catch_end_signals(void)
+{
+    struct sigaction action = { .sa_handler = on_end_signal };
+    sigemptyset(&action.sa_mask);
+    sigaction(SIGHUP, &action, nullptr);
+    sigaction(SIGTERM, &action, nullptr);
+    sigaction(SIGINT, &action, nullptr);
+}
+
+
 int main(int argc, char **argv)
 {
     if (argc == 3 && (strcmp(argv[1], "--verify") == 0 || strcmp(argv[1], "--verify-full") == 0)) {
@@ -1053,6 +1103,7 @@ int main(int argc, char **argv)
     if ((argc == 2 || worlds_exists(file)) && !open_world(&s, file)) return EXIT_FAILURE;
     if (!s.loaded) menu_open_new(&s.menu);
     if (s.proof_only) start_rewind(&s);
+    catch_end_signals();
     const char *error = render_open();
     if (error != nullptr) {
         fprintf(stderr, "esk_base: %s\n", error);
@@ -1062,10 +1113,11 @@ int main(int argc, char **argv)
 
     int64_t slot_end = clock_ms() + SLOT_MS, counted = clock_ms();
     while (s.running) {
-        for (int64_t left = slot_end - clock_ms(); left > 0 && s.running; left = slot_end - clock_ms()) {
+        for (int64_t left = slot_end - clock_ms(); left > 0 && s.running && !end_signal; left = slot_end - clock_ms()) {
             int k = render_key((int)left);
             if (k != RKEY_NONE) key(&s, k);
         }
+        if (end_signal) end_unasked(&s);
         if (!s.running) break;
         int64_t now = clock_ms();
         slot_end = slot_end + SLOT_MS > now ? slot_end + SLOT_MS : now + SLOT_MS;
