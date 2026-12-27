@@ -45,7 +45,7 @@ A keyboard is all the game needs; a mouse wheel is optional.
 |---|---|
 | `world.eskw` | the world the game starts with (if there is none, it offers to make it) |
 | `*.eskw` | world saves: the world, its state of play and its whole proof |
-| `*.txt` | text worlds: a world written in letters, one per cell, played in creative |
+| `*.txt` | text worlds: a world written in letters, one per cell, played in creative; never saved over (saving makes a `.eskw` beside it) |
 | `*.eskp` | proofs: where a world started and every step since, exported from the menu |
 
 A world save loads only in a game of the same save version, and a proof replays only under the

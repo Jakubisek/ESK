@@ -14,14 +14,16 @@
     main.c does it, and tells the menu how it went (menu_message()).
 
     - The top: continue (back to the world), rewind it, upgrades (with an economy), new world,
-      load world, export as text (a saved world only: a text world is saved as text anyway),
+      load world, export as text (not for a text world: its text file is the one export would
+      write),
       export proof, help, quit (saving the world first).
     - Upgrades: each with the price of its next level and what it does; Enter buys.
     - New world: its name (offered as the default world's, while there is no such file), its
       mode (with what the mode is under it), its size (small, normal, large: see
       WORLD_BITS_NORMAL), its background (empty or matter) and its border (on or off).
     - Load world: the world saves and text worlds of the game's directory (next to its
-      executable, see worlds.h).
+      executable, see worlds.h). A text world is never saved over: its first save makes a
+      world save beside it.
     - Help: three parts, which left and right switch: how to play (docs/controls.md), the rules
       in short (docs/rules.md) and the full rules (docs/rules-full.md).
     - A confirmation (menu_confirm()): a choice the player is asked about, opened by main.c
@@ -62,12 +64,14 @@ typedef enum {
     ACTION_REWIND,      ///< rewind the world (seek back through its proof)
     ACTION_SWITCH,      ///< confirmed: jump to the end of the proof rewound from (Ctrl+R)
     ACTION_SAVE_ANYWAY, ///< confirmed: save, though it drops much of the saved proof
+    ACTION_SAVE_AS,     ///< confirmed: leave a text world by saving it as a world save
+    ACTION_DISCARD,     ///< confirmed: leave a text world, its changes discarded
     ACTION_BUY,         ///< buy the chosen upgrade (menu_chosen_upgrade())
 } menu_action_t;
 
 /**
     A confirmation: the question (the subtitle), the choice that does it, with what it does
-    under it, and the choice that does not.
+    under it, and the choice that does not (which may do something else). Esc always goes back.
 */
 typedef struct {
     const char *title;
@@ -76,6 +80,7 @@ typedef struct {
     const char *details;        ///< under the yes, or nullptr
     const char *no;             ///< nullptr: no second choice (a message to acknowledge)
     menu_action_t action;       ///< what the yes returns
+    menu_action_t no_action;    ///< what the no returns (ACTION_NONE: only back)
 } confirm_t;
 
 /**

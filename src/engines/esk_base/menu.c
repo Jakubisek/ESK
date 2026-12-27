@@ -306,12 +306,13 @@ void menu_confirm(menu_t *menu, const confirm_t *confirm)
 }
 
 
-// a confirmation: its yes (the first row) returns its action; its no and Esc go back
+// a confirmation: its yes (the first row) returns its action, its no its no_action; Esc goes back
 static menu_action_t key_confirm(menu_t *menu, int key)
 {
     if (is_up(key) || is_down(key) || key == RKEY_LEFT || key == RKEY_RIGHT) move(menu, 1, menu->confirm.no ? 2 : 1);
     if (key != RKEY_ENTER && key != RKEY_ESC) return ACTION_NONE;
-    menu_action_t action = key == RKEY_ENTER && menu->selected == 0 ? menu->confirm.action : ACTION_NONE;
+    menu_action_t action = ACTION_NONE;
+    if (key == RKEY_ENTER) action = menu->selected == 0 ? menu->confirm.action : menu->confirm.no_action;
     go(menu, menu->confirm_from);
     return action;
 }
@@ -460,7 +461,7 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             break;
         case MENU_LOAD:
             view->title = "Load world";
-            status_add(text, STYLE_TEXT, "%zu world%s here (.txt: a text world, saved back as text)", menu->files.count,
+            status_add(text, STYLE_TEXT, "%zu world%s here (.txt: a text world, never saved over: saved as a new .eskw)", menu->files.count,
                        menu->files.count == 1 ? "" : "s");
             view->subtitle = text->segments[text->segment_count - 1].text;
             view->count = menu->files.count < room ? menu->files.count : room;

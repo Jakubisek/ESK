@@ -7,7 +7,9 @@
 
     WORLD is a world save (.eskw; a missing one is a new world with the default settings, saved
     there on the first save) or a text world (.txt, in the standard notation: played as
-    creative, in a large borderless world, and saved back into the same text file). The game's
+    creative, in a normal borderless world). A text world is a template, never saved over: its
+    first save makes a world save beside it (see save_as_world()), and the world goes on as
+    that file; leaving a changed text world asks whether to save it so or discard it. The game's
     world files lie next to its executable (see worlds.h): the menu offers the world saves and
     text worlds there, and saves new worlds there. Without WORLD the game loads the default
     world, world.eskw there; while there is none, it starts at the new world screen, the name
@@ -124,11 +126,15 @@ typedef struct {
     uint64_t saved_steps;   ///< the steps of the proof in the file
     uint64_t shared;        ///< the first steps of the current proof that are the file's too
     bool truncate_ok;       ///< the next save may drop much of the file's proof (confirmed)
+    bool discard_ok;        ///< the world may be left unsaved (confirmed: a text world's changes discarded)
+    bool save_as_ok;        ///< a text world may be left by saving it as a world save (confirmed)
     menu_action_t after_save;   ///< what a save waiting for that confirmation was for
     char after_file[FILE_MAX];  ///< the file to load after it, for ACTION_LOAD
     char confirm_question[FILE_MAX + 100];  ///< the texts of the confirmation
-    char confirm_details[400];
-    bool text_world;        ///< it is a text world: saved as text
+    char confirm_details[FILE_MAX + 400];
+    char confirm_yes[FILE_MAX + 40];
+    char confirm_no[FILE_MAX + 40];
+    bool text_world;        ///< it is a text world: never saved over (its first save makes a world save)
     char file[FILE_MAX];    ///< its file
     stats_t stats;
     view_t view;            ///< which status lines are shown
@@ -185,11 +191,72 @@ static void ask_truncate(session_t *s, menu_action_t after)
 }
 
 
+// the file beside a world's file with another extension (its own .eskw or .txt replaced)
+static void sibling(const char *file, const char *extension, char *out, size_t size)
+{
+    size_t stem = strlen(file);
+    if (worlds_has_extension(file, WORLD_EXTENSION)) stem -= strlen(WORLD_EXTENSION);
+    else if (worlds_has_extension(file, TEXT_EXTENSION)) stem -= strlen(TEXT_EXTENSION);
+    snprintf(out, size, "%.*s%s", (int)stem, file, extension);
+}
+
+
+/// the most names save_as_world() tries for a text world's world save (NAME.eskw, then NAME-2.eskw up to this)
+constexpr int SAVE_AS_TRIES = 999;
+
 /*
-    Saves the world (a text world as text, into its file), and tells how it went. Without a
-    world there is nothing to save, which counts as saved. A save that would drop much of the
-    file's proof waits for a confirmation instead (and counts as not saved, for now): `after`
-    is what it was for, done once confirmed.
+    The world save a text world is saved as: beside it, of the same name (machine.txt ->
+    machine.eskw), or the first of machine-2.eskw, machine-3.eskw, ... that does not exist, so
+    no file is ever overwritten. False if every name is taken, or too long.
+*/
+static bool save_as_name(const session_t *s, char *out, size_t size)
+{
+    char stem[FILE_MAX];
+    sibling(s->file, "", stem, sizeof stem);
+    int written = snprintf(out, size, "%s%s", stem, WORLD_EXTENSION);
+    for (int n = 2; n <= SAVE_AS_TRIES && written >= 0 && (size_t)written < size && worlds_exists(out); n++) {
+        written = snprintf(out, size, "%s-%d%s", stem, n, WORLD_EXTENSION);
+    }
+    return written >= 0 && (size_t)written < FILE_MAX && !worlds_exists(out);
+}
+
+
+/*
+    Saves a text world (asked or confirmed already). A text file is a template, not a world:
+    it lacks the world's size, border, background and proof, and it is never saved over. So
+    the save writes a world save of its own beside it (save_as_name()): the text as its start,
+    in the normal borderless world it was loaded into, and every step since as its proof, so
+    all of it can be rewound. From then on the world is that file (later saves go there); the
+    text file stays as it was. The only way back to text is the menu's "export as text".
+*/
+static bool save_as_world(session_t *s)
+{
+    char file[FILE_MAX], text[3 * FILE_MAX + 100];
+    if (!save_as_name(s, file, sizeof file)) {
+        snprintf(text, sizeof text, "not saved: no free name for a world save beside %s (it is never saved over)", s->file);
+        tell(s, text);
+        return false;
+    }
+    const char *error = game_save(&s->game, file);
+    if (error) {
+        snprintf(text, sizeof text, "not saved: %s: %s", file, error);
+        tell(s, text);
+        return false;
+    }
+    snprintf(text, sizeof text, "saved as %s (the text world %s is never saved over: the world goes on in %s)", file,
+             s->file, file);
+    tell(s, text);
+    snprintf(s->file, sizeof s->file, "%s", file);
+    s->text_world = false;
+    return true;
+}
+
+
+/*
+    Saves the world, and tells how it went (a text world is saved as a world save of its own,
+    see save_as_world()). Without a world there is nothing to save, which counts as saved. A
+    save that would drop much of the file's proof waits for a confirmation instead (and counts
+    as not saved, for now): `after` is what it was for, done once confirmed.
 */
 static bool save_for(session_t *s, menu_action_t after)
 {
@@ -211,12 +278,16 @@ static bool save_for(session_t *s, menu_action_t after)
         return false;
     }
     s->truncate_ok = false;
-    const char *error = s->text_world ? game_save_text(&s->game, s->file) : game_save(&s->game, s->file);
-    char text[FILE_MAX + 200];
-    if (error) snprintf(text, sizeof text, "not saved: %s", error);
-    else snprintf(text, sizeof text, "saved %s", s->file);
-    tell(s, text);
-    if (error) return false;
+    if (s->text_world) {
+        if (!save_as_world(s)) return false;
+    } else {
+        const char *error = game_save(&s->game, s->file);
+        char text[FILE_MAX + 200];
+        if (error) snprintf(text, sizeof text, "not saved: %s", error);
+        else snprintf(text, sizeof text, "saved %s", s->file);
+        tell(s, text);
+        if (error) return false;
+    }
     // the file holds this proof now; the world kept besides it shares what the two have in common
     s->saved_steps = s->shared = rewind_steps(&s->game);
     if (s->has_other) s->other.shared = s->branch_at;
@@ -231,12 +302,49 @@ static bool save(session_t *s)
 
 
 /*
-    Before leaving the world for another one: saves it. A world that could not be calculated,
-    or a lost one, is not saved, and is left as it is (its file keeps the last save).
+    Asks how to leave a changed text world (it is never saved over): saved as a world save of
+    its own (ACTION_SAVE_AS), or its changes discarded (ACTION_DISCARD). Either goes on with
+    what it was leaving for (`leaving`); Esc stays.
+*/
+static void ask_text_world(session_t *s, menu_action_t leaving)
+{
+    char file[FILE_MAX];
+    if (!save_as_name(s, file, sizeof file)) snprintf(file, sizeof file, "a world save");
+    s->after_save = leaving;
+    snprintf(s->confirm_question, sizeof s->confirm_question, "%s is a text world: it is never saved over", s->file);
+    snprintf(s->confirm_yes, sizeof s->confirm_yes, "save as %s", file);
+    snprintf(s->confirm_no, sizeof s->confirm_no, "discard the changes (%s stays as it was)", s->file);
+    snprintf(s->confirm_details, sizeof s->confirm_details,
+             "A text file is only a template. Saved, the world goes on as %s: the text as its start, and everything "
+             "done since as its proof, all of it rewindable.", file);
+    confirm_t confirm = { .title = "Text world", .question = s->confirm_question, .yes = s->confirm_yes,
+                          .details = s->confirm_details, .no = s->confirm_no, .action = ACTION_SAVE_AS,
+                          .no_action = ACTION_DISCARD };
+    menu_confirm(&s->menu, &confirm);
+}
+
+
+/*
+    Before leaving the world (for another one, or quitting): saves it. A world that could not
+    be calculated, or a lost one, is not saved, and is left as it is (its file keeps the last
+    save). A text world with changes asks first (ask_text_world()), and its answer comes back
+    here as discard_ok or save_as_ok; one that has not taken a step yet is left as it is (the
+    world ticks on its own, so that is only right after loading it).
 */
 static bool save_before_leaving(session_t *s, menu_action_t leaving)
 {
-    return s->broken || game_lost(&s->game) || save_for(s, leaving);
+    if (s->broken || game_lost(&s->game)) return true;
+    if (s->text_world && s->discard_ok) {
+        s->discard_ok = false;
+        return true;
+    }
+    if (s->text_world && !s->save_as_ok) {
+        if (rewind_steps(&s->game) == 0 && !s->has_other) return true;
+        ask_text_world(s, leaving);
+        return false;
+    }
+    s->save_as_ok = false;
+    return save_for(s, leaving);
 }
 
 
@@ -471,16 +579,6 @@ static const char *load_file(game_t *game, const char *file, bool *text_world)
 }
 
 
-// the file beside a world's file with another extension (its own .eskw or .txt replaced)
-static void sibling(const char *file, const char *extension, char *out, size_t size)
-{
-    size_t stem = strlen(file);
-    if (worlds_has_extension(file, WORLD_EXTENSION)) stem -= strlen(WORLD_EXTENSION);
-    else if (worlds_has_extension(file, TEXT_EXTENSION)) stem -= strlen(TEXT_EXTENSION);
-    snprintf(out, size, "%.*s%s", (int)stem, file, extension);
-}
-
-
 /*
     Loads a world in place of the current one, which is saved first (and stays if that fails,
     or waits if the save asks first). A world that fails to load leaves the current one as it
@@ -508,6 +606,17 @@ static void load_world(session_t *s, const char *chosen)
     s->menu.screen = MENU_CLOSED;
     snprintf(text, sizeof text, "loaded %s", file);
     note(s, text);
+}
+
+
+static void act(session_t *s, menu_action_t action);
+
+// after a confirmation about saving: goes on with what the save was for
+static void go_on(session_t *s)
+{
+    if (s->after_save == ACTION_LOAD) load_world(s, s->after_file);
+    else if (s->after_save != ACTION_NONE) act(s, s->after_save);
+    else (void)save(s);
 }
 
 
@@ -555,9 +664,15 @@ static void act(session_t *s, menu_action_t action)
         }
         case ACTION_SAVE_ANYWAY:
             s->truncate_ok = true;
-            if (s->after_save == ACTION_LOAD) load_world(s, s->after_file);
-            else if (s->after_save != ACTION_NONE) act(s, s->after_save);
-            else (void)save(s);
+            go_on(s);
+            break;
+        case ACTION_SAVE_AS:
+            s->save_as_ok = true;
+            go_on(s);
+            break;
+        case ACTION_DISCARD:
+            s->discard_ok = true;
+            go_on(s);
             break;
         case ACTION_QUIT:
             if (save_before_leaving(s, ACTION_QUIT)) s->running = false;
