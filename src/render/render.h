@@ -62,7 +62,20 @@ typedef enum : uint8_t {
     STYLE_GOOD,         ///< bold green: fine, for now
     STYLE_WARNING,      ///< bold orange: worth a look
     STYLE_DANGER,       ///< bold red: look now
+    STYLE_CODE,         ///< white on dark gray: a key, a name, a command
+    STYLE_RULE,         ///< a dim horizontal line across the rest of the row (the text is not used)
 } style_t;
+
+/**
+    Attributes a text segment can have on top of its style, any of them together (a terminal
+    without italics shows italic text upright).
+*/
+enum : uint8_t {
+    ATTR_BOLD = 1,
+    ATTR_ITALIC = 2,
+    ATTR_UNDERLINE = 4,
+    ATTR_DIM = 8,       ///< the dim colour instead of the text's (on STYLE_TEXT)
+};
 
 /**
     A piece of a line.
@@ -71,6 +84,7 @@ typedef struct {
     style_t style;
     const char *text;
     tile_t tile;        ///< for STYLE_TILE
+    uint8_t attrs;      ///< ATTR_* on top of the style
 } segment_t;
 
 /**
@@ -80,6 +94,7 @@ typedef struct {
     const segment_t *segments;
     size_t count;
     uint8_t hang;       ///< the column the rows it wraps onto begin at, plus one (0: the default, column 1)
+    bool centered;      ///< in the middle of its room, if it fits on one row (in windows and menus)
 } status_line_t;
 
 /**

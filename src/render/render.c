@@ -35,6 +35,9 @@ enum { COLOR_TEXT_WHITE = 231, COLOR_TEXT_GRAY = 244, COLOR_TEXT_BLACK = 16, COL
 // the colours of STYLE_GOOD, STYLE_WARNING and STYLE_DANGER (the prototype's score gauge)
 enum { COLOR_GOOD = 34, COLOR_WARNING = 178, COLOR_DANGER = 160 };
 
+// the background of STYLE_CODE: as dark as it gets while still standing out from the black
+enum { COLOR_CODE_BACK = 235 };
+
 /*
     The colour pairs: one per tile as a solid block, one per tile as a label (its letter in
     black or white, whichever reads better on its colour), then the text styles.
@@ -47,6 +50,7 @@ enum {
     PAIR_GOOD,
     PAIR_WARNING,
     PAIR_DANGER,
+    PAIR_CODE,
     PAIR_COUNT
 };
 
@@ -103,6 +107,7 @@ const char *render_open(void)
     init_pair(PAIR_GOOD, COLOR_GOOD, COLOR_TEXT_BLACK);
     init_pair(PAIR_WARNING, COLOR_WARNING, COLOR_TEXT_BLACK);
     init_pair(PAIR_DANGER, COLOR_DANGER, COLOR_TEXT_BLACK);
+    init_pair(PAIR_CODE, COLOR_TEXT_WHITE, COLOR_CODE_BACK);
     return nullptr;
 }
 
@@ -285,8 +290,22 @@ static attr_t style_attr(style_t style)
         case STYLE_GOOD: return COLOR_PAIR(PAIR_GOOD) | A_BOLD;
         case STYLE_WARNING: return COLOR_PAIR(PAIR_WARNING) | A_BOLD;
         case STYLE_DANGER: return COLOR_PAIR(PAIR_DANGER) | A_BOLD;
+        case STYLE_CODE: return COLOR_PAIR(PAIR_CODE);
+        case STYLE_RULE: return COLOR_PAIR(PAIR_DIM);
         default:         return COLOR_PAIR(PAIR_TEXT);
     }
+}
+
+
+// how a text segment looks, its attributes on top of its style
+static attr_t segment_attr(const segment_t *seg)
+{
+    attr_t a = style_attr(seg->style);
+    if ((seg->attrs & ATTR_DIM) && seg->style == STYLE_TEXT) a = COLOR_PAIR(PAIR_DIM);
+    if (seg->attrs & ATTR_BOLD) a |= A_BOLD;
+    if (seg->attrs & ATTR_ITALIC) a |= A_ITALIC;
+    if (seg->attrs & ATTR_UNDERLINE) a |= A_UNDERLINE;
+    return a;
 }
 
 
@@ -317,9 +336,15 @@ static void draw_status(const frame_t *frame, int screen_cols, int screen_rows)
                 col += 3;
                 continue;
             }
-            attron(style_attr(seg->style));
+            if (seg->style == STYLE_RULE) {
+                attron(style_attr(STYLE_RULE));
+                mvhline((int)i, col, ACS_HLINE, screen_cols - col);
+                attroff(style_attr(STYLE_RULE));
+                break;
+            }
+            attron(segment_attr(seg));
             mvaddnstr((int)i, col, seg->text, screen_cols - col);
-            attroff(style_attr(seg->style));
+            attroff(segment_attr(seg));
             col += (int)strlen(seg->text);
         }
     }
@@ -366,17 +391,36 @@ typedef struct {
     int hang;           ///< the column the line's wrapped rows begin at
 } layout_t;
 
-static void piece(layout_t *l, const char *text, int len, style_t style, tile_t tile)
+// `len` characters of a segment's text (or its tile, or its rule) at the layout's place, if that row shows
+static void piece(layout_t *l, const segment_t *seg, const char *text, int len)
 {
     if (!l->draw || l->row < l->first || l->row >= l->first + l->shown) return;
     int y = l->y + (int)(l->row - l->first), x = l->x + l->col;
-    if (style == STYLE_TILE) {
-        draw_tile_segment(y, x, l->width - l->col, tile);
+    if (seg->style == STYLE_TILE) {
+        draw_tile_segment(y, x, l->width - l->col, seg->tile);
         return;
     }
-    attron(style_attr(style));
+    if (seg->style == STYLE_RULE) {
+        attron(style_attr(STYLE_RULE));
+        mvhline(y, x, ACS_HLINE, l->width - l->col);
+        attroff(style_attr(STYLE_RULE));
+        return;
+    }
+    attron(segment_attr(seg));
     mvaddnstr(y, x, text, len < l->width - l->col ? len : l->width - l->col);
-    attroff(style_attr(style));
+    attroff(segment_attr(seg));
+}
+
+
+// a line's width on one row: its text, its tiles (three columns each)
+static int line_width(const status_line_t *line)
+{
+    int w = 0;
+    for (size_t k = 0; k < line->count; k++) {
+        const segment_t *seg = &line->segments[k];
+        w += seg->style == STYLE_TILE ? 3 : seg->style == STYLE_RULE ? 0 : (int)strlen(seg->text);
+    }
+    return w;
 }
 
 // a new row, its text at the line's hang
@@ -388,18 +432,28 @@ static void wrap(layout_t *l)
 
 /*
     One line: its segments left to right, wrapped at spaces where they would pass the width
-    (a tile is never split; a word longer than a whole row is cut).
+    (a tile is never split; a word longer than a whole row is cut). A centered line that fits
+    on one row starts at the middle; a rule takes the rest of its row.
 */
 static void lay_out_line(layout_t *l, const status_line_t *line)
 {
     l->col = 0;
     l->hang = line->hang > 0 && line->hang - 1 < l->width / 2 ? line->hang - 1 : 1;   // see status_line_t
+    if (line->centered) {
+        int w = line_width(line);
+        if (w < l->width) l->col = (l->width - w) / 2;
+    }
     for (size_t k = 0; k < line->count; k++) {
         const segment_t *seg = &line->segments[k];
         if (seg->style == STYLE_TILE) {
             if (l->col > 1 && l->col + 3 > l->width) wrap(l);
-            piece(l, nullptr, 3, STYLE_TILE, seg->tile);
+            piece(l, seg, nullptr, 3);
             l->col += 3;
+            continue;
+        }
+        if (seg->style == STYLE_RULE) {
+            piece(l, seg, nullptr, 0);
+            l->col = l->width;
             continue;
         }
         for (const char *p = seg->text; *p != '\0';) {
@@ -412,7 +466,7 @@ static void lay_out_line(layout_t *l, const status_line_t *line)
                     len--;
                 }
             }
-            piece(l, p, len, seg->style, 0);
+            piece(l, seg, p, len);
             l->col += len;
             p += len;
         }
