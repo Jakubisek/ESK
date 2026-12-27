@@ -10,6 +10,7 @@
 typedef struct {
     style_t style;
     tile_t tile;
+    uint8_t attrs;          ///< ATTR_* on top of the style
     size_t text;            ///< its offset in the text (a 0 ends it)
 } piece_t;
 
@@ -17,6 +18,7 @@ typedef struct {
     size_t first;           ///< its first piece
     size_t count;
     uint8_t hang;           ///< as status_line_t has it: the column wrapped rows begin at, plus one
+    bool centered;
 } row_t;
 
 typedef struct {
@@ -55,35 +57,46 @@ static void new_row(builder_t *b, uint8_t hang)
 }
 
 
-// a piece at the end of the last row: `len` characters of text (none for a tile)
-static void add(builder_t *b, style_t style, tile_t tile, const char *text, size_t len)
+// a piece at the end of the last row: `len` characters of text (none for a tile or a rule), with attributes
+static void add_with(builder_t *b, style_t style, uint8_t attrs, tile_t tile, const char *text, size_t len)
 {
     if (b->row_count == 0) new_row(b, 1);
     if (!reserve(b, (void **)&b->pieces, &b->piece_cap, b->piece_count + 1, sizeof *b->pieces)) return;
     if (!reserve(b, (void **)&b->text, &b->text_cap, b->text_len + len + 1, 1)) return;
     memcpy(b->text + b->text_len, text, len);
-    b->pieces[b->piece_count++] = (piece_t){ .style = style, .tile = tile, .text = b->text_len };
+    b->pieces[b->piece_count++] = (piece_t){ .style = style, .tile = tile, .attrs = attrs, .text = b->text_len };
     b->text_len += len;
     b->text[b->text_len++] = '\0';
     b->rows[b->row_count - 1].count++;
 }
 
 
+// a piece without attributes
+static void add(builder_t *b, style_t style, tile_t tile, const char *text, size_t len)
+{
+    add_with(b, style, 0, tile, text, len);
+}
+
+
 // ---------------------------------------------------------------------------------------------
 // inline text
 
-// whether text is tile letters alone, each on its own or separated by single spaces: `P . N`
-static bool all_tiles(const char *s, size_t n)
+/*
+    Whether a code span is tiles: single tile letters, each between spaces, the span starting
+    and ending with a space (" P ", " P . N "). Anything else in backticks is code, so `L` is a
+    key and never read as a tile (a lone letter without its spaces is code too).
+*/
+static bool tile_span(const char *s, size_t n)
 {
-    if (n == 0 || n % 2 == 0) return false;
+    if (n < 3 || n % 2 == 0) return false;
     for (size_t i = 0; i < n; i++) {
-        if (i % 2 == 1 ? s[i] != ' ' : tile_from_letter(s[i]) == T_COUNT) return false;
+        if (i % 2 == 0 ? s[i] != ' ' : tile_from_letter(s[i]) == T_COUNT) return false;
     }
     return true;
 }
 
 
-// tile letters as tiles, side by side; returns their width
+// tile letters, each followed by one space ("P . N" or "P . N "), as tiles side by side; returns their width
 static size_t tiles(builder_t *b, const char *s, size_t n, bool emit)
 {
     for (size_t i = 0; emit && i < n; i += 2) add(b, STYLE_TILE, tile_from_letter(s[i]), "", 0);
@@ -91,24 +104,49 @@ static size_t tiles(builder_t *b, const char *s, size_t n, bool emit)
 }
 
 
+static bool word_char(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+}
+
+
 /*
-    A line's text with **bold**, *emphasis* and `code`; `bold` starts it bold (a heading, a
-    table's header). Returns its width in columns, and adds its pieces only if `emit` (a table
-    measures its cells first). An unclosed `code` is plain text.
+    Whether a * or _ at i opens or closes emphasis: it opens before a non-space, and closes
+    after one; an _ inside a word (snake_case) does neither.
 */
-static size_t inline_text(builder_t *b, const char *s, size_t n, bool bold, bool emit)
+static bool emphasis_mark(const char *s, size_t n, size_t i, bool open)
+{
+    char before = i > 0 ? s[i - 1] : ' ', after = i + 1 < n ? s[i + 1] : ' ';
+    if (s[i] == '_' && word_char(before) && word_char(after)) return false;
+    return open ? after != ' ' : before != ' ';
+}
+
+
+/*
+    A line's text with **bold**, *italic* (or _italic_) and `code`, on top of attributes the
+    line gives it (a heading's, a quote's). Returns its width in columns, and adds its pieces
+    only if `emit` (a table measures its cells first). Code is drawn with a column of its
+    background on each side, like a key cap; an unclosed ` is plain text.
+*/
+static size_t inline_text(builder_t *b, const char *s, size_t n, uint8_t base, bool emit)
 {
     size_t width = 0, i = 0;
+    bool bold = false, italic = false;
     while (i < n) {
         if (s[i] == '`') {
             const char *close = memchr(s + i + 1, '`', n - i - 1);
             if (close != nullptr) {
-                size_t len = (size_t)(close - (s + i + 1));
-                if (all_tiles(s + i + 1, len)) {
-                    width += tiles(b, s + i + 1, len, emit);
+                const char *code = s + i + 1;
+                size_t len = (size_t)(close - code);
+                if (tile_span(code, len)) {
+                    width += tiles(b, code + 1, len - 1, emit);
                 } else {
-                    if (emit) add(b, STYLE_BOLD, 0, s + i + 1, len);
-                    width += len;
+                    if (emit) {
+                        add(b, STYLE_CODE, 0, " ", 1);
+                        add(b, STYLE_CODE, 0, code, len);
+                        add(b, STYLE_CODE, 0, " ", 1);
+                    }
+                    width += len + 2;
                 }
                 i += len + 2;
                 continue;
@@ -119,13 +157,18 @@ static size_t inline_text(builder_t *b, const char *s, size_t n, bool bold, bool
             i += 2;
             continue;
         }
-        if (s[i] == '*' && i + 1 < n && s[i + 1] != ' ') {     // emphasis: its markers left out
+        if ((s[i] == '*' || s[i] == '_') && emphasis_mark(s, n, i, !italic)) {
+            italic = !italic;
             i++;
             continue;
         }
-        size_t run = 1;     // plain text, up to the next marker
-        while (i + run < n && s[i + run] != '`' && s[i + run] != '*') run++;
-        if (emit) add(b, bold ? STYLE_BOLD : STYLE_TEXT, 0, s + i, run);
+        size_t run = 1;     // plain text, up to the next mark
+        while (i + run < n && s[i + run] != '`' && s[i + run] != '*'
+               && !(s[i + run] == '_' && emphasis_mark(s, n, i + run, !italic))) {
+            run++;
+        }
+        uint8_t attrs = base | (bold ? ATTR_BOLD : 0) | (italic ? ATTR_ITALIC : 0);
+        if (emit) add_with(b, STYLE_TEXT, attrs, 0, s + i, run);
         width += run;
         i += run;
     }
@@ -209,7 +252,7 @@ static void table(builder_t *b, const char *const *lines, size_t first, size_t l
         size_t n = cells(lines[i], starts, lens);
         if (n > columns) columns = n;
         for (size_t c = 0; c < n; c++) {
-            size_t w = inline_text(b, starts[c], lens[c], false, false);
+            size_t w = inline_text(b, starts[c], lens[c], 0, false);
             if (w > widths[c]) widths[c] = w;
         }
     }
@@ -220,7 +263,7 @@ static void table(builder_t *b, const char *const *lines, size_t first, size_t l
         size_t second = columns > 1 ? widths[0] + 2 : 0;   // wrapped rows go under the second column
         new_row(b, (uint8_t)(second < 40 ? second + 1 : 1));
         for (size_t c = 0; c < n; c++) {
-            size_t w = inline_text(b, starts[c], lens[c], i == first, true);
+            size_t w = inline_text(b, starts[c], lens[c], i == first ? ATTR_BOLD : 0, true);
             size_t pad = c + 1 < columns ? widths[c] - w + 2 : 0;
             while (pad > 0) {
                 size_t chunk = pad < sizeof SPACES - 1 ? pad : sizeof SPACES - 1;
@@ -254,8 +297,12 @@ static bool horizontal_rule(const char *s)
 
 
 /*
-    One line outside tables and code blocks, by how it begins: a heading, a list item (the
-    marker dimmed, the wrapped rows under its text), a quote, a rule, or a paragraph's line.
+    One line outside tables and code blocks, by how it begins:
+    - a heading: # bold, underlined and centered, ## bold and underlined, ### and below bold;
+    - a list item: its marker dimmed, its wrapped rows under its text;
+    - a quote: dimmed, after a dim bar (which also marks its wrapped rows);
+    - a rule (---): a dim line across the row;
+    - otherwise a paragraph's line.
 */
 static void line(builder_t *b, const char *s)
 {
@@ -263,8 +310,13 @@ static void line(builder_t *b, const char *s)
     while (s[indent] == ' ') indent++;
     const char *t = s + indent;
     size_t n = strlen(t);
-    if (n == 0 || horizontal_rule(t)) {
+    if (n == 0) {
         new_row(b, 1);
+        return;
+    }
+    if (horizontal_rule(t)) {
+        new_row(b, 1);
+        add(b, STYLE_RULE, 0, "", 0);
         return;
     }
     if (*t == '#') {
@@ -272,7 +324,9 @@ static void line(builder_t *b, const char *s)
         while (t[level] == '#') level++;
         if (t[level] == ' ') {
             new_row(b, 1);
-            inline_text(b, t + level + 1, n - level - 1, true, true);
+            b->rows[b->row_count - 1].centered = level == 1;
+            uint8_t attrs = level <= 2 ? ATTR_BOLD | ATTR_UNDERLINE : ATTR_BOLD;
+            inline_text(b, t + level + 1, n - level - 1, attrs, true);
             return;
         }
     }
@@ -285,18 +339,18 @@ static void line(builder_t *b, const char *s)
         new_row(b, (uint8_t)(indent + marker + 1));
         if (indent > 0) add(b, STYLE_TEXT, 0, s, indent);
         add(b, STYLE_DIM, 0, t, marker);
-        inline_text(b, t + marker, n - marker, false, true);
+        inline_text(b, t + marker, n - marker, 0, true);
         return;
     }
     if (starts_with(t, "> ") || strcmp(t, ">") == 0) {
         new_row(b, 3);
         add(b, STYLE_DIM, 0, "| ", 2);
-        if (n > 2) inline_text(b, t + 2, n - 2, false, true);
+        if (n > 2) inline_text(b, t + 2, n - 2, ATTR_DIM, true);
         return;
     }
     new_row(b, (uint8_t)(indent + 1));
     if (indent > 0) add(b, STYLE_TEXT, 0, s, indent);
-    inline_text(b, t, n, false, true);
+    inline_text(b, t, n, 0, true);
 }
 
 
@@ -344,11 +398,11 @@ bool markdown_lines(markdown_t *out, const char *const *source, size_t count)
     }
     for (size_t i = 0; i < b.piece_count; i++) {
         const piece_t *p = &b.pieces[i];
-        out->segments[i] = (segment_t){ .style = p->style, .text = b.text + p->text, .tile = p->tile };
+        out->segments[i] = (segment_t){ .style = p->style, .text = b.text + p->text, .tile = p->tile, .attrs = p->attrs };
     }
     for (size_t i = 0; i < b.row_count; i++) {
         out->lines[i] = (status_line_t){ .segments = out->segments + b.rows[i].first, .count = b.rows[i].count,
-                                         .hang = b.rows[i].hang };
+                                         .hang = b.rows[i].hang, .centered = b.rows[i].centered };
     }
     out->count = b.row_count;
     out->text = b.text;

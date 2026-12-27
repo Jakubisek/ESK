@@ -9,18 +9,20 @@
     once, and shown like any other lines (wrapped to the box, scrolled). Not a full markdown
     renderer: it reads what the help documents use, and leaves anything else as plain text.
 
-    - Headings (#, ##, ...): bold.
+    - Headings: # bold, underlined and centered; ## bold and underlined; ### and below bold.
     - Lists (-, *, 1.): the marker dimmed, the wrapped rows indented under the text.
-    - Quotes (>): a dimmed bar before them.
+    - Quotes (>): dimmed, after a dim bar.
     - Tables: the columns aligned, the header bold, the rule under it left out.
-    - Code blocks (between lines of three backticks): their lines as they are.
-    - **bold**, *emphasis* (shown as plain text: the terminal has no italics to rely on),
-      and `code` (bold).
-    - A code span that is nothing but tile letters, each on its own or separated by single
-      spaces (`P`, `P . N`), is drawn as tiles: each letter on its colour, three columns wide,
-      side by side. So is every such run of letters in a line of a code block, the rest of the
-      line left as it is (". P P .    ->    P . . P" is two strips of tiles and an arrow).
-    - Horizontal rules (---): an empty line.
+    - Code blocks (between lines of three backticks): their lines as they are, every run of
+      single tile letters separated by spaces drawn as tiles (". P P .    ->    P . . P" is two
+      strips of tiles and an arrow).
+    - **bold**, *italic* or _italic_ (upright where the terminal has no italics), and `code`
+      (white on dark gray, a column of it on each side, like a key cap).
+    - A code span of tile letters, each between spaces, starting and ending with a space
+      (" P ", " P . N " between the backticks), is drawn as tiles: each letter on its colour,
+      three columns wide, side by side. Without the spaces it is code, so a key such as `L`
+      is never taken for a tile. (GitHub strips the outer spaces, and shows the letters.)
+    - Horizontal rules (---): a dim line across the row.
 */
 
 /**
