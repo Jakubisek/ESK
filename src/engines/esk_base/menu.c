@@ -38,7 +38,7 @@ typedef enum {
 
 static const char *const ITEM_TEXT[ITEM_COUNT] = {
     [ITEM_RESUME] = "continue", [ITEM_REWIND] = "rewind world", [ITEM_UPGRADES] = "upgrades", [ITEM_NEW] = "new world", [ITEM_LOAD] = "load world",
-    [ITEM_EXPORT] = "export as text", [ITEM_EXPORT_PROOF] = "export proof", [ITEM_HELP] = "help", [ITEM_QUIT] = "quit esk",
+    [ITEM_EXPORT] = "export as text", [ITEM_EXPORT_PROOF] = "export proof", [ITEM_HELP] = "help", [ITEM_QUIT] = "save and quit",
 };
 
 /*
@@ -181,7 +181,6 @@ static menu_action_t key_top(menu_t *menu, int key, const menu_session_t *sessio
     size_t n = top_items(session, items);
     if (menu->selected >= n) menu->selected = 0;
     if (key == RKEY_ESC) return session->loaded ? ACTION_RESUME : ACTION_NONE;
-    if (key == 'q' || key == 'Q') return ACTION_QUIT;
     if (is_up(key) || key == 'w' || key == 'W') move(menu, -1, n);
     if (is_down(key) || key == 's' || key == 'S') move(menu, 1, n);
     if (key != RKEY_ENTER) return ACTION_NONE;
@@ -437,11 +436,14 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             item_t items[ITEM_COUNT];
             view->count = top_items(session, items);
             if (menu->selected >= view->count) menu->selected = view->selected = 0;
-            for (size_t i = 0; i < view->count && i < room; i++) rows[i] = (menu_row_t){ .text = ITEM_TEXT[items[i]] };
+            for (size_t i = 0; i < view->count && i < room; i++) {
+                bool nothing_to_save = items[i] == ITEM_QUIT && !session->loaded;
+                rows[i] = (menu_row_t){ .text = nothing_to_save ? "quit esk" : ITEM_TEXT[items[i]] };
+            }
             view->title = "ESK";
             view->subtitle = subtitle(session, text);
-            keys = session->loaded ? "enter: choose   esc: back to the world   q: save and quit   ctrl+s: save"
-                                   : "enter: choose   q: quit";
+            keys = session->loaded ? "enter: choose   esc: continue   ctrl+s: save   ctrl+c: save and quit"
+                                   : "enter: choose   ctrl+c: quit";
             break;
         }
         case MENU_NEW:

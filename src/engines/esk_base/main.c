@@ -27,7 +27,7 @@
     PgDn scroll it), i switches the label view (every tile's letter, the held tile marked),
     c centres the view, Esc opens the menu (the world stands still while it is open, see
     menu.h), Space rewinds (see below), Ctrl+R jumps to the end of the proof rewound from,
-    Ctrl+S saves, Ctrl+C quits without saving.
+    Ctrl+S saves, Ctrl+C saves and quits (see below).
 
     Rewinding (Space, or "rewind world" in the menu) stops the world and shows its past states,
     from its proof (see engines/common/rewind.h): left and right (or a and d) a step back and
@@ -40,6 +40,10 @@
     A save that would drop TRUNCATE_WARN_STEPS steps or more of the proof in the file (after
     rewinding further back than that and playing on) asks first, whatever it was saving for
     (Ctrl+S, quitting, another world).
+
+    Ctrl+C saves the world and quits, as "save and quit" in the menu does: rewinding can undo
+    anything, so nothing is ever quit without saving by accident (interrupt()). A world with
+    nothing to save (none, a proof, a lost or broken one) quits at once.
 
     The loop runs in slots of SLOT_MS (see game.h): it waits out each slot reading keys, then
     gives the game the slot's input and draws the frame. The time played counts the slots run,
@@ -128,6 +132,7 @@ typedef struct {
     bool truncate_ok;       ///< the next save may drop much of the file's proof (confirmed)
     bool discard_ok;        ///< the world may be left unsaved (confirmed: a text world's changes discarded)
     bool save_as_ok;        ///< a text world may be left by saving it as a world save (confirmed)
+    bool quitting;          ///< Ctrl+C failed to save, and no other key came since: another Ctrl+C quits unsaved
     menu_action_t after_save;   ///< what a save waiting for that confirmation was for
     char after_file[FILE_MAX];  ///< the file to load after it, for ACTION_LOAD
     char confirm_question[FILE_MAX + 100];  ///< the texts of the confirmation
@@ -152,7 +157,10 @@ typedef struct {
 
 static void note(session_t *s, const char *text)
 {
-    snprintf(s->note, sizeof s->note, "%s", text);
+    size_t len = strlen(text);
+    if (len >= sizeof s->note) len = sizeof s->note - 1;     // a longer text is cut short
+    memcpy(s->note, text, len);
+    s->note[len] = '\0';
     s->note_until = clock_ms() + NOTE_MS;
 }
 
@@ -183,8 +191,9 @@ static void ask_truncate(session_t *s, menu_action_t after)
     snprintf(s->confirm_details, sizeof s->confirm_details,
              "The file holds the world after %llu steps, and this world shares only the first %llu of them (you rewound "
              "and played on from there). The rest is lost once saved. If you rewound only to look back, Ctrl+R jumps to "
-             "the end of the proof you rewound from.",
-             (unsigned long long)s->saved_steps, (unsigned long long)s->shared);
+             "the end of the proof you rewound from.%s",
+             (unsigned long long)s->saved_steps, (unsigned long long)s->shared,
+             after == ACTION_QUIT ? " Ctrl+C quits without saving (the file keeps its last save)." : "");
     confirm_t confirm = { .title = "Save", .question = s->confirm_question, .yes = "save anyway", .details = s->confirm_details,
                           .no = "do not save", .action = ACTION_SAVE_ANYWAY };
     menu_confirm(&s->menu, &confirm);
@@ -316,7 +325,8 @@ static void ask_text_world(session_t *s, menu_action_t leaving)
     snprintf(s->confirm_no, sizeof s->confirm_no, "discard the changes (%s stays as it was)", s->file);
     snprintf(s->confirm_details, sizeof s->confirm_details,
              "A text file is only a template. Saved, the world goes on as %s: the text as its start, and everything "
-             "done since as its proof, all of it rewindable.", file);
+             "done since as its proof, all of it rewindable.%s", file,
+             leaving == ACTION_QUIT ? " Ctrl+C saves it so, and quits." : "");
     confirm_t confirm = { .title = "Text world", .question = s->confirm_question, .yes = s->confirm_yes,
                           .details = s->confirm_details, .no = s->confirm_no, .action = ACTION_SAVE_AS,
                           .no_action = ACTION_DISCARD };
@@ -675,7 +685,7 @@ static void act(session_t *s, menu_action_t action)
             go_on(s);
             break;
         case ACTION_QUIT:
-            if (save_before_leaving(s, ACTION_QUIT)) s->running = false;
+            if (s->proof_only || save_before_leaving(s, ACTION_QUIT)) s->running = false;
             break;
         case ACTION_NEW: {
             char file[FILE_MAX];
@@ -728,6 +738,37 @@ static void act(session_t *s, menu_action_t action)
 
 
 /*
+    Ctrl+C: saves and quits (ACTION_QUIT). Wherever it comes, a confirmation open then is left
+    first. When the save asks first (a text world, or a save that drops much of the file's
+    proof), the question says what another Ctrl+C does, and it does that: a text world is saved
+    as a world save of its own, and the other save is not done (the file keeps its last save);
+    either way the game quits. When the save fails, the game stays and says why: another Ctrl+C
+    right after (no other key between) quits without saving. So two presses always get out,
+    three when saving a text world fails too.
+*/
+static void interrupt(session_t *s)
+{
+    bool asking = s->menu.screen == MENU_CONFIRM && s->after_save == ACTION_QUIT;
+    if (asking && s->menu.confirm.action == ACTION_SAVE_AS) {
+        s->menu.screen = s->menu.confirm_from;
+        act(s, ACTION_SAVE_AS);
+    } else if (s->quitting || (asking && s->menu.confirm.action == ACTION_SAVE_ANYWAY)) {
+        s->running = false;
+        return;
+    } else {
+        if (s->menu.screen == MENU_CONFIRM) s->menu.screen = s->menu.confirm_from;
+        act(s, ACTION_QUIT);
+    }
+    if (!s->running || s->menu.screen == MENU_CONFIRM) return;
+    // the save failed: it said why
+    char text[sizeof s->menu.message + 60];
+    snprintf(text, sizeof text, "Ctrl+C again quits without saving; %s", menu_open_now(s) ? s->menu.message : s->note);
+    tell(s, text);
+    s->quitting = true;
+}
+
+
+/*
     A key: moves and fast-forward wait for the next slot (one at most), everything else acts
     at once. While the menu is open the keys are the menu's, except quitting and saving.
 */
@@ -736,9 +777,10 @@ static void key(session_t *s, int k)
     s->last_key_ms = clock_ms();
     input_t input = INPUT_NONE;
     if (k == RKEY_INTERRUPT) {
-        s->running = false;
+        interrupt(s);
         return;
     }
+    if (k != RKEY_RESIZE) s->quitting = false;
     if (k == RKEY_SAVE) {
         (void)save(s);
         return;

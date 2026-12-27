@@ -16,7 +16,7 @@
     - The top: continue (back to the world), rewind it, upgrades (with an economy), new world,
       load world, export as text (not for a text world: its text file is the one export would
       write),
-      export proof, help, quit (saving the world first).
+      export proof, help, save and quit (as Ctrl+C; "quit esk" without a world).
     - Upgrades: each with the price of its next level and what it does; Enter buys.
     - New world: its name (offered as the default world's, while there is no such file), its
       mode (with what the mode is under it), its size (small, normal, large: see
