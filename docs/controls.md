@@ -1,21 +1,22 @@
 # ESK Controls
 
-## In-game actions:
+## In-game actions
 | key | action |
 |---|---|
 | `W A S D` or the arrows | move: step, push a block, or pull the block you are grabbing |
-| `1 2 3` or the mouse wheel | set delay between ticks: slow (10 s), normal (200 ms), fast (50 ms) |
-| `F` | skip to the next tick as fast as possible, but keep 50 ms of delay  |
-| `C` | centre the world view |
-| `Esc` | open the menu and freeze the world  |
-| `Space` | open rewind (see below) |
-| `Ctrl+S` | save currently played world |
+| `1 2 3` or the mouse wheel | set the delay between ticks slow (10 s), normal (default: 200 ms), fast (50 ms); the mouse wheel goes one speed at a time |
+| `F` | bring the next tick forward, but no sooner than 50 ms after the last one (if held, it runs at the fast speed) |
+| `C` | centre the view on the player |
+| `Esc` | open the menu and freeze the world |
+| `Space` | open rewind (see last section **Rewinding and proofs**) |
+| `Ctrl+R` | jump to the end of the branch you rewound from (see below) |
+| `Ctrl+S` | save the world you play |
 | `Ctrl+C` | save and quit ESK |
 
-> while in the menus, the actions differ per menu and selection in it
-> recognized inputs are either specified at the bottom or top for rewind menu
+> in the menus, the keys depend on the menu and the selected row
+> each menu lists its keys at the bottom (rewinding lists them at the top)
 
-## In-game view:
+## In-game view
 | key | shows |
 |---|---|
 | `Tab` | status lines (cycle): info, info extended with statistics, none (hidden) |
@@ -24,20 +25,16 @@
 
 ---
 
+
 # Moving
 
-While in the game, you control the player tile shown as ` @ `.
-Use `W A S D` or the arrow keys to attempt a step in the respective direction.
-Stepping into any tile will **push it**, but only if the tile behind it is free.
+While in the game, you control the player tile shown as ` @ `. Use `W A S D` or the arrow keys to attempt a step in the respective direction. Stepping into any tile will **push it**, but only if the cell behind it is empty (drawn black, with no tile at all).
 
-When your step succeeds, the tile is pushed in the same direction, while the player tile
-takes its previous position. A step will fail if you attempt to push 2 or more blocks at once,
-when that happens you will **grab** the block you are pushing into. The next move will **pulls** it
-with you, again in the same direction you moved.
-> the above is only true if warp space is ignored, for more info check the full rules
+When your step succeeds, the tile is pushed in the same direction, while the player tile takes its previous position. You never push more than one tile, so a step fails when the cell behind the tile holds anything; when that happens you **grab** the tile you are pushing into. Your next move in any other direction **pulls** it with you: it moves one cell in the same direction you moved, if that cell is empty (or it is the one you just left). Moving towards the tile again only tries the push again.
+> the above is only true away from warp space and fusion, for more info check the full rules
 
-To visually verify if a block is grabbed, toggle label view with `I`, a grabbed block will
-be shown as white as long as the grab lasts.
+To visually verify if a block is grabbed, toggle label view with `I`: a grabbed block is shown with its colours swapped as long as the grab lasts.
+
 
 # Main menu
 
@@ -48,8 +45,8 @@ Accessed by pressing `Esc` from a loaded world.
 - **upgrades**: spend score, only in freeplay and survival (section **Game modes and score**)
 - **new world**: create a new world (see section **Worlds**)
 - **load world**: the worlds next to the game (only `*.eskw` or `*.txt` files)
-- **export as text**: the world's blocks as a text file (section **Worlds**)
-- **export proof**: the world's proof as a proof file (section **Rewinding**)
+- **export as text**: the world's blocks as a text file (section **Worlds**), not for text worlds
+- **export proof**: the world's proof as a proof file (section **Rewinding and proofs**)
 - **help**: this help; left and right switch its three parts
 - **save and quit**: same as pressing `Ctrl+C` in game
 
@@ -57,50 +54,49 @@ Accessed by pressing `Esc` from a loaded world.
 # Worlds
 
 Worlds are kept next to the game executable: world saves end in `*.eskw`.
-The game treats `world.eskw` as the default world file and will load it automatically,
-and if there is no world named that, it offers to make it.
+
+The game treats `world.eskw` as the default world file and will load it automatically, and if there is no world named that, it offers to make it.
 > you can force any world to be loaded on start by passing its path to the executable:
 > `esk_base your_world.eskw`
 
-Every world has a name matching its filename (to rename a world simply rename the file), there
-are also other settings:
+Every world has a name matching its filename (to rename a world simply rename the file), there are also other settings:
 - **mode**:  freeplay, creative or survival (see below)
-- **size**:  how many tiles the world should hold (always a square)
-- **background**:  empty of matter, chosen tile fills the world
-- **border**: on places a square wall of borders around the world
+- **size**:  how many tiles the world holds, always a square: small (1024 x 1024), normal
+  (65536 x 65536, the default) or large (2^32 x 2^32)
+- **background**:  empty, or filled with matter
+- **border**: on places a square wall of border tiles around the world
 
-The surface of worlds is a torus, it wraps around horizontally and vertically. If anything
-consistently moves in one direction it will eventually return to its starting location unless
-the border is enabled.
+The surface of worlds is a torus, it wraps around horizontally and vertically. If anything consistently moves in one direction it will eventually return to its starting location unless the border is enabled.
 
 The state of any world can be exported in text notation, and can be loaded back into ESK.
 The format follows these rules:
-- whitespace are ignored except newlines, those start new row of the world
-- only other allowed symbols are: `. @ # M N P G W F B S C` (following tile notation)
-- the world may only contain at most one `@` symbol
+- every line is one row of the world, shorter rows are filled with empty cells
+- spaces and tabs are ignored, so rows can be aligned
+- the only other allowed symbols are: `. @ M N P G W F B S C` (following tile notation);
+  borders cannot be written
+- the world may contain at most one `@` symbol (without one, the player starts just above
+  the top left tile)
 
-> a loaded `*.txt` files are treated as read only saving creates a new `.eskw` world
-> the mode is forced into creative mode (see below)
+> a loaded `*.txt` file is never written to: saving creates a new `.eskw` world beside it
+> the mode is forced into creative (see below), in a normal world without a border
+
 
 # Game modes and score
 
 ## Freeplay
-Every ` S ` (score block) destroyed, by you directly or by the world gives 1000 (or 1k) score.
-Every matter a generator makes costs score, the exact cost grows with the count of blocks in
-the world: 1 up to 50 blocks, 2 from 51, 3 from 101 and so on.
-All the matter of one tick is paid together, or none of it is made. **The score starts at 1000**,
-and the goal is reaching 1000k (or 1M) score.
-> large numbers are shortened with the above units so for example 10000 would show as 10.00k
+Every ` S ` (score block) destroyed, by you directly or by the world gives 1000 (or 1k) score. Every matter block a generator makes costs score, the exact cost grows with the count of blocks in the world: 1 up to 50 blocks, 2 from 51, 3 from 101 and so on. All the matter of one tick is paid together, or none of it is made. **The score starts at 1000**, and the goal is reaching 1000k (or 1M) score.
+> where room is short (the status line, upgrades), large numbers are shortened with the above
+> units, so for example 10000 shows as 10.00k
 
 ## Survival
-Like freeplay but every step that actually changes your position costs 1 score.
-Reaching a score of 0 loses the world, you cannot continue playing and you cannot save.
+Like freeplay but every step that actually changes your position costs 1 score. Reaching a score of 0 loses the world, you cannot continue playing and you cannot save.
 > but you can still rewind a lost world (see section **Rewinding and proofs** below).
 
 ## Creative
-Score cannot be gained or spent, its per tick gain is still measured but a sum is not kept.
-Additional generator **you** pull away from any block copies it, (at no cost of score).
-> generators in machines (without player interaction) run the same as in freeplay or survival
+Score cannot be gained or spent, its per tick gain is still measured but a sum is not kept. Additionally, a generator **you** pull directly away from any block leaves a copy of that block,
+the way it leaves matter when pulled away from matter.
+> generators in machines (without player interaction) run as in freeplay, except that without a
+> score they never run short
 
 ## Spending score (upgrades)
 | upgrade | what a level does |
@@ -108,16 +104,14 @@ Additional generator **you** pull away from any block copies it, (at no cost of 
 | block capacity | 20 more blocks before matter gets more expensive to generate |
 | score block reward (you) | 100 more for every score block **you destroy** |
 | score block reward (machines) | 100 more for every score block **the world destroys** |
-> the cost of upgrade grows with every level purchase, but at different rates
+> the cost of an upgrade grows with every level bought, at a different rate for each
+
 
 # Rewinding and proofs
 
-Every world internally keeps its **proof**. It described the worlds starting configuration
-and everything that happened in it from there in chronological order. This information can
-be used to reconstruct any point in the past from the start of the world to the present.
+Every world internally keeps its **proof**. It holds the world's starting configuration and everything that happened in it from there in chronological order. This information can be used to reconstruct any point in the past from the start of the world to the present.
 
-Pressing `Space` in the game stops the word and enters rewinding, simply put you can undo
-your actions together with everything else that happened in the world.
+Pressing `Space` in the game stops the world and enters rewinding, simply put you can undo your actions together with everything else that happened in the world.
 
 | key | action |
 |---|---|
@@ -128,6 +122,7 @@ your actions together with everything else that happened in the world.
 | `Enter` | play on from the state shown |
 | `Esc` or `Space` | return back to the present (as if rewind did not happen) |
 
-Returning and playing from a past state starts a new branch, and the world you rewound from
-is kept, pressing `Ctrl+R` jump from to its end (and back again).
-> at most only two branches are kept: the current working one and the one in the `.eskw` file
+Playing on from a past state starts a new branch, and the world you rewound from is kept:
+pressing `Ctrl+R` jumps to its end (and back again).
+> only two branches are kept: the one you play and the one you rewound from; saving writes
+> the one you play into the `.eskw` file (it asks first if that drops 500 or more saved steps)

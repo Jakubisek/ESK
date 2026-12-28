@@ -11,7 +11,7 @@
     too. Border tiles ('#') cannot be written: a text world has no border.
 
     A text world keeps nothing but its tiles. Loaded, it becomes a creative game in a world of
-    the full size (TEXT_WORLD_BITS), without a border, on an empty background, with the player
+    the normal size (TEXT_WORLD_BITS), without a border, on an empty background, with the player
     at the world's middle; saved, only its tiles are written back (the smallest rectangle that
     holds them all), so its proof, its settings and its speed are not kept.
 */
