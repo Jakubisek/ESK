@@ -32,6 +32,9 @@ static const short PALETTE[T_COUNT] = {
 
 enum { COLOR_TEXT_WHITE = 231, COLOR_TEXT_GRAY = 244, COLOR_TEXT_BLACK = 16, COLOR_BORDER_LABEL = 238 };
 
+// the lines between a table's rows: darker than a rule (---), so the two never read as one
+enum { COLOR_SEPARATOR = 237 };
+
 // the colours of STYLE_GOOD, STYLE_WARNING and STYLE_DANGER (the prototype's score gauge)
 enum { COLOR_GOOD = 34, COLOR_WARNING = 178, COLOR_DANGER = 160 };
 
@@ -51,6 +54,7 @@ enum {
     PAIR_WARNING,
     PAIR_DANGER,
     PAIR_CODE,
+    PAIR_SEPARATOR,
     PAIR_COUNT
 };
 
@@ -108,6 +112,7 @@ const char *render_open(void)
     init_pair(PAIR_WARNING, COLOR_WARNING, COLOR_TEXT_BLACK);
     init_pair(PAIR_DANGER, COLOR_DANGER, COLOR_TEXT_BLACK);
     init_pair(PAIR_CODE, COLOR_TEXT_WHITE, COLOR_CODE_BACK);
+    init_pair(PAIR_SEPARATOR, COLOR_SEPARATOR, COLOR_TEXT_BLACK);
     return nullptr;
 }
 
@@ -380,6 +385,7 @@ static attr_t style_attr(style_t style)
         case STYLE_DANGER: return COLOR_PAIR(PAIR_DANGER) | A_BOLD;
         case STYLE_CODE: return COLOR_PAIR(PAIR_CODE);
         case STYLE_RULE: return COLOR_PAIR(PAIR_DIM);
+        case STYLE_SEPARATOR: return COLOR_PAIR(PAIR_SEPARATOR);
         default:         return COLOR_PAIR(PAIR_TEXT);
     }
 }
@@ -429,6 +435,14 @@ static void draw_status(const frame_t *frame, int screen_cols, int screen_rows)
                 mvhline((int)i, col, ACS_HLINE, screen_cols - col);
                 attroff(style_attr(STYLE_RULE));
                 break;
+            }
+            if (seg->style == STYLE_SEPARATOR) {
+                int len = (int)strlen(seg->text) < screen_cols - col ? (int)strlen(seg->text) : screen_cols - col;
+                attron(style_attr(STYLE_SEPARATOR));
+                mvhline((int)i, col, ACS_HLINE, len);
+                attroff(style_attr(STYLE_SEPARATOR));
+                col += len;
+                continue;
             }
             attron(segment_attr(seg));
             mvaddnstr((int)i, col, seg->text, screen_cols - col);
@@ -488,10 +502,10 @@ static void piece(layout_t *l, const segment_t *seg, const char *text, int len)
         draw_tile_segment(y, x, l->width - l->col, seg->tile);
         return;
     }
-    if (seg->style == STYLE_RULE) {
-        attron(style_attr(STYLE_RULE));
-        mvhline(y, x, ACS_HLINE, l->width - l->col);
-        attroff(style_attr(STYLE_RULE));
+    if (seg->style == STYLE_RULE || seg->style == STYLE_SEPARATOR) {
+        attron(style_attr(seg->style));
+        mvhline(y, x, ACS_HLINE, seg->style == STYLE_RULE ? l->width - l->col : len);
+        attroff(style_attr(seg->style));
         return;
     }
     attron(segment_attr(seg));
@@ -542,6 +556,12 @@ static void lay_out_line(layout_t *l, const status_line_t *line)
         if (seg->style == STYLE_RULE) {
             piece(l, seg, nullptr, 0);
             l->col = l->width;
+            continue;
+        }
+        if (seg->style == STYLE_SEPARATOR) {
+            int len = (int)strlen(seg->text) < l->width - l->col ? (int)strlen(seg->text) : l->width - l->col;
+            piece(l, seg, nullptr, len);
+            l->col += len;
             continue;
         }
         for (const char *p = seg->text; *p != '\0';) {

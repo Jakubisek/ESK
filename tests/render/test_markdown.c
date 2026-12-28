@@ -79,8 +79,8 @@ int main(void)
         "keys `L` and `I`, _italic_ and gen_worlds, ***both***",
     };
     markdown_t md;
-    check(markdown_lines(&md, source, sizeof source / sizeof source[0]) && md.count == 15,
-          "laid out, one line each but the table's rule and the fences");
+    check(markdown_lines(&md, source, sizeof source / sizeof source[0]) && md.count == 17,
+          "laid out, one line each but the table's rule and the fences, a line between table rows");
     check(strcmp(flat(&md.lines[0]), "Heading") == 0 && looks(&md.lines[0], "Heading", STYLE_TEXT, ATTR_BOLD | ATTR_UNDERLINE)
           && md.lines[0].centered, "# : bold, underlined, centered");
     check(md.lines[1].count == 0, "an empty line");
@@ -95,16 +95,26 @@ int main(void)
           "a quote: a bar before it, dimmed");
     check(md.lines[6].count == 1 && md.lines[6].segments[0].style == STYLE_RULE, "a rule: a line across the row");
     check(strcmp(flat(&md.lines[7]), "key  what") == 0 && looks(&md.lines[7], "key", STYLE_TEXT, ATTR_BOLD), "a table's header, bold");
-    check(strcmp(flat(&md.lines[8]), " w   up") == 0 && strcmp(flat(&md.lines[9]), "Tab  the lines") == 0 && md.lines[9].hang == 6,
+    check(strcmp(flat(&md.lines[9]), " w   up") == 0 && strcmp(flat(&md.lines[11]), "Tab  the lines") == 0 && md.lines[11].hang == 6,
           "its rows: columns aligned, the rule left out, wrapped rows under the second column");
-    check(strcmp(flat(&md.lines[10]), "[.][P][P][.]    ->    [P][.][.][P]") == 0, "a code line: runs of tile letters as tiles");
-    check(strcmp(flat(&md.lines[11]), "a `left unclosed") == 0, "an unclosed code span is plain text");
-    check(looks(&md.lines[12], "Second", STYLE_TEXT, ATTR_BOLD | ATTR_UNDERLINE) && !md.lines[12].centered,
+    bool separated = true;
+    for (size_t i = 8; i <= 10; i += 2) {
+        size_t width = 0;
+        for (size_t k = 0; k < md.lines[i].count; k++) {
+            separated = separated && md.lines[i].segments[k].style == STYLE_SEPARATOR;
+            width += strlen(md.lines[i].segments[k].text);
+        }
+        separated = separated && width == 14;
+    }
+    check(separated, "a line between every two rows, as wide as the table (3 + 2 + 9)");
+    check(strcmp(flat(&md.lines[12]), "[.][P][P][.]    ->    [P][.][.][P]") == 0, "a code line: runs of tile letters as tiles");
+    check(strcmp(flat(&md.lines[13]), "a `left unclosed") == 0, "an unclosed code span is plain text");
+    check(looks(&md.lines[14], "Second", STYLE_TEXT, ATTR_BOLD | ATTR_UNDERLINE) && !md.lines[14].centered,
           "## : bold, underlined");
-    check(looks(&md.lines[13], "Third", STYLE_TEXT, ATTR_BOLD) && !md.lines[13].centered, "### : bold");
-    check(strcmp(flat(&md.lines[14]), "keys  L  and  I , italic and gen_worlds, both") == 0
-          && looks(&md.lines[14], "L", STYLE_CODE, 0) && looks(&md.lines[14], "italic", STYLE_TEXT, ATTR_ITALIC)
-          && looks(&md.lines[14], "gen_worlds", STYLE_TEXT, 0) && looks(&md.lines[14], "both", STYLE_TEXT, ATTR_BOLD | ATTR_ITALIC),
+    check(looks(&md.lines[15], "Third", STYLE_TEXT, ATTR_BOLD) && !md.lines[15].centered, "### : bold");
+    check(strcmp(flat(&md.lines[16]), "keys  L  and  I , italic and gen_worlds, both") == 0
+          && looks(&md.lines[16], "L", STYLE_CODE, 0) && looks(&md.lines[16], "italic", STYLE_TEXT, ATTR_ITALIC)
+          && looks(&md.lines[16], "gen_worlds", STYLE_TEXT, 0) && looks(&md.lines[16], "both", STYLE_TEXT, ATTR_BOLD | ATTR_ITALIC),
           "a key is code, never a tile; _ inside a word is no mark; bold and italic together");
     markdown_free(&md);
 

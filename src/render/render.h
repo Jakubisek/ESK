@@ -64,6 +64,7 @@ typedef enum : uint8_t {
     STYLE_DANGER,       ///< bold red: look now
     STYLE_CODE,         ///< white on dark gray: a key, a name, a command
     STYLE_RULE,         ///< a dim horizontal line across the rest of the row (the text is not used)
+    STYLE_SEPARATOR,    ///< a dimmer horizontal line as wide as its text, cut at the row's end (never wrapped)
 } style_t;
 
 /**
