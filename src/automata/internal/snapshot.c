@@ -7,28 +7,43 @@
 #include <stdlib.h>
 
 // the newest format version, the one encoding writes
-constexpr uint8_t VERSION = 1;
+constexpr uint8_t VERSION = 2;
 
 /*
-    The tile values of the format (FORMAT.md, version 1): the tile each value stands for, by
+    The tile values of each format version (FORMAT.md): the tile each value stands for, by
     value. They are the format's own numbers, fixed for good, and not the enum's: the enum may
-    be reordered without touching a single file, as long as this table is kept. A new tile
-    gets the next value, here and in FORMAT.md (with a new format version: older builds could
-    not read it).
+    be reordered without touching a single file. A version's table never changes once it is
+    used; a new tile, or a new order, needs a new version (older builds could not read it).
+    Version 1 numbered the tiles in the prototype's order; version 2 by what they cost to make
+    out of matter (the enum's order since). Both are read; version 2 is written.
 */
-static const tile_t FORMAT_TILES[] = {
+constexpr size_t FORMAT_TILE_COUNT = 12;
+static const tile_t VERSION_1_TILES[FORMAT_TILE_COUNT] = {
     T_EMPTY, T_POS, T_NEG, T_MATTER, T_FUSION, T_WARP, T_BOND, T_GEN, T_SCORE, T_CORR, T_BORDER, T_PLAYER,
 };
-constexpr size_t FORMAT_TILE_COUNT = sizeof FORMAT_TILES / sizeof FORMAT_TILES[0];
+static const tile_t VERSION_2_TILES[FORMAT_TILE_COUNT] = {
+    T_EMPTY, T_MATTER, T_NEG, T_POS, T_GEN, T_WARP, T_BOND, T_FUSION, T_SCORE, T_CORR, T_BORDER, T_PLAYER,
+};
 static_assert(FORMAT_TILE_COUNT == T_COUNT);    // every tile has a value (and each only one: see test_snapshot)
 static_assert(FORMAT_TILE_COUNT <= 16);         // two tiles per byte
 
 
-// the format's value of a tile
+// the table of a format version, nullptr for an unknown version
+static const tile_t *version_tiles(uint8_t version)
+{
+    switch (version) {
+        case 1: return VERSION_1_TILES;
+        case 2: return VERSION_2_TILES;
+        default: return nullptr;
+    }
+}
+
+
+// the value of a tile in the newest version
 static uint8_t format_value(tile_t tile)
 {
     uint8_t value = 0;
-    while (value < FORMAT_TILE_COUNT && FORMAT_TILES[value] != tile) value++;
+    while (value < FORMAT_TILE_COUNT && VERSION_2_TILES[value] != tile) value++;
     return value;
 }
 
@@ -205,6 +220,7 @@ bool snapshot_encode(const automata_t *a, uint8_t **out, size_t *len)
     `failed`, and every later read gives 0, so the decoder checks once per step, not per read.
 */
 typedef struct {
+    const tile_t *tiles;        ///< the tile of each value, as the snapshot's version numbers them
     const uint8_t *bytes;
     size_t len;
     size_t at;
@@ -260,12 +276,12 @@ static uint64_t get_bounded(input_t *in, uint64_t max)
     background, and the cell must lie outside the border band (the band is not part of what a
     snapshot lists).
 */
-static bool put_cell(automata_t *a, coord_t x, coord_t y, uint8_t value)
+static bool put_cell(const input_t *in, automata_t *a, coord_t x, coord_t y, uint8_t value)
 {
     world_t *world = &a->world;
     pos_t pos = { x, y };
     if (value >= FORMAT_TILE_COUNT) return false;
-    tile_t tile = FORMAT_TILES[value];
+    tile_t tile = in->tiles[value];
     if (tile == world->setup.background || world_in_band(world, pos)) return false;
     return world_set(world, pos, tile);
 }
@@ -297,8 +313,8 @@ static bool get_rows(input_t *in, automata_t *a)
             for (uint64_t i = 0; i < length; i += 2) {
                 uint8_t byte = get_byte(in);
                 if (in->failed) return false;
-                if (!put_cell(a, (coord_t)(x + i), (coord_t)y, byte & 0x0f)) return false;
-                if (i + 1 < length && !put_cell(a, (coord_t)(x + i + 1), (coord_t)y, byte >> 4)) return false;
+                if (!put_cell(in, a, (coord_t)(x + i), (coord_t)y, byte & 0x0f)) return false;
+                if (i + 1 < length && !put_cell(in, a, (coord_t)(x + i + 1), (coord_t)y, byte >> 4)) return false;
                 if (i + 1 == length && (byte >> 4) != 0) return false;
             }
             end = x + length;
@@ -330,18 +346,19 @@ static bool decode_world(input_t *in, automata_t *a, uint8_t grab)
 
 
 /*
-    Version 1 (FORMAT.md): the setup first, which goes through the same checks as for
+    Version 1 or 2 (FORMAT.md, they differ only in the tile values): the setup first, which goes through the same checks as for
     automata_create() (world_init()), then the rest of the world.
 */
 automata_t *snapshot_decode(const uint8_t *bytes, size_t len)
 {
     input_t in = { .bytes = bytes, .len = len };
-    if (get_byte(&in) != VERSION) return nullptr;
+    in.tiles = version_tiles(get_byte(&in));
+    if (in.tiles == nullptr) return nullptr;
 
     setup_t setup = { 0 };
     setup.side_bits = get_byte(&in);
     uint8_t background = get_byte(&in);
-    setup.background = background < FORMAT_TILE_COUNT ? FORMAT_TILES[background] : T_COUNT;    // T_COUNT: refused below
+    setup.background = background < FORMAT_TILE_COUNT ? in.tiles[background] : T_COUNT;    // T_COUNT: refused below
     setup.border = (coord_t)get_bounded(&in, UINT32_MAX);
     setup.origin.x = (coord_t)get_bounded(&in, UINT32_MAX);
     setup.origin.y = (coord_t)get_bounded(&in, UINT32_MAX);

@@ -8,6 +8,40 @@ checksum, score, actions and the snapshot's length around it).
 Every version ever used is described here, newest first. A section is never edited once a
 newer version exists, so that converters (in `tools/`) can always read old snapshots.
 
+## Version 2
+
+The same as version 1 in everything (its numbers, layout and refusals) but two things: the
+version byte is 2, and the tiles have new values, in the order of what they cost to make out
+of matter. So the background byte of a matter world is 1. Version 1 snapshots are still read.
+
+### Tiles
+
+| value | tile | letter |
+|---|---|---|
+| 0 | empty | `.` |
+| 1 | matter | `M` |
+| 2 | negative force | `N` |
+| 3 | positive force | `P` |
+| 4 | generator | `G` |
+| 5 | warp | `W` |
+| 6 | bonding | `B` |
+| 7 | fusion | `F` |
+| 8 | score | `S` |
+| 9 | corrosion | `C` |
+| 10 | border | `#` |
+| 11 | player | `@` |
+
+### Example
+
+The world of version 1's example:
+
+```
+02 10 00 00 05 07 00   version 2, side bits 16, background empty, border 0, origin (5, 7), no grab
+01                     one row
+07 01                  y = 7, one stretch
+05 02 1B               x = 5, two cells: @ (11, low bits) and M (1, high bits)
+```
+
 ## Version 1
 
 The snapshot is canonical: the same world always gives the same bytes. It holds only what
