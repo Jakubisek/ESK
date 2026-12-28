@@ -16,11 +16,11 @@ Block properties (or tags) are always marked in *italics*; see the section **Blo
 | ` M ` | matter | does nothing on its own |
 | ` N ` | negative force | pushes away an ` N ` it touches, pulls a ` P ` across one empty cell |
 | ` P ` | positive force | pushes away a ` P ` it touches, pulls an ` N ` across one empty cell |
-| ` G ` | generator | creates new matter when it is pulled away from matter |
+| ` G ` | generator | creates new matter when it moves directly away from matter |
 | ` W ` | warp | compresses space for *warpable* blocks next to it (see section **Warp**) |
 | ` B ` | bonding | sticks to any of its *bondable* neighbours, forming one solid body |
-| ` F ` | fusion | destroys or merges whatever *fusible* block it is pushed into |
-| ` S ` | score | gives score whenever it is destroyed by ` F ` |
+| ` F ` | fusion | destroys the *fusible* block it is pushed into, may change the one behind |
+| ` S ` | score | gives score whenever fusion destroys or transforms it |
 | ` C ` | corrosion | converts its *corrodible* neighbours into corrosion |
 | ` # ` | border | the edge of the world: nothing moves it |
 | ` @ ` | player (you) | you can move this block freely between ticks |
@@ -33,7 +33,7 @@ Properties are behaviours that several blocks share, and they shape how blocks i
 
 | block property | what it does |
 |---|---|
-| *movable* | can be moved by force blocks (and the player) |
+| *movable* | can be moved by force blocks, and grabbed and pulled by the player |
 | *bondable* | sticks to bonding blocks (but not to other *bondable* blocks) |
 | *fusible* | fusion can transform or destroy it (see section **Fusion**) |
 | *warpable* | the block is affected by warp blocks (see section **Warp**) |
@@ -64,29 +64,29 @@ Weight adds up along a moving line of blocks, and over all the blocks of a bonde
 |---|---|---|
 | ` . P P . `   -> |  ` P . . P ` | their weight is the same, both move |
 | ` . . P P M ` -> | ` . P . P M ` | the right side weighs more, so it stays |
-| ` . M P P F ` -> | ` . P . P F ` | the right side still weighs more, since ` M ` is *light* |
+| ` . M P P F ` -> | ` M P . P F ` | the right side still weighs more, since ` M ` is *light* |
 > a single *heavy* block weighs more than **any number** of *light* blocks
 
 Weight is not always sufficient to decide in this scenario:
 ` P . N . P ` -> ` . P N P . `
 The ` N ` is pulled left and right equally, so the forces cancel. Since the ` N ` stays still, the two ` P ` at the sides move instead, as they still take part in the attraction. The situation works exactly the same with the signs reversed:
-` N . P . N ` -> ` N . P . N `
+` N . P . N ` -> ` . N P N . `
 > blocks that are not movable stay where they are: ` S N N S ` is stable
 
 
 # Generating matter
 
 Generators ` G ` can duplicate matter at the cost of score. When a generator moves directly away from a matter block that stays put, it leaves new matter in the empty cell it left:
-` @ G M ` -> grab ` G ` by moving right, then move left ->  ` @ G M M `
+` . @ G M ` -> grab ` G ` by moving right, then move left -> ` @ G M M `
 > you can repeat this from the end state again to create a third ` M `
 
 You grab a block if you attempt to push it and that push fails; in this scenario the push fails because it would move two blocks at once.
-**You can only ever push one block at a time**: otherwise the push fails and you grab the block you are touching, which then moves with you on your next move.
+**You can only ever push one block at a time**: otherwise the push fails and you grab the block you are touching (if it is *movable*), which then moves with you on your next move.
 
 
 # Fusion
 
-A fusion block never pushes what it can destroy. When it is moved into a block, that block is destroyed, and the block behind it may turn into something new by a **recipe**, for example two matter make a positive force block:
+A fusion block never pushes what it can destroy. When it is moved into a block, that block is destroyed, and the block behind it may turn into something new by a **recipe**, for example two matter make a negative force block:
 ` @ F M M ` -> move right -> ` . @ F N `
 > the full list of all recipes can be viewed in-game by pressing `L`
 
