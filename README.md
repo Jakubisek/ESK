@@ -80,13 +80,13 @@ make CC=gcc-14
 
 | command | what it does |
 |---|---|
-| `make` | everything (the engines, the tests and the tools), optimized, in `build/release` |
+| `make` | everything (the engines, the tests and the tools), optimised, in `build/release` |
 | `make DEBUG=1` | the same with sanitizers, debug info and assertions, in `build/debug` |
 | `make test` | build and run the unit tests (with `DEBUG=1` under the sanitizers) |
 | `make crosscheck` | compare the automata with the reference evaluator on every test world |
 | `make fuzz` | the crosscheck on thousands of generated worlds |
 | `make bench` | time whole ticks of the automata, split by phase, on its built-in cases |
-| `make release` | the engines as executables (link-time optimized, stripped, with ncurses inside), packed with this README and the licence
+| `make release` | the engines as executables (link-time optimised, stripped, with ncurses inside), packed with this README and the licence
 | `make release-local` | the same engines tuned for this machine's processor (`-march=native`), in `build/native`; they may not run elsewhere |
 | `make docs` | the code's documentation, in `build/doxygen/html` |
 | `make compile_commands.json` | the compile commands for clangd and other editors |
@@ -165,7 +165,7 @@ fuzzing, which does the same with thousands of generated worlds (`make fuzz`).
 
 - The base game is complete: all three modes, the economy and upgrades, rewinding and proofs.
 - A tutorial is planned, as an engine of its own.
-- There is still room for optimizations, in the automata and its cache.
+- There is still room for optimisations, in the automata and its cache.
 - The help texts are being written.
 
 ## Use of AI
