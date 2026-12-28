@@ -57,8 +57,7 @@ The player can overpower force blocks when moving, so you can push two force blo
 
 On top of properties, blocks can also be either *light*, *heavy*, or have no weight at all. Weight decides how willing a block (or a bonded structure of blocks) is to move under applied forces.
 > so in ` N . P `, the ` N ` moves because it is light, and the ` P ` stays
-
-Weight adds up along a moving line of blocks, and over all the blocks of a bonded structure; it is this sum that decides which side moves. For repulsion (of a single pair of force blocks), if both sides weigh the same, they both move; if not, only the lighter one moves. Here are some examples:
+For repulsion (of a single pair of force blocks), if both sides weigh the same, they both move; if not, only the lighter one moves. Here are some examples:
 
 | start | end | explanation |
 |---|---|---|
@@ -67,7 +66,7 @@ Weight adds up along a moving line of blocks, and over all the blocks of a bonde
 | ` . M P P F ` -> | ` M P . P F ` | the right side still weighs more, since ` M ` is *light* |
 > a single *heavy* block weighs more than **any number** of *light* blocks
 
-Weight is not always sufficient to decide in this scenario:
+Weight is not always sufficient to decide, for example in this scenario:
 ` P . N . P ` -> ` . P N P . `
 The ` N ` is pulled left and right equally, so the forces cancel. Since the ` N ` stays still, the two ` P ` at the sides move instead, as they still take part in the attraction. The situation works exactly the same with the signs reversed:
 ` N . P . N ` -> ` . N P N . `
@@ -114,4 +113,5 @@ At the end of every tick, every *corrodible* block next to corrosion ` C ` turns
 > check the full rules if you want to learn the details
 
 The empty cells next to a warp block are **warp space**: for a moving *warpable* block it is as if they did not exist, so it crosses a whole corridor of them in one step. Blocks that are not *warpable* ignore warp space completely and move through it cell by cell. Since the player tile ` @ ` is *warpable*, you can use long lines of warp blocks to cover long distances instantly.
-> trying to push *warpable* blocks next to warp will not work, for fusion **push ` W ` instead**
+> a warpable block is never pushed onto warp space: it jumps over it
+> to get one next to a ` W ` (for fusion, say), push into ` W `  instead
