@@ -122,7 +122,17 @@ Pressing `Space` in the game stops the world and enters rewinding, simply put yo
 | `Enter` | play on from the state shown |
 | `Esc` or `Space` | return back to the present (as if rewind did not happen) |
 
-Playing on from a past state starts a new branch, and the world you rewound from is kept:
-pressing `Ctrl+R` jumps to its end (and back again).
+Playing on from a past state starts a new branch, and the world you rewound from is kept: pressing `Ctrl+R` jumps to its end (and back again).
 > only two branches are kept: the one you play and the one you rewound from; saving writes
 > the one you play into the `.eskw` file (it asks first if that drops 500 or more saved steps)
+
+Proofs can be exported from the menu (using **export proof**), and are saved as `*eskp` files. ESK treats them as read-only, they can be used in two different modes.
+
+### Visual replay
+Running `esk-base your.proof.eskp` shows the rewind menu (view-only), it is impossible to return to the world. Pressing `Space` or `Esc` will exit ESK instead of returning to the game.
+
+### Automatic verification
+For simple facts like amount for score obtained, a proof may be verified automatically without any visual interface.
+
+- `esk-base --verify your.proof.eskp` replays the entire proof and displays its final score count (or it prints an error if the replay did not succeed). 
+- `esk-base --verify-full your.proof.eskp` also adds other useful information on top gained score (rule versions, word settings, upgrades, block counts, and more).
