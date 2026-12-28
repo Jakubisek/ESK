@@ -119,7 +119,7 @@ int main(void)
     markdown_free(&md);
 
     // the help documents built into the game lay out
-    const doc_t *docs[] = { &DOC_CONTROLS, &DOC_RULES, &DOC_RULES_FULL };
+    const doc_t *docs[] = { &DOC_CONTROLS, &DOC_BASICS, &DOC_RULES };
     bool all = true;
     for (size_t i = 0; i < 3; i++) {
         all = all && docs[i]->count > 1 && markdown_lines(&md, docs[i]->lines, docs[i]->count) && md.count > 1;

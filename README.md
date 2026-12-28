@@ -11,8 +11,8 @@ The game is about building machines from coloured blocks. Visually it is as simp
 Progress is measured with score, but the true goal of the game is whatever the player wants it to be. As an initial challenge, there is the goal to gather 1 million score by any means. Whether that will happen automatically by a complex machine or one block at a time is up to the player.
 
 The interactions are described in two versions:
-- [`docs/rules.md`](docs/rules.md): the simplified version of the rules,
-- [`docs/rules-full.md`](docs/rules-full.md): the rules in every detail, with examples.
+- [`docs/basics.md`](docs/basics.md): the basics, a short guide to the rules,
+- [`docs/rules.md`](docs/rules.md): the rules in every detail, with examples.
 
 The same info can be found in-game under the help section with one more part:
 - [`docs/controls.md`](docs/controls.md): how to play: the keys, the menu, worlds, modes and

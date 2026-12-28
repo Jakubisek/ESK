@@ -21,10 +21,10 @@ typedef struct {
 /// docs/controls.md: how to play: the keys, the menu, worlds, modes and score, rewinding, proofs
 extern const doc_t DOC_CONTROLS;
 
-/// docs/rules.md: the rules, in short
-extern const doc_t DOC_RULES;
+/// docs/basics.md: the basics, a short guide to the rules
+extern const doc_t DOC_BASICS;
 
-/// docs/rules-full.md: the rules in every detail, with examples
-extern const doc_t DOC_RULES_FULL;
+/// docs/rules.md: the rules in every detail, with examples
+extern const doc_t DOC_RULES;
 
 #endif // DOCS_H

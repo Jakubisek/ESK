@@ -318,8 +318,8 @@ static menu_action_t key_confirm(menu_t *menu, int key)
 
 
 // the parts of the help, in the order left and right go through them
-static const doc_t *const HELP_DOCS[HELP_PARTS] = { &DOC_CONTROLS, &DOC_RULES, &DOC_RULES_FULL };
-static const char *const HELP_NAMES[HELP_PARTS] = { "controls", "rules", "full rules" };
+static const doc_t *const HELP_DOCS[HELP_PARTS] = { &DOC_CONTROLS, &DOC_BASICS, &DOC_RULES };
+static const char *const HELP_NAMES[HELP_PARTS] = { "controls", "basics", "rules" };
 
 /// how far PgUp and PgDn scroll the help, in rows
 constexpr size_t HELP_PAGE = 10;

@@ -31,7 +31,7 @@
 While in the game, you control the player tile shown as ` @ `. Use `W A S D` or the arrow keys to attempt a step in the respective direction. Stepping into any tile will **push it**, but only if the cell behind it is empty (drawn black, with no tile at all).
 
 When your step succeeds, the tile is pushed in the same direction, while the player tile takes its previous position. You never push more than one tile, so a step fails when the cell behind the tile holds anything; when that happens you **grab** the tile you are pushing into. Your next move in any other direction **pulls** it with you: it moves one cell in the same direction you moved, if that cell is empty (or it is the one you just left). Moving towards the tile again only tries the push again.
-> the above is only true away from warp space and fusion, for more info check the full rules
+> the above is only true away from warp space and fusion, for more info check the rules
 
 To visually verify if a block is grabbed, toggle label view with `I`: a grabbed block is shown black on white like the player, as long as the grab lasts.
 

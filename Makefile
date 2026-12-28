@@ -94,7 +94,9 @@ COMMON_LIB := $(BUILD)/libesk_common.a
 # the help documents, built in as C arrays of their lines (see src/engines/common/docs.h)
 DOCS := $(wildcard docs/*.md)
 
-$(BUILD)/generated/docs.c: $(DOCS) tools/embed_docs.awk
+# (the directory too, as docs/. so it is not the phony target docs: a document renamed or
+# added changes the directory, though no document is newer)
+$(BUILD)/generated/docs.c: $(DOCS) docs/. tools/embed_docs.awk
 	@mkdir -p $(@D)
 	awk -f tools/embed_docs.awk $(DOCS) > $@
 

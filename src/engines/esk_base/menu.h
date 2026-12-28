@@ -24,8 +24,8 @@
     - Load world: the world saves and text worlds of the game's directory (next to its
       executable, see worlds.h). A text world is never saved over: its first save makes a
       world save beside it.
-    - Help: three parts, which left and right switch: how to play (docs/controls.md), the rules
-      in short (docs/rules.md) and the full rules (docs/rules-full.md).
+    - Help: three parts, which left and right switch: how to play (docs/controls.md), the
+      basics of the rules (docs/basics.md) and the rules in every detail (docs/rules.md).
     - A confirmation (menu_confirm()): a choice the player is asked about, opened by main.c
       over the menu or straight from the world.
 */
