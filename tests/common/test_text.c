@@ -36,6 +36,11 @@ static void test_parse(void)
           "spaces and carriage returns are ignored, short and empty rows are padded");
     if (error == nullptr) free(t);
 
+    error = text_parse("P.N/M@", 6, &w, &h, &t);
+    check(error == nullptr && w == 3 && h == 2 && t[0] == T_POS && t[2] == T_NEG && t[3] == T_MATTER && t[4] == T_PLAYER,
+          "a slash ends a row, as a line's end does");
+    if (error == nullptr) free(t);
+
     error = text_parse("MM\n", 3, &w, &h, &t);
     check(error == nullptr && w == 2 && h == 2 && t[0] == T_PLAYER && t[2] == T_MATTER, "a missing player gets a row above");
     if (error == nullptr) free(t);

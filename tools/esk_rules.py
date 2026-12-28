@@ -96,7 +96,7 @@ def fmt_cost(c):
 
 def parse(text):
     grid = {}
-    for y, line in enumerate(text.splitlines()):
+    for y, line in enumerate(text.replace("/", "\n").splitlines()):     # a slash ends a row too
         for x, c in enumerate(line.replace(" ", "").replace("\t", "")):
             if c == ".":
                 continue

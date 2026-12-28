@@ -98,7 +98,7 @@ static start_t parse(const char *text)
     start_t s = { 0 };
     size_t row = 0, col = 0;
     for (const char *c = text; *c != '\0'; c++) {
-        if (*c == '\n') {
+        if (*c == '\n' || *c == '/') {
             row++;
             col = 0;
             continue;
@@ -114,7 +114,7 @@ static start_t parse(const char *text)
     if (s.tiles == nullptr) fail("out of memory", nullptr);
     row = col = 0;
     for (const char *c = text; *c != '\0'; c++) {
-        if (*c == '\n') {
+        if (*c == '\n' || *c == '/') {
             row++;
             col = 0;
             continue;

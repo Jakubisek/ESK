@@ -78,7 +78,7 @@ def load_motifs():
             if not name.endswith(".txt"):
                 continue
             with open(os.path.join(folder, name)) as f:
-                rows = [line.replace(" ", "").replace("\t", "") for line in f.read().splitlines()]
+                rows = [line.replace(" ", "").replace("\t", "") for line in f.read().replace("/", "\n").splitlines()]
             rows = [r.replace("@", ".") for r in rows]
             while rows and not rows[-1].strip("."):
                 rows.pop()
@@ -215,7 +215,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     library = load_motifs()
     with open(os.path.join(WORLDS, "t6_pulled.txt")) as f:
-        walker = [list(line.replace(" ", "")) for line in f.read().splitlines() if line.strip()]
+        walker = [list(line.replace(" ", "")) for line in f.read().replace("/", "\n").splitlines() if line.strip()]
     for s in range(seed, seed + count):
         kind, grid, k = world(s, library, walker)
         name = os.path.join(out, f"{kind}_{s}")

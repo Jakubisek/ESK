@@ -6,10 +6,10 @@ in the reference evaluator (`tools/esk_rules.py`) and compares the results.
 
 ## Format
 
-One row per line, one letter per tile (see `tools/esk_rules.py`), `.` for empty. Spaces and
-tabs are ignored, so rows may be spaced for alignment, and shorter rows are padded with empty
-cells. Coordinates are file coordinates: x is the column after removing spaces, y the line,
-both from 0 at the top left.
+One row per line (a `/` ends a row too), one letter per tile (see `tools/esk_rules.py`), `.` for
+empty. Spaces and tabs are ignored, so rows may be spaced for alignment, and shorter rows are
+padded with empty cells. Coordinates are file coordinates: x is the column after removing
+spaces, y the row, both from 0 at the top left.
 
 A world without a player gets one by the automata's convention: the start is placed with its
 top left corner at the origin, and the player in the first cell past the border band, far

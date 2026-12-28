@@ -6,7 +6,8 @@
 /**
     @file
     Worlds as text, in the standard notation: one row per line, one letter per tile (tiles.h),
-    '.' for an empty cell. Spaces and tabs are ignored, so rows may be spaced for alignment;
+    '.' for an empty cell; a slash also ends a row, so a small world fits on one line
+    ("P.N/M@" is two rows). Spaces and tabs are ignored, so rows may be spaced for alignment;
     shorter rows are padded with empty cells; a carriage return before a line's end is ignored
     too. Border tiles ('#') cannot be written: a text world has no border.
 

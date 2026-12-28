@@ -11,6 +11,13 @@ static bool spacing(char c)
 }
 
 
+// the end of a row: a line's end, or a slash, so a small world fits on one line ("P.N/M@")
+static bool row_end(char c)
+{
+    return c == '\n' || c == '/';
+}
+
+
 /*
     Two passes: the first measures the rows and checks every letter, the second fills the
     tiles. A player is added in a row of its own when there is none.
@@ -20,7 +27,7 @@ const char *text_parse(const char *text, size_t len, size_t *w, size_t *h, tile_
     size_t width = 0, height = 0, row = 0, col = 0, players = 0;
     for (size_t i = 0; i < len; i++) {
         char c = text[i];
-        if (c == '\n') {
+        if (row_end(c)) {
             row++;
             col = 0;
             continue;
@@ -44,7 +51,7 @@ const char *text_parse(const char *text, size_t len, size_t *w, size_t *h, tile_
     row = col = 0;
     for (size_t i = 0; i < len; i++) {
         char c = text[i];
-        if (c == '\n') {
+        if (row_end(c)) {
             row++;
             col = 0;
             continue;
