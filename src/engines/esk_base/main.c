@@ -1045,15 +1045,13 @@ static int verify(const char *file, bool full)
     for (upgrade_t u = 0; u < UPGRADE_COUNT; u++) printf("upgrade      %s: level %u\n", economy_upgrade_name(u), game.state.levels[u]);
     printf("goal         %s\n", game.state.won ? "reached" : "not reached");
     printf("lost         %s\n", game_lost(&game) ? "yes" : "no");
-    
     printf("blocks       ");
     for (tile_t t = T_EMPTY + 1; t < T_COUNT; t++) {
         if (t == T_PLAYER || t == T_BORDER) continue;
-        printf("%c: %llu, ", tile_letter(t), (unsigned long long)automata_count(game.automata, t));
-
+        printf("%s%c: %llu", t == T_EMPTY + 1 ? "" : ", ", tile_letter(t), (unsigned long long)automata_count(game.automata, t));
     }
-    printf("(economy: %llu)\n", (unsigned long long)economy_blocks(game.automata));
-
+    putchar('\n');
+    printf("economy      %llu blocks\n", (unsigned long long)economy_blocks(game.automata));
     printf("player       %lld, %lld (from the middle of the world)\n",
            (long long)((int64_t)p.x - ((int64_t)1 << setup.side_bits) / 2), (long long)((int64_t)p.y - ((int64_t)1 << setup.side_bits) / 2));
     printf("world hash   %016llx\n", (unsigned long long)automata_hash(game.automata));
