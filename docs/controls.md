@@ -4,7 +4,7 @@
 | key | action |
 |---|---|
 | `W A S D` or the arrows | move: step, push a block, or pull the block you are grabbing |
-| `1 2 3` or the mouse wheel | set the delay between ticks slow (10 s), normal (default: 200 ms), fast (50 ms); the mouse wheel goes one speed at a time |
+| `1 2 3` or the mouse wheel | set the delay between ticks: slow (10 s), normal (default: 200 ms), fast (50 ms); the mouse wheel goes one speed at a time |
 | `F` | bring the next tick forward, but no sooner than 50 ms after the last one (if held, it runs at the fast speed) |
 | `C` | centre the view on the player |
 | `Esc` | open the menu and freeze the world |
@@ -59,23 +59,20 @@ The game treats `world.eskw` as the default world file and will load it automati
 > you can force any world to be loaded on start by passing its path to the executable:
 > `esk_base your_world.eskw`
 
-Every world has a name matching its filename (to rename a world simply rename the file), there are also other settings:
+Every world has a name matching its filename (to rename a world, simply rename the file); there are also other settings:
 - **mode**:  freeplay, creative or survival (see below)
-- **size**:  how many tiles the world holds, always a square: small (1024 x 1024), normal
-  (65536 x 65536, the default) or large (2^32 x 2^32)
+- **size**:  how many tiles the world holds, always a square: small (1024 x 1024), normal (65536 x 65536, the default) or large (2^32 x 2^32)
 - **background**:  empty, or filled with matter
 - **border**: on places a square wall of border tiles around the world
 
-The surface of worlds is a torus, it wraps around horizontally and vertically. If anything consistently moves in one direction it will eventually return to its starting location unless the border is enabled.
+The surface of worlds is a torus: it wraps around horizontally and vertically. If anything consistently moves in one direction it will eventually return to its starting location unless the border is enabled.
 
 The state of any world can be exported in text notation, and can be loaded back into ESK.
 The format follows these rules:
 - every line is one row of the world, shorter rows are filled with empty cells
 - spaces and tabs are ignored, so rows can be aligned
-- the only other allowed symbols are: `. @ M N P G W F B S C` (following tile notation);
-  borders cannot be written
-- the world may contain at most one `@` symbol (without one, the player starts just above
-  the top left tile)
+- the only other allowed symbols are: `. @ M N P G W F B S C` (following tile notation); borders cannot be written
+- the world may contain at most one `@` symbol (without one, the player starts just above the top left tile)
 
 > a loaded `*.txt` file is never written to: saving creates a new `.eskw` world beside it
 > the mode is forced into creative (see below), in a normal world without a border
@@ -84,17 +81,16 @@ The format follows these rules:
 # Game modes and score
 
 ## Freeplay
-Every ` S ` (score block) destroyed, by you directly or by the world gives 1000 (or 1k) score. Every matter block a generator makes costs score, the exact cost grows with the count of blocks in the world: 1 up to 50 blocks, 2 from 51, 3 from 101 and so on. All the matter of one tick is paid together, or none of it is made. **The score starts at 1000**, and the goal is reaching 1000k (or 1M) score.
+Every ` S ` (score block) destroyed, by you directly or by the world, gives 1000 (or 1k) score. Every matter block a generator makes costs score, the exact cost grows with the count of blocks in the world: 1 up to 50 blocks, 2 from 51, 3 from 101 and so on. All the matter of one tick is paid together, or none of it is made. **The score starts at 1000**, and the goal is reaching 1000k (or 1M) score.
 > where room is short (the status line, upgrades), large numbers are shortened with the above
 > units, so for example 10000 shows as 10.00k
 
 ## Survival
-Like freeplay but every step that actually changes your position costs 1 score. Reaching a score of 0 loses the world, you cannot continue playing and you cannot save.
+Like freeplay but every step that actually changes your position costs 1 score. Reaching a score of 0 loses the world: you cannot continue playing and you cannot save.
 > but you can still rewind a lost world (see section **Rewinding and proofs** below).
 
 ## Creative
-Score cannot be gained or spent, its per tick gain is still measured but a sum is not kept. Additionally, a generator **you** pull directly away from any block leaves a copy of that block,
-the way it leaves matter when pulled away from matter.
+Score cannot be gained or spent, its per tick gain is still measured but a sum is not kept. Additionally, a generator **you** pull directly away from any block leaves a copy of that block, the way it leaves matter when pulled away from matter.
 > generators in machines (without player interaction) run as in freeplay, except that without a
 > score they never run short
 
@@ -111,7 +107,7 @@ the way it leaves matter when pulled away from matter.
 
 Every world internally keeps its **proof**. It holds the world's starting configuration and everything that happened in it from there in chronological order. This information can be used to reconstruct any point in the past from the start of the world to the present.
 
-Pressing `Space` in the game stops the world and enters rewinding, simply put you can undo your actions together with everything else that happened in the world.
+Pressing `Space` in the game stops the world and enters rewinding: simply put, you can undo your actions together with everything else that happened in the world.
 
 | key | action |
 |---|---|
@@ -126,13 +122,13 @@ Playing on from a past state starts a new branch, and the world you rewound from
 > only two branches are kept: the one you play and the one you rewound from; saving writes
 > the one you play into the `.eskw` file (it asks first if that drops 500 or more saved steps)
 
-Proofs can be exported from the menu (using **export proof**), and are saved as `*eskp` files. ESK treats them as read-only, they can be used in two different modes.
+Proofs can be exported from the menu (using **export proof**), and are saved beside the world as `*.eskp` files of the same name (an existing file is never overwritten). ESK treats them as read-only; they can be used in two different modes.
 
 ### Visual replay
-Running `esk-base your.proof.eskp` shows the rewind menu (view-only), it is impossible to return to the world. Pressing `Space` or `Esc` will exit ESK instead of returning to the game.
+Running `esk_base your.proof.eskp` shows the rewind menu (view-only); it is impossible to return to the world. Pressing `Space` or `Esc` will exit ESK instead of returning to the game.
 
 ### Automatic verification
-For simple facts like amount for score obtained, a proof may be verified automatically without any visual interface.
+For simple facts like the amount of score obtained, a proof may be verified automatically without any visual interface.
 
-- `esk-base --verify your.proof.eskp` replays the entire proof and displays its final score count (or it prints an error if the replay did not succeed). 
-- `esk-base --verify-full your.proof.eskp` also adds other useful information on top gained score (rule versions, word settings, upgrades, block counts, and more).
+- `esk_base --verify your.proof.eskp` replays the entire proof and displays its final score count (or it prints an error if the replay did not succeed).
+- `esk_base --verify-full your.proof.eskp` also adds other useful information on top of the score (rule versions, world settings, upgrades, block counts, and more).
