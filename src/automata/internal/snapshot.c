@@ -6,13 +6,31 @@
 
 #include <stdlib.h>
 
-// version 1 writes tile values as the enum numbers them (FORMAT.md); a change needs a new version
-static_assert(T_EMPTY == 0 && T_POS == 1 && T_NEG == 2 && T_MATTER == 3 && T_FUSION == 4 && T_WARP == 5);
-static_assert(T_BOND == 6 && T_GEN == 7 && T_SCORE == 8 && T_CORR == 9 && T_BORDER == 10 && T_PLAYER == 11);
-static_assert(T_COUNT <= 16);   // two tiles per byte
-
 // the newest format version, the one encoding writes
 constexpr uint8_t VERSION = 1;
+
+/*
+    The tile values of the format (FORMAT.md, version 1): the tile each value stands for, by
+    value. They are the format's own numbers, fixed for good, and not the enum's: the enum may
+    be reordered without touching a single file, as long as this table is kept. A new tile
+    gets the next value, here and in FORMAT.md (with a new format version: older builds could
+    not read it).
+*/
+static const tile_t FORMAT_TILES[] = {
+    T_EMPTY, T_POS, T_NEG, T_MATTER, T_FUSION, T_WARP, T_BOND, T_GEN, T_SCORE, T_CORR, T_BORDER, T_PLAYER,
+};
+constexpr size_t FORMAT_TILE_COUNT = sizeof FORMAT_TILES / sizeof FORMAT_TILES[0];
+static_assert(FORMAT_TILE_COUNT == T_COUNT);    // every tile has a value (and each only one: see test_snapshot)
+static_assert(FORMAT_TILE_COUNT <= 16);         // two tiles per byte
+
+
+// the format's value of a tile
+static uint8_t format_value(tile_t tile)
+{
+    uint8_t value = 0;
+    while (value < FORMAT_TILE_COUNT && FORMAT_TILES[value] != tile) value++;
+    return value;
+}
 
 
 /*
@@ -103,12 +121,12 @@ static size_t stretch_length(const cell_t *cells, size_t count, size_t first)
 }
 
 
-// writes a stretch's tiles, two per byte, the first in the low four bits
+// writes a stretch's tiles as the format's values, two per byte, the first in the low four bits
 static void put_tiles(output_t *out, const cell_t *cells, size_t length)
 {
     for (size_t i = 0; i < length; i += 2) {
-        uint8_t high = i + 1 < length ? (uint8_t)cells[i + 1].tile : 0;
-        put_byte(out, (uint8_t)(cells[i].tile | high << 4));
+        uint8_t high = i + 1 < length ? format_value(cells[i + 1].tile) : 0;
+        put_byte(out, (uint8_t)(format_value(cells[i].tile) | high << 4));
     }
 }
 
@@ -160,7 +178,7 @@ bool snapshot_encode(const automata_t *a, uint8_t **out, size_t *len)
     output_t o = { 0 };
     put_byte(&o, VERSION);
     put_byte(&o, setup->side_bits);
-    put_byte(&o, setup->background);
+    put_byte(&o, format_value(setup->background));
     put_varint(&o, setup->border);
     put_varint(&o, setup->origin.x);
     put_varint(&o, setup->origin.y);
@@ -238,15 +256,18 @@ static uint64_t get_bounded(input_t *in, uint64_t max)
 
 
 /*
-    One listed cell: its tile must be a real tile that differs from the background, and the
-    cell must lie outside the border band (the band is not part of what a snapshot lists).
+    One listed cell, by its format value: it must stand for a tile, one that differs from the
+    background, and the cell must lie outside the border band (the band is not part of what a
+    snapshot lists).
 */
-static bool put_cell(automata_t *a, coord_t x, coord_t y, uint8_t tile)
+static bool put_cell(automata_t *a, coord_t x, coord_t y, uint8_t value)
 {
     world_t *world = &a->world;
     pos_t pos = { x, y };
-    if (tile >= T_COUNT || tile == world->setup.background || world_in_band(world, pos)) return false;
-    return world_set(world, pos, (tile_t)tile);
+    if (value >= FORMAT_TILE_COUNT) return false;
+    tile_t tile = FORMAT_TILES[value];
+    if (tile == world->setup.background || world_in_band(world, pos)) return false;
+    return world_set(world, pos, tile);
 }
 
 
@@ -319,7 +340,8 @@ automata_t *snapshot_decode(const uint8_t *bytes, size_t len)
 
     setup_t setup = { 0 };
     setup.side_bits = get_byte(&in);
-    setup.background = (tile_t)get_byte(&in);
+    uint8_t background = get_byte(&in);
+    setup.background = background < FORMAT_TILE_COUNT ? FORMAT_TILES[background] : T_COUNT;    // T_COUNT: refused below
     setup.border = (coord_t)get_bounded(&in, UINT32_MAX);
     setup.origin.x = (coord_t)get_bounded(&in, UINT32_MAX);
     setup.origin.y = (coord_t)get_bounded(&in, UINT32_MAX);

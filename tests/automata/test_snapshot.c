@@ -110,6 +110,30 @@ static void test_background_and_grab(void)
 }
 
 
+/*
+    The tile values are the format's own, whatever the enum's order: every tile that can be
+    listed is written as FORMAT.md numbers it, and read back as the same tile.
+*/
+static void test_tile_values(void)
+{
+    automata_t *a = create(PLAIN, "@PNMFWBGSC");
+    static const uint8_t values[] = {
+        0x01, 0x10, 0x00, 0x00, 0x05, 0x07, 0x00, 0x01, 0x07, 0x01, 0x05, 0x0A,
+        0x1B, 0x32, 0x54, 0x76, 0x98,                       // @ P | N M | F W | B G | S C, two per byte, low first
+    };
+    check(encodes_to(a, values, sizeof values), "every tile by the format's values");
+    uint8_t *bytes = nullptr;
+    size_t len = 0;
+    automata_t *back = automata_encode(a, &bytes, &len) ? automata_decode(bytes, len, CACHE_OFF) : nullptr;
+    bool same = back != nullptr && automata_hash(back) == automata_hash(a);
+    for (tile_t t = T_EMPTY + 1; t < T_COUNT && same; t++) same = automata_count(back, t) == automata_count(a, t);
+    check(same, "and each read back as the same tile");
+    free(bytes);
+    automata_free(back);
+    automata_free(a);
+}
+
+
 static void test_canonical(void)
 {
     // the same world reached two ways: by a tick, and created as it is after that tick
@@ -207,6 +231,7 @@ int main(void)
 {
     test_layout();
     test_background_and_grab();
+    test_tile_values();
     test_canonical();
     test_decode();
     test_refused();

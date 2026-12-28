@@ -13,15 +13,20 @@ typedef uint32_t coord_t;
 
 typedef struct { coord_t x, y; } pos_t;
 
+/**
+    The tiles, ordered by what they cost to make out of matter, the cheapest first; empty comes
+    first and the player last, as in any automata of this project. Nothing may depend on these
+    numbers outside a build: files keep tiles by their own fixed values (FORMAT.md).
+*/
 typedef enum tile : uint8_t {
     T_EMPTY,
-    T_POS,      ///< P  positive force
-    T_NEG,      ///< N  negative force
     T_MATTER,   ///< M  matter
-    T_FUSION,   ///< F  fusion
+    T_NEG,      ///< N  negative force
+    T_POS,      ///< P  positive force
+    T_GEN,      ///< G  generator
     T_WARP,     ///< W  warp
     T_BOND,     ///< B  bonding
-    T_GEN,      ///< G  generator
+    T_FUSION,   ///< F  fusion
     T_SCORE,    ///< S  score
     T_CORR,     ///< C  corrosion
     T_BORDER,   ///< #  border
