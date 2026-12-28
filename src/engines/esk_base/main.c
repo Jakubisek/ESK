@@ -43,7 +43,7 @@
 
     Ctrl+C saves the world and quits, as "save and quit" in the menu does: rewinding can undo
     anything, so nothing is ever quit without saving by accident (interrupt()). A world with
-    nothing to save (none, a proof, a lost or broken one) quits at once. Closing the terminal
+    nothing to save (none, a proof, a broken one) quits at once. Closing the terminal
     window, or ending the game from outside, saves it the same way, without asking anything
     (see catch_end_signals()).
 
@@ -284,10 +284,6 @@ static bool save_for(session_t *s, menu_action_t after)
         tell(s, "not saved: the world could not be calculated (quit, and load it again)");
         return false;
     }
-    if (game_lost(&s->game)) {
-        tell(s, "a lost world is not saved (its file keeps the last save)");
-        return false;
-    }
     if (s->saved_steps - s->shared >= TRUNCATE_WARN_STEPS && !s->truncate_ok) {
         ask_truncate(s, after);
         return false;
@@ -342,14 +338,16 @@ static void ask_text_world(session_t *s, menu_action_t leaving)
 
 /*
     Before leaving the world (for another one, or quitting): saves it. A world that could not
-    be calculated, or a lost one, is not saved, and is left as it is (its file keeps the last
-    save). A text world with changes asks first (ask_text_world()), and its answer comes back
+    be calculated is not saved, and is left as it is (its file keeps the last save). A lost
+    world is saved like any other: its proof can rewind out of it, once it is loaded again
+    too, so it is no dead end worth keeping out of the file (as it was in the prototype,
+    which had no rewinding). A text world with changes asks first (ask_text_world()), and its answer comes back
     here as discard_ok or save_as_ok; one that has not taken a step yet is left as it is (the
     world ticks on its own, so that is only right after loading it).
 */
 static bool save_before_leaving(session_t *s, menu_action_t leaving)
 {
-    if (s->broken || game_lost(&s->game)) return true;
+    if (s->broken) return true;
     if (s->text_world && s->discard_ok) {
         s->discard_ok = false;
         return true;
@@ -858,8 +856,8 @@ static const confirm_t LOST_CONFIRM = {
     .title = "Lost",
     .question = "the score reached 0: the world is lost",
     .yes = "rewind the world",
-    .details = "A lost world takes no more steps, and it is not saved: its file keeps the last save. Rewind it and play "
-               "on from before, or load or start another world from the menu.",
+    .details = "A lost world takes no more steps. Rewind it and play on from before, now or after loading it again "
+               "(it is saved as it is, with all that led here), or load or start another world from the menu.",
     .no = "look at it",
     .action = ACTION_REWIND,
 };
