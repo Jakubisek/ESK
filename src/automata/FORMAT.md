@@ -12,7 +12,8 @@ newer version exists, so that converters (in `tools/`) can always read old snaps
 
 The same as version 1 in everything (its numbers, layout and refusals) but two things: the
 version byte is 2, and the tiles have new values, in the order of what they cost to make out
-of matter. So the background byte of a matter world is 1. Version 1 snapshots are still read.
+of matter. So the background byte of a matter world is 1. Only this version is read: a
+version 1 snapshot is refused (no converter is written yet; `tools/` is where one would go).
 
 ### Tiles
 

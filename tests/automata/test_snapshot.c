@@ -122,8 +122,8 @@ static automata_t *decode(const uint8_t *bytes, size_t len)
 
 /*
     The tile values are the format's own, whatever the enum's order: every tile that can be
-    listed is written as FORMAT.md numbers it (version 2), and read back as the same tile; a
-    version 1 snapshot of the same world, with its own values, reads as the same world too.
+    listed is written as FORMAT.md numbers it (version 2), and read back as the same tile. A
+    version 1 snapshot of the same world is refused: converting old versions is for tools/.
 */
 static void test_tile_values(void)
 {
@@ -141,7 +141,7 @@ static void test_tile_values(void)
     check(same, "and each read back as the same tile");
     automata_free(back);
     back = decode(BYTES(0x01, 0x10, 0x00, 0x00, 0x05, 0x07, 0x00, 0x01, 0x07, 0x01, 0x05, 0x0A, 0x1B, 0x32, 0x54, 0x76, 0x98));
-    check(back != nullptr && automata_hash(back) == automata_hash(a), "the same world in version 1, by its own values");
+    check(back == nullptr, "the same world in version 1 is refused");
     free(bytes);
     automata_free(back);
     automata_free(a);
@@ -193,10 +193,6 @@ static void test_decode(void)
           "the example of FORMAT.md decodes to its world");
     automata_free(a);
 
-    a = decode(BYTES(0x01, 0x10, 0x03, 0x00, 0x05, 0x07, 0x00, 0x01, 0x07, 0x01, 0x05, 0x02, 0x0B));
-    check(a != nullptr && automata_setup(a).background == T_MATTER && automata_get(a, (pos_t){ 6, 7 }) == T_EMPTY,
-          "version 1, with its own value for a matter background");
-    automata_free(a);
 
     a = decode(BYTES(0x02, 0x10, 0x00, 0x00, 0x05, 0x07, 0x04, 0x06, 0x07, 0x01, 0x07, 0x01, 0x05, 0x03, 0x1B, 0x01));
     pos_t at = { 0 };

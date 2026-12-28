@@ -368,7 +368,9 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
     game->checkpoint = malloc(world.len + 1);
     if (check == nullptr || game->automata == nullptr || game->start == nullptr || game->checkpoint == nullptr) {
         bool refused = check == nullptr || game->automata == nullptr;
+        bool older = start_len > 0 && start[0] != AUTOMATA_SNAPSHOT_VERSION;     // a snapshot's first byte is its version
         game_free(game);
+        if (older) return "a world file of another version (its world format is no longer read)";
         return refused ? "the world file is damaged" : "not enough memory to load the world";
     }
     memcpy(game->start, start, (size_t)start_len);
