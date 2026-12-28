@@ -171,7 +171,7 @@ typedef struct {
     size_t line_count;
     const window_t *windows;        ///< the windows, over the world
     size_t window_count;
-    bool labels;                    ///< the label view: every tile's letter, and the held tile marked
+    bool labels;                    ///< the label view: every tile's letter, the held tile in the player's colours
     bool grabbing;                  ///< the player holds a tile
     pos_t grab;                     ///< where, if it does
     const menu_view_t *menu;        ///< a menu over everything, or nullptr

@@ -238,7 +238,9 @@ static void follow(const frame_t *frame, int rows, int cols)
 
 /*
     A tile as a cell of the world: a solid block of its colour, or in the label view its letter
-    on its colour (the tile the player holds with its colours swapped).
+    on its colour. The tile the player holds is drawn in the player's own colours, black on
+    white: it reads as joined to the player, and its letter is as readable on every tile (a
+    tile's colours swapped would put some letters on black and some on white).
 */
 static void draw_cell(int y, int x, tile_t t, bool labels, bool held)
 {
@@ -248,7 +250,7 @@ static void draw_cell(int y, int x, tile_t t, bool labels, bool held)
         attroff(COLOR_PAIR(PAIR_TILE + t));
         return;
     }
-    attr_t a = COLOR_PAIR(PAIR_LABEL + t) | A_BOLD | (held ? A_REVERSE : 0);
+    attr_t a = COLOR_PAIR(PAIR_LABEL + (held ? T_PLAYER : t)) | A_BOLD;
     char cell[3] = { tile_letter(t), ' ', '\0' };
     attron(a);
     mvaddstr(y, x, cell);

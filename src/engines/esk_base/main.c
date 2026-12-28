@@ -24,8 +24,8 @@
     Keys: w a s d or the arrows move (step, push, pull), f fast-forward, 1 2 3 the speed (slow,
     normal, fast; also the mouse wheel), Tab cycles the status lines (the game line, the game
     line with statistics, none), L cycles the legend (recipes, blocks, both, none; PgUp and
-    PgDn scroll it), i switches the label view (every tile's letter, the held tile marked),
-    c centres the view, Esc opens the menu (the world stands still while it is open, see
+    PgDn scroll it), i switches the label view (every tile's letter, the held tile in the
+    player's colours), c centres the view, Esc opens the menu (the world stands still while it is open, see
     menu.h), Space rewinds (see below), Ctrl+R jumps to the end of the proof rewound from,
     Ctrl+S saves, Ctrl+C saves and quits (see below).
 
