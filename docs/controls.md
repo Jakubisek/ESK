@@ -69,7 +69,7 @@ The surface of worlds is a torus: it wraps around horizontally and vertically. I
 
 The state of any world can be exported in text notation, and can be loaded back into ESK.
 The format follows these rules:
-- every line is one row of the world, shorter rows are filled with empty cells
+- every line is one row of the world, shorter rows are filled with empty cells; a `/` also ends a row, so a small world fits on one line (`P.N/M@` is two rows)
 - spaces and tabs are ignored, so rows can be aligned
 - the only other allowed symbols are: `. @ M N P G W F B S C` (following tile notation); borders cannot be written
 - the world may contain at most one `@` symbol (without one, the player starts just above the top left tile)
@@ -86,8 +86,8 @@ Every ` S ` (score block) destroyed, by you directly or by the world, gives 1000
 > units, so for example 10000 shows as 10.00k
 
 ## Survival
-Like freeplay but every step that actually changes your position costs 1 score. Reaching a score of 0 loses the world: you cannot continue playing and you cannot save.
-> but you can still rewind a lost world (see section **Rewinding and proofs** below).
+Like freeplay but every step that actually changes your position costs 1 score. Reaching a score of 0 loses the world: you cannot continue playing, but it is still saved as it is.
+> you can rewind a lost world and play on from before, even after loading it again (see section **Rewinding and proofs** below).
 
 ## Creative
 Score cannot be gained or spent, its per tick gain is still measured but a sum is not kept. Additionally, a generator **you** pull directly away from any block leaves a copy of that block, the way it leaves matter when pulled away from matter.
