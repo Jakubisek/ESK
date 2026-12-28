@@ -155,9 +155,15 @@ typedef struct {
 
 /**
     Reads a rectangle of tiles, row by row, as automata_read_rect() does (which fits as it is,
-    with the automata as the source).
+    with the automata as the source). A cell may also be read as TILE_HIDDEN.
 */
 typedef void (*read_tiles_t)(const void *source, pos_t corner, size_t w, size_t h, tile_t *out);
+
+/**
+    A cell the engine does not show (the far side of a closed world, say): drawn black, and to
+    the border's outline it counts as border, the edge of what is shown, so no line faces it.
+*/
+constexpr tile_t TILE_HIDDEN = T_COUNT;
 
 /**
     What one frame shows.

@@ -914,9 +914,41 @@ static void slot(session_t *s)
 }
 
 
+// whether a coordinate, unwrapped (see read_world()), is in the world or its border band
+static bool within_band(int64_t u, int64_t side, int64_t border)
+{
+    return u >= -border && u < side + border;
+}
+
+
+/*
+    The world as the screen shows it. A world without a border shows everything, wrapping as it
+    wraps. A world with one is a world the player chose to close, and across its border band
+    lies only the world's opposite edge, which nothing can reach: that is hidden (TILE_HIDDEN,
+    so the band shows one line, on the player's side). A cell is judged by where it lies seen
+    from the player: its coordinates unwrapped around the player's (the corner is always up and
+    to the left of the player, less than the screen away), it is shown while it lies in the
+    world or in the band (the band straddles the seam: its cells on both sides are shown).
+    TODO: exact while the screen is smaller than the world (every world the menu makes, the
+    smallest 1024 cells across); in a smaller one, part of it may be hidden or shown twice.
+*/
 static void read_world(const void *source, pos_t corner, size_t w, size_t h, tile_t *out)
 {
-    automata_read_rect(source, corner, w, h, out);
+    const automata_t *a = source;
+    automata_read_rect(a, corner, w, h, out);
+    setup_t setup = automata_setup(a);
+    if (setup.border == 0) return;
+    int64_t side = (int64_t)1 << setup.side_bits, border = setup.border;
+    coord_t mask = (coord_t)(side - 1);
+    pos_t p = automata_player(a);
+    int64_t left = (int64_t)p.x - (int64_t)((coord_t)(p.x - corner.x) & mask);
+    int64_t top = (int64_t)p.y - (int64_t)((coord_t)(p.y - corner.y) & mask);
+    for (size_t y = 0; y < h; y++) {
+        bool row_shown = within_band(top + (int64_t)y, side, border);
+        for (size_t x = 0; x < w; x++) {
+            if (!row_shown || !within_band(left + (int64_t)x, side, border)) out[y * w + x] = TILE_HIDDEN;
+        }
+    }
 }
 
 

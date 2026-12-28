@@ -26,7 +26,7 @@ static const short PALETTE[T_COUNT] = {
     [T_GEN]    = 93,    // magenta
     [T_SCORE]  = 226,   // yellow
     [T_CORR]   = 205,   // pink
-    [T_BORDER] = 16,    // the edge of the world looks empty
+    [T_BORDER] = 16,    // no colour of its own: outlined with lines instead (draw_border())
     [T_PLAYER] = 231,   // white
 };
 
@@ -238,9 +238,10 @@ static void follow(const frame_t *frame, int rows, int cols)
 
 /*
     A tile as a cell of the world: a solid block of its colour, or in the label view its letter
-    on its colour. The tile the player holds is drawn in the player's own colours, black on
-    white: it reads as joined to the player, and its letter is as readable on every tile (a
-    tile's colours swapped would put some letters on black and some on white).
+    on its colour (outside the label view, the border is drawn by draw_border()). The tile the
+    player holds is drawn in the player's own colours, black on white: it reads as joined to
+    the player, and its letter is as readable on every tile (a tile's colours swapped would put
+    some letters on black and some on white).
 */
 static void draw_cell(int y, int x, tile_t t, bool labels, bool held)
 {
@@ -258,17 +259,102 @@ static void draw_cell(int y, int x, tile_t t, bool labels, bool held)
 }
 
 
+// the directions a line leaves a character in, to pick its line-drawing character
+enum { LINE_UP = 1, LINE_DOWN = 2, LINE_LEFT = 4, LINE_RIGHT = 8 };
+
+static chtype line_char(unsigned lines)
+{
+    switch (lines) {
+        case 0: return ' ';
+        case LINE_RIGHT | LINE_DOWN: return ACS_ULCORNER;
+        case LINE_LEFT | LINE_DOWN: return ACS_URCORNER;
+        case LINE_RIGHT | LINE_UP: return ACS_LLCORNER;
+        case LINE_LEFT | LINE_UP: return ACS_LRCORNER;
+        case LINE_LEFT | LINE_RIGHT | LINE_DOWN: return ACS_TTEE;
+        case LINE_LEFT | LINE_RIGHT | LINE_UP: return ACS_BTEE;
+        case LINE_UP | LINE_DOWN | LINE_RIGHT: return ACS_LTEE;
+        case LINE_UP | LINE_DOWN | LINE_LEFT: return ACS_RTEE;
+        case LINE_UP | LINE_DOWN | LINE_LEFT | LINE_RIGHT: return ACS_PLUS;
+        default: return lines & (LINE_UP | LINE_DOWN) ? ACS_VLINE : ACS_HLINE;     // a straight line, or one end of one
+    }
+}
+
+
+/*
+    A border cell, outside the label view. The border is no tile the player plays with, so it
+    has no colour: like the menus' frames, it is outlined with dim lines along its edges with
+    the rest of the world, and left black inside. Each cell decides its two characters from its
+    eight neighbours alone (`open`: which of them are not border), so a border of any shape is
+    outlined, its corners, the corners on its inside and the world's seam included (a hidden
+    cell counts as border: the outline only faces what is shown):
+    - an open side above or below runs a line through the cell's middle row, an open side to
+      the left down its left character, one to the right down its right character (so the
+      line lies half a character inside the border, where a line-drawing character can draw it);
+    - two of those meeting make a corner (an open side above and one to the left: the left
+      character turns from the line along the top down into the one along the left);
+    - an open diagonal neighbour whose two sides are border is an inside corner: the lines of
+      the two cells beside it meet here, in the character on its side (an open neighbour down
+      and to the right: the right character turns from the line coming from the right down
+      into the one going down).
+    A border one cell thick has its line through the middle once across, but twice up and down
+    (both characters); tiles never need it so thin anyway.
+*/
+enum { OPEN_N = 1, OPEN_S = 2, OPEN_W = 4, OPEN_E = 8, OPEN_NW = 16, OPEN_NE = 32, OPEN_SW = 64, OPEN_SE = 128 };
+
+static void draw_border(int y, int x, unsigned open)
+{
+    unsigned left = 0, right = 0;
+    bool across = open & (OPEN_N | OPEN_S);
+    if (across) {
+        left |= LINE_RIGHT | (open & OPEN_W ? 0 : LINE_LEFT);
+        right |= LINE_LEFT | (open & OPEN_E ? 0 : LINE_RIGHT);
+    }
+    if (open & OPEN_W) left |= !across ? LINE_UP | LINE_DOWN : (open & OPEN_N ? LINE_DOWN : 0) | (open & OPEN_S ? LINE_UP : 0);
+    if (open & OPEN_E) right |= !across ? LINE_UP | LINE_DOWN : (open & OPEN_N ? LINE_DOWN : 0) | (open & OPEN_S ? LINE_UP : 0);
+    if ((open & (OPEN_NW | OPEN_N | OPEN_W)) == OPEN_NW) left |= LINE_UP | LINE_LEFT;
+    if ((open & (OPEN_SW | OPEN_S | OPEN_W)) == OPEN_SW) left |= LINE_DOWN | LINE_LEFT;
+    if ((open & (OPEN_NE | OPEN_N | OPEN_E)) == OPEN_NE) right |= LINE_UP | LINE_RIGHT;
+    if ((open & (OPEN_SE | OPEN_S | OPEN_E)) == OPEN_SE) right |= LINE_DOWN | LINE_RIGHT;
+    if (left == 0 && right == 0) return;
+    attron(COLOR_PAIR(PAIR_DIM));
+    mvaddch(y, x, line_char(left));
+    addch(line_char(right));
+    attroff(COLOR_PAIR(PAIR_DIM));
+}
+
+
+// whether a neighbour closes a border cell's side (no line faces it): more border, or nothing shown
+static bool shut(tile_t t)
+{
+    return t == T_BORDER || t == TILE_HIDDEN;
+}
+
+
+/*
+    The world on the screen, one cell per two columns. The cells are read with a margin of one
+    all around, so the border cells at the screen's edge still see all their neighbours
+    (draw_border()).
+*/
 static void draw_world(const frame_t *frame, int rows, int cols)
 {
-    size_t count = (size_t)rows * (size_t)cols;
-    tile_t *tiles = malloc(count * sizeof *tiles);
+    size_t wide = (size_t)cols + 2, high = (size_t)rows + 2;
+    tile_t *tiles = malloc(wide * high * sizeof *tiles);
     if (tiles == nullptr) return;       // the frame stays black; the next one may have memory
     pos_t corner = { (coord_t)camera.x, (coord_t)camera.y };
-    frame->read(frame->source, corner, (size_t)cols, (size_t)rows, tiles);
+    frame->read(frame->source, (pos_t){ corner.x - 1, corner.y - 1 }, wide, high, tiles);
     for (int y = 0; y < rows; y++) {
         for (int x = 0; x < cols; x++) {
-            tile_t t = tiles[(size_t)y * (size_t)cols + (size_t)x];
+            const tile_t *cell = &tiles[(size_t)(y + 1) * wide + (size_t)(x + 1)];
+            tile_t t = *cell;
             if (t == T_EMPTY || t >= T_COUNT) continue;
+            if (t == T_BORDER && !frame->labels) {
+                unsigned open = (shut(cell[-(ptrdiff_t)wide]) ? 0 : OPEN_N) | (shut(cell[wide]) ? 0 : OPEN_S)
+                                | (shut(cell[-1]) ? 0 : OPEN_W) | (shut(cell[1]) ? 0 : OPEN_E)
+                                | (shut(cell[-(ptrdiff_t)wide - 1]) ? 0 : OPEN_NW) | (shut(cell[-(ptrdiff_t)wide + 1]) ? 0 : OPEN_NE)
+                                | (shut(cell[wide - 1]) ? 0 : OPEN_SW) | (shut(cell[wide + 1]) ? 0 : OPEN_SE);
+                draw_border(y, 2 * x, open);
+                continue;
+            }
             bool held = false;
             if (frame->labels && frame->grabbing) {
                 // the cell's world position, wrapped as the world wraps
