@@ -1,6 +1,6 @@
 # ESK Basics
 
-This version of the rules does not cover every interaction: it is deliberately shortened, to help with understanding the core mechanics.
+This version of the [rules](rules.md) does not cover every interaction: it is deliberately shortened, to help with understanding the core mechanics.
 
 The world is a grid of cells, either empty or holding exactly one block. It is processed in **ticks**: in a tick every block decides what it wants from the world as it was, and then everything happens at once. Every interaction works the same regardless of orientation (rotation or mirroring), as long as the blocks that take part are the same.
 
@@ -9,7 +9,7 @@ The **neighbours** of a block are only the cells up, down, left and right of it,
 
 # The blocks
 
-Block properties (or tags) are always marked in *italics*; see the section **Block properties** below.
+Block properties (or tags) are always marked in *italics*; see [Block properties](#block-properties) below.
 
 | letter | block | what it does |
 |---|---|---|
@@ -17,7 +17,7 @@ Block properties (or tags) are always marked in *italics*; see the section **Blo
 | ` N ` | negative force | pushes away an ` N ` it touches, pulls a ` P ` across one empty cell |
 | ` P ` | positive force | pushes away a ` P ` it touches, pulls an ` N ` across one empty cell |
 | ` G ` | generator | creates new matter when it moves directly away from matter |
-| ` W ` | warp | compresses space for *warpable* blocks next to it (see section **Warp**) |
+| ` W ` | warp | compresses space for *warpable* blocks next to it (see [Warp](#warp)) |
 | ` B ` | bonding | sticks to any of its *bondable* neighbours, forming one solid body |
 | ` F ` | fusion | destroys the *fusible* block it is pushed into, may change the one behind |
 | ` S ` | score | gives score whenever fusion destroys or transforms it |
@@ -29,20 +29,20 @@ Block properties (or tags) are always marked in *italics*; see the section **Blo
 
 ## Block properties
 Properties are behaviours that several blocks share, and they shape how blocks interact. But a block is more than its properties: knowing all of them does not tell you everything about it.
-> all the properties of all blocks are shown in the legend view (press `L` twice in-game)
+> all the properties of all blocks are shown in the [legend view](controls.md#in-game-view) (press `L` twice in-game)
 
 | block property | what it does |
 |---|---|
 | *movable* | can be moved by force blocks, and grabbed and pulled by the player |
 | *bondable* | sticks to bonding blocks (but not to other *bondable* blocks) |
-| *fusible* | fusion can transform or destroy it (see section **Fusion**) |
-| *warpable* | the block is affected by warp blocks (see section **Warp**) |
+| *fusible* | fusion can transform or destroy it (see [Fusion](#fusion)) |
+| *warpable* | the block is affected by warp blocks (see [Warp](#warp)) |
 | *corrodible* | corrosion is able to spread to it (when next to each other) |
 | *active* | this block may act on its own and affect other blocks |
 > you can push even blocks that are not movable, but always only one at a time
 
 ## Forces
-Force blocks are the only blocks that move on their own. Two touching blocks of the same sign repel. Those with opposite signs attract: a ` P ` and an ` N ` with one empty cell between them pull together. Which block moves depends, among other things, on weight (see below).
+Force blocks are the only blocks that move on their own. Two touching blocks of the same sign repel. Those with opposite signs attract: a ` P ` and an ` N ` with one empty cell between them pull together. Which block moves depends, among other things, on weight (see [Weight](#weight)).
 > note that attraction stops applying force immediately after the blocks pull together
 
 The player can overpower force blocks when moving, so you can push two force blocks of the same sign together. But that only lasts until the world steps one tick forward: then a force block can move you too.
@@ -88,7 +88,7 @@ You grab a block if you attempt to push it and that push fails; in this scenario
 
 A fusion block never pushes what it can destroy. When it is moved into a block, that block is destroyed, and the block behind it may turn into something new by a **recipe**, for example two matter make a negative force block:
 ` @ F M M ` -> move right -> ` . @ F N `
-> the full list of all recipes can be viewed in-game by pressing `L`
+> the full list of all recipes can be viewed in the [legend](controls.md#in-game-view) (press `L` in-game)
 
 
 # Bonded structures
@@ -113,7 +113,7 @@ At the end of every tick, every *corrodible* block next to corrosion ` C ` turns
 # Warp
 
 > this section skips a lot of complex interactions of ` W ` with other blocks
-> check the rules if you want to learn the details
+> check the [rules](rules.md) if you want to learn the details
 
 The empty cells next to a warp block are **warp space**: for a moving *warpable* block it is as if they did not exist, so it crosses a whole corridor of them in one step. Blocks that are not *warpable* ignore warp space completely and move through it cell by cell. Since the player tile ` @ ` is *warpable*, you can use long lines of warp blocks to cover long distances instantly.
 > a *warpable* block is never pushed onto warp space: it jumps over it
