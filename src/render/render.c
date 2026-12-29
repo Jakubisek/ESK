@@ -800,13 +800,13 @@ static void draw_menu(const menu_view_t *m, int screen_rows, int screen_cols)
         return;
     }
     int width = m->width < screen_cols - 2 ? m->width : screen_cols - 2, inner = width - 4, room = screen_rows - 8;
-    size_t top = m->top != nullptr ? *m->top : 0;
+    size_t top = m->top != nullptr ? *m->top : 0, total = 0;
     int shown;
     layout_t l = { .width = inner, .marked = m->link, .jump_line = m->jump ? m->jump_line : SIZE_MAX };
     if (m->count > 0) {
         shown = menu_rows_shown(m, &top, room, inner);
     } else {
-        size_t total = lay_out(&l, &(window_t){ .lines = m->lines, .line_count = m->line_count });
+        total = lay_out(&l, &(window_t){ .lines = m->lines, .line_count = m->line_count });
         shown = total < (size_t)room ? (int)total : room;
         if (m->jump && m->jump_line < m->line_count) top = l.jump_row;
         if (top + (size_t)shown > total) top = total > (size_t)shown ? total - (size_t)shown : 0;
@@ -816,11 +816,16 @@ static void draw_menu(const menu_view_t *m, int screen_rows, int screen_cols)
 
     int height = shown + 6, x = (screen_cols - width) / 2, y = (screen_rows - height) / 2;
     draw_box(y, x, height, width, m->title);
-    if (m->subtitle != nullptr) {
-        attron(COLOR_PAIR(PAIR_DIM));
-        mvaddnstr(y + 1, x + 2, m->subtitle, inner);
-        attroff(COLOR_PAIR(PAIR_DIM));
+    // where in a long text the box is: its first and last row shown, of all, at the right of the subtitle's row
+    char position[48] = "";
+    if (m->position && m->count == 0 && total > (size_t)shown) {
+        snprintf(position, sizeof position, "%zu-%zu/%zu", top + 1, top + (size_t)shown, total);
     }
+    int position_len = (int)strlen(position);
+    attron(COLOR_PAIR(PAIR_DIM));
+    if (m->subtitle != nullptr) mvaddnstr(y + 1, x + 2, m->subtitle, position_len > 0 ? inner - position_len - 1 : inner);
+    if (position_len > 0 && position_len < inner) mvaddstr(y + 1, x + 2 + inner - position_len, position);
+    attroff(COLOR_PAIR(PAIR_DIM));
     if (m->count > 0) {
         int row_y = y + 3, limit = y + 3 + shown;
         for (size_t r = top; r < m->count && row_y < limit; r++) {

@@ -600,6 +600,7 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             view->jump = menu->help_jump;
             view->jump_line = menu->help_jump_line;
             view->links = &menu->help_links;
+            view->position = true;
             menu->help_jump = false;        // once, in this frame
             keys = md->link_count > 0 ? "left/right: part   up/down, PgUp/PgDn: scroll   tab: links   enter: follow   backspace: back"
                                       : "left/right: the part   up/down, PgUp/PgDn, Home/End: scroll   esc: back";

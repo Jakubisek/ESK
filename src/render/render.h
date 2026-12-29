@@ -171,6 +171,7 @@ typedef struct {
     bool jump;                      ///< scroll so `jump_line` is the first row shown
     size_t jump_line;               ///< a line of the text (see `jump`)
     menu_links_t *links;            ///< receives the links that show, or nullptr
+    bool position;                  ///< text longer than the box tells which of its rows show ("12-35/456"), right of the subtitle
 } menu_view_t;
 
 /**
