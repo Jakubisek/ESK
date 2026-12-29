@@ -53,7 +53,7 @@ TAGS = {
     "S": {"inert", "heavy", "immovable", "static"},
     "C": {"light", "inert", "active"},
     "@": {"indestructible", "inert", "active"},
-    "#": {"indestructible", "inert", "heavy", "immovable", "static"},
+    "#": {"indestructible", "inert", "immovable", "static"},     # weightless: it never moves, nor is it a victim
 }
 
 
