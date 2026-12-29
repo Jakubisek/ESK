@@ -62,7 +62,7 @@ For repulsion (of a single pair of force blocks), if both sides weigh the same, 
 
 | start | end | explanation |
 |---|---|---|
-| ` . P P . `   -> |  ` P . . P ` | their weight is the same, both move |
+| ` . P P . ` -> | ` P . . P ` | their weight is the same, both move |
 | ` . . P P M ` -> | ` . P . P M ` | the right side weighs more, so it stays |
 | ` . M P P F ` -> | ` M P . P F ` | the right side still weighs more, since ` M ` is *light* |
 > a single *heavy* block weighs more than **any number** of *light* blocks
@@ -102,7 +102,7 @@ A bonding block ` B ` sticks to every *bondable* block next to it. The joined bl
 ```
 > it keeps moving right; with ` N ` and ` P ` swapped, it moves left
 
-The players push and pull ignore bonds, so you can separate blocks as if they were never bonded.
+The player's push and pull ignore bonds, so you can separate blocks as if they were never bonded.
 
 
 # Corrosion
@@ -115,11 +115,11 @@ At the end of every tick, every *corrodible* block next to corrosion ` C ` turns
 > this section skips a lot of complex interactions of ` W ` with other blocks
 > check the [rules](rules.md) if you want to learn the details
 
-The empty cells next to a warp block are **warp space**: for a moving *warpable* block it is as if they did not exist, so it crosses a whole corridor of them in one step. Blocks that are not *warpable* ignore warp space completely and move through it cell by cell. Since the player tile ` @ ` is *warpable*, you can use long lines of warp blocks to cover long distances instantly.
+The empty cells next to a warp block are **warp space**: for a moving *warpable* block it is as if they did not exist, so it crosses a whole corridor of them in one step. Blocks that are not *warpable* ignore warp space completely and move through it cell by cell. Since the player ` @ ` is *warpable*, you can use long lines of warp blocks to cover long distances instantly.
 > a *warpable* block is never pushed onto warp space: it jumps over it
 
 A few tips for working with warp blocks:
-- to get a *warpable* next to a ` W ` (for fusion, say), push ` W ` instead of the other block
-- you can also pull any block next to ` W ` regardless if it is *warpable* or not 
+- to get a *warpable* block next to a ` W ` (for fusion, say), push the ` W ` instead of the other block
+- you can also pull any block next to a ` W `, whether it is *warpable* or not
 
-Warp space can also tear apart bonds, in fact it is the only non-destructive way how to separate a body (without player involvement).
+Warp space can also tear bonds apart; in fact, it is the only non-destructive way to separate a body (without the player).
