@@ -81,7 +81,7 @@ The format follows these rules:
 # Game modes and score
 
 ## Freeplay
-Every ` S ` (score block) destroyed, by you directly or by the world, gives 1000 (or 1k) score. Every matter block a generator makes costs score; the exact cost grows with the count of blocks in the world: 1 up to 50 blocks, 2 from 51, 3 from 101 and so on. All the matter of one tick is paid together, or none of it is made. **The score starts at 1000**, and the goal is reaching 1000k (or 1M) score.
+Every ` S ` (score block) that fusion destroys or transforms, by your push or in the world, gives 1000 (or 1k) score. Every matter block a generator makes costs score; the exact cost grows with the count of blocks in the world: 1 up to 50 blocks, 2 from 51, 3 from 101 and so on. All the matter of one tick is paid together, or none of it is made. **The score starts at 1000**, and the goal is reaching 1000k (or 1M) score.
 > where room is short (the status line, upgrades), large numbers are shortened with the above
 > units, so for example 10000 shows as 10.00k
 
