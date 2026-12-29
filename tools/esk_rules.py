@@ -512,14 +512,16 @@ def tick(grid):
     for h in ate_corrosion:               # a heavy that destroyed C becomes S
         g[moves[h]] = "S"
 
-    # generator: it moved directly away from matter that stayed put, so its
-    # vacated cell gets new matter (never in warp space, never if refilled)
+    # generator: it moved directly away from matter it saw next to it (across
+    # warp space too) that stayed put, so the gap it opened gets new matter;
+    # none if the vacated cell is warp space (it still sees the matter) or
+    # if something else landed there
     moved = {p for w in ok for p in w["tiles"]}
     spawned = 0
     for w in ok:
         d = w["dir"]
         for p in w["tiles"]:
-            behind = add(p, neg(d))
+            behind = ahead(grid, p, neg(d))
             if (grid[p] == "G" and grid.get(behind) == "M"
                     and behind not in moved and not in_warp(grid, p)
                     and p not in g):
@@ -599,7 +601,7 @@ def player_move(g, st, d):
         g[tdest] = tile
         st["pos"] = nxt
         msg = f"pulled {tile}"
-        behind = add(cell, neg(d))
+        behind = ahead(snapshot, cell, neg(d))
         if (tile == "G" and snapshot.get(behind) == "M"
                 and not in_warp(snapshot, cell) and cell not in g):
             g[cell] = "M"

@@ -97,8 +97,10 @@ static bool pull(automata_t *a, pos_t cell, dir_t dir, rules_t rules, uint64_t m
     if (world_get(world, next) != T_EMPTY) return true;
     if (world_get(world, to) != T_EMPTY && !pos_equal(to, pos)) return true;
 
+    // a generator's neighbour behind it is the one it sees, across warp space too (see spawning.c)
     tile_t tile = world_get(world, cell);
-    tile_t behind = world_get(world, world_step(world, cell, dir_opposite(dir)));
+    pos_t seen;
+    tile_t behind = line_ahead(world, cell, dir_opposite(dir), true, &seen) ? world_get(world, seen) : T_EMPTY;
     bool generates = tile == T_GEN && !line_touches_warp(world, cell);
     bool copies = generates && rules == RULES_CREATIVE
                   && behind != T_EMPTY && behind != T_PLAYER && behind != T_BORDER;

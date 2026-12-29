@@ -17,8 +17,8 @@
 
 /**
  * Says whether a cell touches a warp block: a warp block is on one of its four sides. A tile
- * in such a cell stands where an empty cell would be warp space; a member of a body that does
- * leaves the body for its next move and moves loose, through warp space.
+ * in such a cell stands where an empty cell would be warp space (a generator there that moves
+ * leaves warp space behind, and so opens no gap to its matter, see spawning.c).
  *
  * @param world the world
  * @param pos any position
