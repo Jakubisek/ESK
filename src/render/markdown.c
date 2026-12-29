@@ -311,9 +311,9 @@ static bool rule_row(const char *line)
 /*
     The table in lines [first, last): the columns as wide as their widest cell, two spaces
     apart, the first row bold, and a thin dark line between every two rows, as wide as the
-    table (or the box, if the table is wider). Lines wider than the box are wrapped like any
-    other; the lines between the rows keep a wrapped row's parts together, the holes it leaves
-    in the other columns bounded.
+    table (or the box, if the table is wider). Lines wider than the box are wrapped, their
+    wrapped rows under the last column (the one that wraps); the lines between the rows keep a
+    wrapped row's parts together, the holes it leaves in the other columns bounded.
 */
 static void table(builder_t *b, const char *const *lines, size_t first, size_t last)
 {
@@ -345,8 +345,10 @@ static void table(builder_t *b, const char *const *lines, size_t first, size_t l
         }
         first_row = false;
         size_t n = cells(lines[i], starts, lens);
-        size_t second = columns > 1 ? widths[0] + 2 : 0;   // wrapped rows go under the second column
-        new_row(b, (uint8_t)(second < 40 ? second + 1 : 1));
+        // wrapped rows go under the last column (the one that wraps), if it leaves them room
+        size_t last = 0;
+        for (size_t c = 0; c + 1 < columns; c++) last += widths[c] + 2;
+        new_row(b, (uint8_t)(last < 60 ? last + 1 : 1));
         for (size_t c = 0; c < n; c++) {
             size_t w = inline_text(b, starts[c], lens[c], i == first ? ATTR_BOLD : 0, true);
             size_t pad = c + 1 < columns ? widths[c] - w + 2 : 0;
