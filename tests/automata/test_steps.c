@@ -166,14 +166,25 @@ static void test_warp(void)
                 "PM...\n"
                 "..WW.", 0, 0, DIR_RIGHT,
                 (expect_t[]){ { 0, 0, 1, 0 }, { 1, 0, 4, 0 } }, 2, 1, 1);
-    expect_step("a body member away from warp moves in real cells",
+    expect_step("a body member facing warp space jumps the corridor, leaving its body behind",
                 "BM..\n"
                 "..W.", 0, 0, DIR_RIGHT,
-                (expect_t[]){ { 0, 0, 1, 0 }, { 1, 0, 2, 0 } }, 2, 0, 2);
-    expect_step("a body member touching a warp block leaves the body for the move and jumps",
+                (expect_t[]){ { 0, 0, 1, 0 }, { 1, 0, 3, 0 } }, 2, 0, 2);
+    expect_step("so does one that also touches a warp block",
                 "BM..\n"
                 ".WW.", 0, 0, DIR_RIGHT,
                 (expect_t[]){ { 0, 0, 1, 0 }, { 1, 0, 3, 0 } }, 2, 0, 2);
+    expect_step("a body member touching a warp block, but not facing warp space, moves with its body",
+                "BM..\n"
+                ".W..", 0, 0, DIR_RIGHT,
+                (expect_t[]){ { 0, 0, 1, 0 }, { 1, 0, 2, 0 } }, 2, 0, 2);
+    expect_step("a body member's jump blocked by score: the body cannot move",
+                "BM.S\n"
+                "..W.", 0, 0, DIR_RIGHT, nullptr, 0, 0, 0);
+    expect_step("a bonded fusion block does not warp: it steps into the corridor with its body",
+                "BF..\n"
+                "..W.", 0, 0, DIR_RIGHT,
+                (expect_t[]){ { 0, 0, 1, 0 }, { 1, 0, 2, 0 } }, 2, 1, 1);
     expect_step("a fusion block does not warp: it lands in the corridor",
                 "F...\n"
                 ".WW.", 0, 0, DIR_RIGHT,

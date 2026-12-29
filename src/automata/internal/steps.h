@@ -15,10 +15,13 @@
     their tiles, and moving applies them.
 
     A step starts with the mover's tiles, and every moving tile looks for the cell ahead of it:
-    - a tile that is not warpable, and a member of a body of two or more tiles that does not
-        touch a warp block, sees its real neighbour (bodies move in real cells),
-    - a loose tile, and a body member that touches a warp block (it leaves its body for this
-        move), looks through warp space.
+    - a tile that is not warpable sees its real neighbour (it moves through warp space cell by
+        cell),
+    - a warpable tile looks through warp space, whether it is loose or a body member. A member
+        whose real neighbour is warp space so jumps the corridor, while the rest of its body
+        moves one real cell: its bonds cannot follow, and it leaves the body (bonds form anew
+        each tick, between tiles that really touch). Anywhere else, the cell beyond warp space
+        is the real neighbour, and the body moves as one.
 
     What it finds there decides what happens:
     - an empty cell, or a tile that is already moving: nothing more,

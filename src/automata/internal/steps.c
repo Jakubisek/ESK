@@ -72,21 +72,6 @@ static bool add_group(steps_t *steps, size_t step, const movers_t *m, pos_t pos)
 }
 
 
-// whether a moving tile sees through warp space; false only if memory ran out
-static bool sees_through_warp(const movers_t *m, pos_t pos, tile_t tile, bool *sees)
-{
-    *sees = false;
-    if (!tile_is(tile, TAG_WARPABLE)) return true;
-    // a body member leaves its body for this move only when it touches a warp block,
-    // and then moves loose, through warp space
-    const bodies_t *in;
-    size_t body;
-    if (!body_of(m, pos, &in, &body)) return false;
-    *sees = in == nullptr || line_touches_warp(m->world, pos);
-    return true;
-}
-
-
 /*
     The cost of a moving fusion block's victims: the tile it moves onto, if that is not moving,
     and the next real cell, if it holds a fusible tile that is not moving. Tiles ahead of a
@@ -153,8 +138,9 @@ bool steps_build(const world_t *world, const bodies_t *bodies, cut_bodies_t *cut
         tile_t tile = world_get(world, pos);
 
         pos_t ahead;
-        bool sees;
-        if (!sees_through_warp(&m, pos, tile, &sees)) return false;
+        // a warpable tile always looks through warp space, bonded or not (a member that jumps
+        // a corridor leaves its body behind, see above)
+        bool sees = tile_is(tile, TAG_WARPABLE);
         if (!line_ahead(world, pos, dir, sees, &ahead)) {
             s->possible = false;   // the corridor leads back to the tile itself
             break;

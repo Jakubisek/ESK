@@ -158,19 +158,18 @@ def bodies_of(grid, cut=None):
 
 def push(grid, body, start, d):
     """One step of the tiles in start in direction d, with everything they
-    push.  Cargo that belongs to a body brings its whole body.  Members of a
-    multi-tile body look ahead in real cells, loose tiles in their own
-    space.  None if the step is impossible.  dest maps every moving tile to
+    push.  Cargo that belongs to a body brings its whole body.  Every tile
+    looks ahead in its own space, bonded or not (static tiles in real cells).
+    None if the step is impossible.  dest maps every moving tile to
     its new cell."""
     def group(p):
         return body[p]
 
     def immune(p):
-        # bodies move in real cells, except a member that is in warp space
-        # (next to a W): it leaves the body for this move and moves loose
-        if grid[p] in IMMUNE:
-            return True
-        return len(body[p]) > 1 and not in_warp(grid, p)
+        # a warpable tile looks across warp space, bonded or not: a member
+        # whose real neighbour is warp space jumps the corridor and leaves its
+        # body (the rest moves one real cell); only static tiles look in real cells
+        return grid[p] in IMMUNE
 
     moving, dest = set(start), {}
     queue = list(start)

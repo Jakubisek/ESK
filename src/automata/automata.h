@@ -8,7 +8,7 @@ typedef struct automata automata_t;  ///< opaque
 
 /// the version of the rules: goes up whenever the same steps could give a different world,
 /// so a proof (an engine's log of steps) replays only under the version it was made with
-constexpr uint32_t AUTOMATA_RULES = 1;
+constexpr uint32_t AUTOMATA_RULES = 2;     // 2: bonded tiles move through warp space like loose ones
 /// the version of the snapshot format (FORMAT.md) automata_encode() writes, and the only one
 /// automata_decode() reads; a snapshot's first byte is its version
 constexpr uint8_t AUTOMATA_SNAPSHOT_VERSION = 2;
