@@ -48,6 +48,7 @@ enum {
     RKEY_END,
     RKEY_ENTER,
     RKEY_BACKSPACE,
+    RKEY_BACKTAB,           ///< Shift+Tab (Tab itself is '\t')
     RKEY_OTHER,             ///< anything else
 };
 
@@ -86,6 +87,7 @@ typedef struct {
     const char *text;
     tile_t tile;        ///< for STYLE_TILE
     uint8_t attrs;      ///< ATTR_* on top of the style
+    uint16_t link;      ///< the link it is part of, numbered from 1 in its text (0: none; see menu_view_t)
 } segment_t;
 
 /**
@@ -134,10 +136,25 @@ typedef struct {
 } menu_row_t;
 
 /**
+    The links a menu's text shows, as its last frame drew it (each 0 if there is none): the
+    first and last that show, the last above what shows and the first below it.
+*/
+typedef struct {
+    uint16_t first_shown, last_shown;
+    uint16_t above, below;
+} menu_links_t;
+
+/**
     A menu: a box in the middle of the screen. It shows its rows (the selected one marked, each
     with its description under it, a long list from `*top` on, which it corrects to keep the
     selected row in view), or if it has none, its lines of text (wrapped like a window's, from
     `*top` on, and corrected likewise).
+
+    The text may hold links (segment_t's link): they are drawn underlined in the link colour,
+    the marked one (`link`) in reverse. Before drawing, the menu scrolls if it is asked to: to
+    put line `jump_line` at the top (`jump`), or to bring the marked link into view (`reveal`);
+    after drawing, it tells which links show (`links`), so the caller can move the mark among
+    them without knowing how the text wrapped.
 */
 typedef struct {
     const char *title;
@@ -152,6 +169,11 @@ typedef struct {
     int width;                      ///< the width it wants, its box included (it may get less)
     bool cursor_hidden;             ///< the input's cursor is off in this frame (it blinks as the engine times it)
     size_t *top;                    ///< the first row or line shown, or nullptr: from the first
+    uint16_t link;                  ///< the marked link of the text (0: none)
+    bool reveal;                    ///< scroll so the marked link shows
+    bool jump;                      ///< scroll so `jump_line` is the first row shown
+    size_t jump_line;               ///< a line of the text (see `jump`)
+    menu_links_t *links;            ///< receives the links that show, or nullptr
 } menu_view_t;
 
 /**

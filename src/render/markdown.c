@@ -1,6 +1,8 @@
 #include "render/markdown.h"
 #include "automata/tiles.h"
 
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,8 +13,14 @@ typedef struct {
     style_t style;
     tile_t tile;
     uint8_t attrs;          ///< ATTR_* on top of the style
+    uint16_t link;          ///< the link it is part of (0: none)
     size_t text;            ///< its offset in the text (a 0 ends it)
 } piece_t;
+
+typedef struct {
+    size_t name;            ///< its offset in the text
+    size_t line;
+} anchor_t;
 
 typedef struct {
     size_t first;           ///< its first piece
@@ -28,6 +36,11 @@ typedef struct {
     size_t row_count, row_cap;
     char *text;
     size_t text_len, text_cap;
+    size_t *targets;        ///< each link's target, by its offset in the text
+    size_t link_count, target_cap;
+    anchor_t *anchors;
+    size_t anchor_count, anchor_cap;
+    uint16_t link;          ///< the link the pieces added now are part of (0: none)
     bool failed;            ///< memory ran out: everything after is ignored
 } builder_t;
 
@@ -57,16 +70,26 @@ static void new_row(builder_t *b, uint8_t hang)
 }
 
 
+// `len` characters into the text, ended by a 0; returns their offset (SIZE_MAX if memory ran out)
+static size_t keep(builder_t *b, const char *text, size_t len)
+{
+    if (!reserve(b, (void **)&b->text, &b->text_cap, b->text_len + len + 1, 1)) return SIZE_MAX;
+    size_t at = b->text_len;
+    memcpy(b->text + at, text, len);
+    b->text_len += len;
+    b->text[b->text_len++] = '\0';
+    return at;
+}
+
+
 // a piece at the end of the last row: `len` characters of text (none for a tile or a rule), with attributes
 static void add_with(builder_t *b, style_t style, uint8_t attrs, tile_t tile, const char *text, size_t len)
 {
     if (b->row_count == 0) new_row(b, 1);
     if (!reserve(b, (void **)&b->pieces, &b->piece_cap, b->piece_count + 1, sizeof *b->pieces)) return;
-    if (!reserve(b, (void **)&b->text, &b->text_cap, b->text_len + len + 1, 1)) return;
-    memcpy(b->text + b->text_len, text, len);
-    b->pieces[b->piece_count++] = (piece_t){ .style = style, .tile = tile, .attrs = attrs, .text = b->text_len };
-    b->text_len += len;
-    b->text[b->text_len++] = '\0';
+    size_t at = keep(b, text, len);
+    if (at == SIZE_MAX) return;
+    b->pieces[b->piece_count++] = (piece_t){ .style = style, .tile = tile, .attrs = attrs, .link = b->link, .text = at };
     b->rows[b->row_count - 1].count++;
 }
 
@@ -123,16 +146,63 @@ static bool emphasis_mark(const char *s, size_t n, size_t i, bool open)
 
 
 /*
-    A line's text with **bold**, *italic* (or _italic_) and `code`, on top of attributes the
-    line gives it (a heading's, a quote's). Returns its width in columns, and adds its pieces
-    only if `emit` (a table measures its cells first). Code is drawn with a column of its
-    background on each side, like a key cap; an unclosed ` is plain text.
+    A link at s, "[text](target)": the length of its text and of the whole link, or false if
+    s holds none (an unclosed bracket is plain text).
+*/
+static bool link_at(const char *s, size_t n, size_t *text_len, size_t *total)
+{
+    if (n < 4 || s[0] != '[') return false;
+    const char *close = memchr(s, ']', n);
+    if (close == nullptr || (size_t)(close - s) + 1 >= n || close[1] != '(') return false;
+    const char *end = memchr(close + 2, ')', n - (size_t)(close + 2 - s));
+    if (end == nullptr) return false;
+    *text_len = (size_t)(close - s) - 1;
+    *total = (size_t)(end - s) + 1;
+    return true;
+}
+
+
+static size_t inline_text(builder_t *b, const char *s, size_t n, uint8_t base, bool emit);
+
+/*
+    A link: its text as any inline text, underlined, every piece of it numbered with the link
+    (a link inside a link is plain text), and its target kept. Returns its width.
+*/
+static size_t link(builder_t *b, const char *s, size_t text_len, size_t total, uint8_t base, bool emit)
+{
+    if (!emit) return inline_text(b, s + 1, text_len, base, false);
+    const char *target = s + text_len + 3;
+    size_t at = keep(b, target, total - text_len - 4);
+    if (at == SIZE_MAX || b->link_count == UINT16_MAX
+        || !reserve(b, (void **)&b->targets, &b->target_cap, b->link_count + 1, sizeof *b->targets)) {
+        return inline_text(b, s + 1, text_len, base, true);       // no room to number it: plain text
+    }
+    b->targets[b->link_count++] = at;
+    b->link = (uint16_t)b->link_count;
+    size_t width = inline_text(b, s + 1, text_len, base | ATTR_UNDERLINE, true);
+    b->link = 0;
+    return width;
+}
+
+
+/*
+    A line's text with **bold**, *italic* (or _italic_), `code` and [links](target), on top of
+    attributes the line gives it (a heading's, a quote's). Returns its width in columns, and
+    adds its pieces only if `emit` (a table measures its cells first). Code is drawn with a
+    column of its background on each side, like a key cap; an unclosed ` is plain text.
 */
 static size_t inline_text(builder_t *b, const char *s, size_t n, uint8_t base, bool emit)
 {
     size_t width = 0, i = 0;
     bool bold = false, italic = false;
     while (i < n) {
+        size_t text_len, total;
+        if (s[i] == '[' && b->link == 0 && link_at(s + i, n - i, &text_len, &total)) {
+            uint8_t attrs = base | (bold ? ATTR_BOLD : 0) | (italic ? ATTR_ITALIC : 0);
+            width += link(b, s + i, text_len, total, attrs, emit);
+            i += total;
+            continue;
+        }
         if (s[i] == '`') {
             const char *close = memchr(s + i + 1, '`', n - i - 1);
             if (close != nullptr) {
@@ -163,7 +233,7 @@ static size_t inline_text(builder_t *b, const char *s, size_t n, uint8_t base, b
             continue;
         }
         size_t run = 1;     // plain text, up to the next mark
-        while (i + run < n && s[i + run] != '`' && s[i + run] != '*'
+        while (i + run < n && s[i + run] != '`' && s[i + run] != '*' && s[i + run] != '['
                && !(s[i + run] == '_' && emphasis_mark(s, n, i + run, !italic))) {
             run++;
         }
@@ -299,6 +369,37 @@ static bool starts_with(const char *s, const char *prefix)
 }
 
 
+/*
+    A heading's anchor, as GitHub makes it from the heading's text: the marks of code and
+    emphasis left out, letters in lowercase, spaces as dashes, digits, dashes, underscores and
+    anything beyond ASCII kept, other punctuation left out. A name the document already has
+    gets "-1", "-2", ... after it (the first stays as it is).
+*/
+static void anchor(builder_t *b, const char *s, size_t n)
+{
+    char name[256];
+    size_t len = 0;
+    for (size_t i = 0; i < n && len + 8 < sizeof name; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '_' && !(i > 0 && word_char(s[i - 1]) && i + 1 < n && word_char(s[i + 1]))) continue;   // emphasis
+        if (c >= 'A' && c <= 'Z') name[len++] = (char)(c - 'A' + 'a');
+        else if (c == ' ') name[len++] = '-';
+        else if (word_char((char)c) || c == '-' || c == '_' || c >= 0x80) name[len++] = (char)c;
+    }
+    size_t base = len;
+    for (int repeat = 1;; repeat++) {
+        name[len] = '\0';
+        bool taken = false;
+        for (size_t a = 0; a < b->anchor_count && !taken; a++) taken = strcmp(b->text + b->anchors[a].name, name) == 0;
+        if (!taken) break;
+        len = base + (size_t)snprintf(name + base, sizeof name - base, "-%d", repeat);
+    }
+    size_t at = keep(b, name, len);
+    if (at == SIZE_MAX || !reserve(b, (void **)&b->anchors, &b->anchor_cap, b->anchor_count + 1, sizeof *b->anchors)) return;
+    b->anchors[b->anchor_count++] = (anchor_t){ .name = at, .line = b->row_count - 1 };
+}
+
+
 // a horizontal rule: three dashes or more, and nothing else
 static bool horizontal_rule(const char *s)
 {
@@ -340,6 +441,7 @@ static void line(builder_t *b, const char *s)
         if (t[level] == ' ') {
             new_row(b, 1);
             b->rows[b->row_count - 1].centered = level == 1;
+            anchor(b, t + level + 1, n - level - 1);
             uint8_t attrs = level <= 2 ? ATTR_BOLD | ATTR_UNDERLINE : ATTR_BOLD;
             inline_text(b, t + level + 1, n - level - 1, attrs, true);
             return;
@@ -402,19 +504,36 @@ bool markdown_lines(markdown_t *out, const char *const *source, size_t count)
 
     out->segments = malloc((b.piece_count + 1) * sizeof *out->segments);
     out->lines = malloc((b.row_count + 1) * sizeof *out->lines);
-    if (b.failed || out->segments == nullptr || out->lines == nullptr) {
+    out->targets = malloc((b.link_count + 1) * sizeof *out->targets);
+    out->anchors = malloc((b.anchor_count + 1) * sizeof *out->anchors);
+    bool failed = b.failed || out->segments == nullptr || out->lines == nullptr || out->targets == nullptr
+                  || out->anchors == nullptr;
+    if (failed) {
         free(out->segments);
         free(out->lines);
+        free(out->targets);
+        free(out->anchors);
         free(b.pieces);
         free(b.rows);
         free(b.text);
+        free(b.targets);
+        free(b.anchors);
         *out = (markdown_t){ 0 };
         return false;
     }
     for (size_t i = 0; i < b.piece_count; i++) {
         const piece_t *p = &b.pieces[i];
-        out->segments[i] = (segment_t){ .style = p->style, .text = b.text + p->text, .tile = p->tile, .attrs = p->attrs };
+        out->segments[i] = (segment_t){ .style = p->style, .text = b.text + p->text, .tile = p->tile, .attrs = p->attrs,
+                                        .link = p->link };
     }
+    for (size_t i = 0; i < b.link_count; i++) out->targets[i] = b.text + b.targets[i];
+    for (size_t i = 0; i < b.anchor_count; i++) {
+        out->anchors[i] = (md_anchor_t){ .name = b.text + b.anchors[i].name, .line = b.anchors[i].line };
+    }
+    out->link_count = b.link_count;
+    out->anchor_count = b.anchor_count;
+    free(b.targets);
+    free(b.anchors);
     for (size_t i = 0; i < b.row_count; i++) {
         out->lines[i] = (status_line_t){ .segments = out->segments + b.rows[i].first, .count = b.rows[i].count,
                                          .hang = b.rows[i].hang, .centered = b.rows[i].centered };
@@ -427,8 +546,19 @@ bool markdown_lines(markdown_t *out, const char *const *source, size_t count)
 }
 
 
+size_t markdown_find(const markdown_t *md, const char *anchor)
+{
+    for (size_t i = 0; i < md->anchor_count; i++) {
+        if (strcmp(md->anchors[i].name, anchor) == 0) return md->anchors[i].line;
+    }
+    return SIZE_MAX;
+}
+
+
 void markdown_free(markdown_t *md)
 {
+    free(md->targets);
+    free(md->anchors);
     free(md->lines);
     free(md->segments);
     free(md->text);

@@ -35,6 +35,9 @@ enum { COLOR_TEXT_WHITE = 231, COLOR_TEXT_GRAY = 244, COLOR_TEXT_BLACK = 16, COL
 // the lines between a table's rows: darker than a rule (---), so the two never read as one
 enum { COLOR_SEPARATOR = 237 };
 
+// links in the help: a light blue, apart from every tile's colour and from text
+enum { COLOR_LINK = 75 };
+
 // the colours of STYLE_GOOD, STYLE_WARNING and STYLE_DANGER (the prototype's score gauge)
 enum { COLOR_GOOD = 34, COLOR_WARNING = 178, COLOR_DANGER = 160 };
 
@@ -55,6 +58,8 @@ enum {
     PAIR_DANGER,
     PAIR_CODE,
     PAIR_SEPARATOR,
+    PAIR_LINK,
+    PAIR_LINK_MARKED,
     PAIR_COUNT
 };
 
@@ -113,6 +118,8 @@ const char *render_open(void)
     init_pair(PAIR_DANGER, COLOR_DANGER, COLOR_TEXT_BLACK);
     init_pair(PAIR_CODE, COLOR_TEXT_WHITE, COLOR_CODE_BACK);
     init_pair(PAIR_SEPARATOR, COLOR_SEPARATOR, COLOR_TEXT_BLACK);
+    init_pair(PAIR_LINK, COLOR_LINK, COLOR_TEXT_BLACK);
+    init_pair(PAIR_LINK_MARKED, COLOR_TEXT_BLACK, COLOR_LINK);
     return nullptr;
 }
 
@@ -147,6 +154,7 @@ int render_key(int timeout_ms)
         case KEY_ENTER:         return RKEY_ENTER;
         case 8: case 127:
         case KEY_BACKSPACE:     return RKEY_BACKSPACE;
+        case KEY_BTAB:          return RKEY_BACKTAB;
         case KEY_NPAGE:         return RKEY_PAGE_DOWN;
         case KEY_HOME:          return RKEY_HOME;
         case KEY_END:           return RKEY_END;
@@ -392,10 +400,11 @@ static attr_t style_attr(style_t style)
 
 
 // how a text segment looks, its attributes on top of its style
-static attr_t segment_attr(const segment_t *seg)
+static attr_t segment_attr(const segment_t *seg, uint16_t marked)
 {
     attr_t a = style_attr(seg->style);
     if ((seg->attrs & ATTR_DIM) && seg->style == STYLE_TEXT) a = COLOR_PAIR(PAIR_DIM);
+    if (seg->link != 0 && seg->style == STYLE_TEXT) a = COLOR_PAIR(seg->link == marked ? PAIR_LINK_MARKED : PAIR_LINK);
     if (seg->attrs & ATTR_BOLD) a |= A_BOLD;
     if (seg->attrs & ATTR_ITALIC) a |= A_ITALIC;
     if (seg->attrs & ATTR_UNDERLINE) a |= A_UNDERLINE;
@@ -444,9 +453,9 @@ static void draw_status(const frame_t *frame, int screen_cols, int screen_rows)
                 col += len;
                 continue;
             }
-            attron(segment_attr(seg));
+            attron(segment_attr(seg, 0));
             mvaddnstr((int)i, col, seg->text, screen_cols - col);
-            attroff(segment_attr(seg));
+            attroff(segment_attr(seg, 0));
             col += (int)strlen(seg->text);
         }
     }
@@ -491,11 +500,33 @@ typedef struct {
     size_t row;         ///< the row being laid out
     int col;            ///< the column in it
     int hang;           ///< the column the line's wrapped rows begin at
+    uint16_t marked;    ///< the marked link (0: none)
+    size_t marked_row;  ///< the row the marked link begins on (SIZE_MAX: not laid out)
+    size_t jump_line;   ///< a line whose first row is noted (SIZE_MAX: none)
+    size_t jump_row;    ///< that row
+    menu_links_t links; ///< the links that show, of the rows from `first` on
 } layout_t;
+
+
+// a link's piece on the layout's row: where the marked one begins, and which links show
+static void note_link(layout_t *l, uint16_t link)
+{
+    if (link == l->marked && l->marked_row == SIZE_MAX) l->marked_row = l->row;
+    menu_links_t *k = &l->links;
+    if (l->row < l->first) {
+        k->above = link;
+    } else if (l->row >= l->first + l->shown) {
+        if (k->below == 0) k->below = link;
+    } else {
+        if (k->first_shown == 0) k->first_shown = link;
+        k->last_shown = link;
+    }
+}
 
 // `len` characters of a segment's text (or its tile, or its rule) at the layout's place, if that row shows
 static void piece(layout_t *l, const segment_t *seg, const char *text, int len)
 {
+    if (seg->link != 0) note_link(l, seg->link);
     if (!l->draw || l->row < l->first || l->row >= l->first + l->shown) return;
     int y = l->y + (int)(l->row - l->first), x = l->x + l->col;
     if (seg->style == STYLE_TILE) {
@@ -508,9 +539,9 @@ static void piece(layout_t *l, const segment_t *seg, const char *text, int len)
         attroff(style_attr(seg->style));
         return;
     }
-    attron(segment_attr(seg));
+    attron(segment_attr(seg, l->marked));
     mvaddnstr(y, x, text, len < l->width - l->col ? len : l->width - l->col);
-    attroff(segment_attr(seg));
+    attroff(segment_attr(seg, l->marked));
 }
 
 
@@ -585,7 +616,12 @@ static void lay_out_line(layout_t *l, const status_line_t *line)
 static size_t lay_out(layout_t *l, const window_t *w)
 {
     l->row = 0;
-    for (size_t i = 0; i < w->line_count; i++) lay_out_line(l, &w->lines[i]);
+    l->marked_row = SIZE_MAX;
+    l->links = (menu_links_t){ 0 };
+    for (size_t i = 0; i < w->line_count; i++) {
+        if (i == l->jump_line) l->jump_row = l->row;
+        lay_out_line(l, &w->lines[i]);
+    }
     return l->row;
 }
 
@@ -610,7 +646,7 @@ static void draw_window(const window_t *w, int top, int screen_rows, int screen_
 {
     int width = w->width < window_room(screen_cols) ? w->width : window_room(screen_cols);
     if (width < 15) return;
-    layout_t l = { .width = width - 4 };
+    layout_t l = { .width = width - 4, .jump_line = SIZE_MAX };
     size_t rows = lay_out(&l, w);
     int height = (int)rows + 4 < screen_rows - top - 1 ? (int)rows + 4 : screen_rows - top - 1;
     if (height < 5) return;
@@ -622,7 +658,7 @@ static void draw_window(const window_t *w, int top, int screen_rows, int screen_
 
     draw_box(top, x, height, width, w->title);
 
-    l = (layout_t){ .width = width - 4, .y = top + 2, .x = x + 2, .first = first, .shown = shown, .draw = true };
+    l = (layout_t){ .width = width - 4, .y = top + 2, .x = x + 2, .first = first, .shown = shown, .draw = true, .jump_line = SIZE_MAX };
     lay_out(&l, w);
     if (last > 0) {
         char where[32];
@@ -775,12 +811,17 @@ static void draw_menu(const menu_view_t *m, int screen_rows, int screen_cols)
     int width = m->width < screen_cols - 2 ? m->width : screen_cols - 2, inner = width - 4, room = screen_rows - 8;
     size_t top = m->top != nullptr ? *m->top : 0;
     int shown;
-    layout_t l = { .width = inner };
+    layout_t l = { .width = inner, .marked = m->link, .jump_line = m->jump ? m->jump_line : SIZE_MAX };
     if (m->count > 0) {
         shown = menu_rows_shown(m, &top, room, inner);
     } else {
         size_t total = lay_out(&l, &(window_t){ .lines = m->lines, .line_count = m->line_count });
         shown = total < (size_t)room ? (int)total : room;
+        if (m->jump && m->jump_line < m->line_count) top = l.jump_row;
+        if (m->reveal && l.marked_row != SIZE_MAX && shown > 0) {
+            if (l.marked_row < top) top = l.marked_row;
+            if (l.marked_row >= top + (size_t)shown) top = l.marked_row - (size_t)shown + 1;
+        }
         if (top + (size_t)shown > total) top = total > (size_t)shown ? total - (size_t)shown : 0;
     }
     if (shown < 1) shown = 1;
@@ -803,8 +844,10 @@ static void draw_menu(const menu_view_t *m, int screen_rows, int screen_cols)
             row_y += menu_row_height(m, r, inner);
         }
     } else {
-        l = (layout_t){ .width = inner, .y = y + 3, .x = x + 2, .first = top, .shown = (size_t)shown, .draw = true };
+        l = (layout_t){ .width = inner, .y = y + 3, .x = x + 2, .first = top, .shown = (size_t)shown, .draw = true,
+                        .marked = m->link, .jump_line = SIZE_MAX };
         lay_out(&l, &(window_t){ .lines = m->lines, .line_count = m->line_count });
+        if (m->links != nullptr) *m->links = l.links;
     }
     if (m->footer != nullptr) {
         attr_t a = m->footer_bold ? (COLOR_PAIR(PAIR_TEXT) | A_BOLD) : COLOR_PAIR(PAIR_DIM);

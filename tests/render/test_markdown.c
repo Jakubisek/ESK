@@ -118,6 +118,33 @@ int main(void)
           "a key is code, never a tile; _ inside a word is no mark; bold and italic together");
     markdown_free(&md);
 
+    // links and anchors
+    const char *linked[] = {
+        "# Warp space",
+        "See [the **warp** section](#warp-space) or [rules](rules.md#bonds), [not a link] and [half](open.",
+        "## Bonds & bodies",
+        "## Warp space",
+        "| key | see |",
+        "|---|---|",
+        "| `W` | [warp](#warp-space-1) |",
+        "### The _first_ step: `P` and snake_case",
+    };
+    check(markdown_lines(&md, linked, sizeof linked / sizeof linked[0]) && md.count == 8, "linked text laid out (the table with a line between its rows)");
+    check(strcmp(flat(&md.lines[1]), "See the warp section or rules, [not a link] and [half](open.") == 0,
+          "a link shows its text only; brackets that are no link are plain text");
+    const segment_t *warp = segment_of(&md.lines[1], "warp"), *rules = segment_of(&md.lines[1], "rules");
+    check(warp != nullptr && warp->link == 1 && warp->attrs == (ATTR_BOLD | ATTR_UNDERLINE)
+          && segment_of(&md.lines[1], "the ")->link == 1 && rules != nullptr && rules->link == 2
+          && segment_of(&md.lines[1], "See")->link == 0, "links numbered in order, underlined, inline marks kept");
+    check(md.link_count == 3 && strcmp(md.targets[0], "#warp-space") == 0 && strcmp(md.targets[1], "rules.md#bonds") == 0
+          && strcmp(md.targets[2], "#warp-space-1") == 0, "the targets kept as written");
+    check(segment_of(&md.lines[6], "warp") != nullptr && segment_of(&md.lines[6], "warp")->link == 3, "a link in a table cell");
+    check(md.anchor_count == 4 && markdown_find(&md, "warp-space") == 0 && markdown_find(&md, "bonds--bodies") == 2
+          && markdown_find(&md, "warp-space-1") == 3 && markdown_find(&md, "the-first-step-p-and-snake_case") == 7
+          && markdown_find(&md, "nowhere") == SIZE_MAX,
+          "anchors as GitHub makes them: lowercase, dashes, punctuation out, repeats numbered");
+    markdown_free(&md);
+
     // the help documents built into the game lay out
     const doc_t *docs[] = { &DOC_CONTROLS, &DOC_BASICS, &DOC_RULES };
     bool all = true;
