@@ -136,12 +136,11 @@ typedef struct {
 } menu_row_t;
 
 /**
-    The links a menu's text shows, as its last frame drew it (each 0 if there is none): the
-    first and last that show, the last above what shows and the first below it.
+    The links a menu's text shows, as its last frame drew it: the first and the last (both 0
+    if none shows).
 */
 typedef struct {
     uint16_t first_shown, last_shown;
-    uint16_t above, below;
 } menu_links_t;
 
 /**
@@ -151,10 +150,9 @@ typedef struct {
     `*top` on, and corrected likewise).
 
     The text may hold links (segment_t's link): they are drawn underlined in the link colour,
-    the marked one (`link`) in reverse. Before drawing, the menu scrolls if it is asked to: to
-    put line `jump_line` at the top (`jump`), or to bring the marked link into view (`reveal`);
-    after drawing, it tells which links show (`links`), so the caller can move the mark among
-    them without knowing how the text wrapped.
+    the marked one (`link`) in reverse. Before drawing, the menu scrolls if it is asked to, to
+    put line `jump_line` at the top (`jump`); after drawing, it tells which links show
+    (`links`), so the caller can move the mark among them without knowing how the text wrapped.
 */
 typedef struct {
     const char *title;
@@ -170,7 +168,6 @@ typedef struct {
     bool cursor_hidden;             ///< the input's cursor is off in this frame (it blinks as the engine times it)
     size_t *top;                    ///< the first row or line shown, or nullptr: from the first
     uint16_t link;                  ///< the marked link of the text (0: none)
-    bool reveal;                    ///< scroll so the marked link shows
     bool jump;                      ///< scroll so `jump_line` is the first row shown
     size_t jump_line;               ///< a line of the text (see `jump`)
     menu_links_t *links;            ///< receives the links that show, or nullptr

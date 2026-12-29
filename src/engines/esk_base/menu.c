@@ -369,27 +369,20 @@ static void follow_link(menu_t *menu, const char *target)
 
 
 /*
-    Tab marks the next link, Shift+Tab the previous one: the one after (before) the marked
-    link if that shows, otherwise the first (last) that shows, or failing that the nearest one
-    below (above) what shows; past the last (first) link it starts over. The text then scrolls
-    to show it.
+    Tab marks the next link, Shift+Tab the previous one, only among the links that show: the
+    text never scrolls for it. After the last link that shows comes the first one again (and
+    the other way round); a marked link out of view counts as none, so Tab starts from the
+    first that shows (Shift+Tab from the last).
 */
 static void mark_link(menu_t *menu, bool forward)
 {
-    const markdown_t *md = help_doc(menu, menu->help_part);
-    if (md == nullptr || md->link_count == 0) return;
     const menu_links_t *k = &menu->help_links;
-    uint16_t count = (uint16_t)md->link_count, mark = menu->help_link;
-    bool shows = mark != 0 && k->first_shown != 0 && mark >= k->first_shown && mark <= k->last_shown;
-    if (shows) {
-        mark = forward ? (mark == count ? 1 : mark + 1) : (mark == 1 ? count : mark - 1);
-    } else if (forward) {
-        mark = k->first_shown != 0 ? k->first_shown : k->below != 0 ? k->below : 1;
-    } else {
-        mark = k->last_shown != 0 ? k->last_shown : k->above != 0 ? k->above : count;
-    }
+    uint16_t first = k->first_shown, last = k->last_shown, mark = menu->help_link;
+    if (first == 0) return;
+    if (mark < first || mark > last) mark = forward ? first : last;
+    else if (forward) mark = mark == last ? first : mark + 1;
+    else mark = mark == first ? last : mark - 1;
     menu->help_link = mark;
-    menu->help_reveal = true;
 }
 
 /// how far PgUp and PgDn scroll the help, in rows
@@ -604,11 +597,10 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             view->line_count = md->count;
             view->width = HELP_WIDTH;
             view->link = menu->help_link;
-            view->reveal = menu->help_reveal;
             view->jump = menu->help_jump;
             view->jump_line = menu->help_jump_line;
             view->links = &menu->help_links;
-            menu->help_reveal = menu->help_jump = false;        // once, in this frame
+            menu->help_jump = false;        // once, in this frame
             keys = md->link_count > 0 ? "left/right: part   up/down, PgUp/PgDn: scroll   tab: links   enter: follow   backspace: back"
                                       : "left/right: the part   up/down, PgUp/PgDn, Home/End: scroll   esc: back";
             break;

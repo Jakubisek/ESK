@@ -501,26 +501,18 @@ typedef struct {
     int col;            ///< the column in it
     int hang;           ///< the column the line's wrapped rows begin at
     uint16_t marked;    ///< the marked link (0: none)
-    size_t marked_row;  ///< the row the marked link begins on (SIZE_MAX: not laid out)
     size_t jump_line;   ///< a line whose first row is noted (SIZE_MAX: none)
     size_t jump_row;    ///< that row
     menu_links_t links; ///< the links that show, of the rows from `first` on
 } layout_t;
 
 
-// a link's piece on the layout's row: where the marked one begins, and which links show
+// a link's piece on the layout's row: which links show
 static void note_link(layout_t *l, uint16_t link)
 {
-    if (link == l->marked && l->marked_row == SIZE_MAX) l->marked_row = l->row;
-    menu_links_t *k = &l->links;
-    if (l->row < l->first) {
-        k->above = link;
-    } else if (l->row >= l->first + l->shown) {
-        if (k->below == 0) k->below = link;
-    } else {
-        if (k->first_shown == 0) k->first_shown = link;
-        k->last_shown = link;
-    }
+    if (l->row < l->first || l->row >= l->first + l->shown) return;
+    if (l->links.first_shown == 0) l->links.first_shown = link;
+    l->links.last_shown = link;
 }
 
 // `len` characters of a segment's text (or its tile, or its rule) at the layout's place, if that row shows
@@ -616,7 +608,6 @@ static void lay_out_line(layout_t *l, const status_line_t *line)
 static size_t lay_out(layout_t *l, const window_t *w)
 {
     l->row = 0;
-    l->marked_row = SIZE_MAX;
     l->links = (menu_links_t){ 0 };
     for (size_t i = 0; i < w->line_count; i++) {
         if (i == l->jump_line) l->jump_row = l->row;
@@ -818,10 +809,6 @@ static void draw_menu(const menu_view_t *m, int screen_rows, int screen_cols)
         size_t total = lay_out(&l, &(window_t){ .lines = m->lines, .line_count = m->line_count });
         shown = total < (size_t)room ? (int)total : room;
         if (m->jump && m->jump_line < m->line_count) top = l.jump_row;
-        if (m->reveal && l.marked_row != SIZE_MAX && shown > 0) {
-            if (l.marked_row < top) top = l.marked_row;
-            if (l.marked_row >= top + (size_t)shown) top = l.marked_row - (size_t)shown + 1;
-        }
         if (top + (size_t)shown > total) top = total > (size_t)shown ? total - (size_t)shown : 0;
     }
     if (shown < 1) shown = 1;

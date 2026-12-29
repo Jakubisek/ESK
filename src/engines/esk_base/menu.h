@@ -120,7 +120,6 @@ typedef struct {
     size_t help_part;               ///< the part of the help shown
     markdown_t help[HELP_PARTS];    ///< each part's lines, once laid out
     uint16_t help_link;             ///< the marked link of the part shown (0: none)
-    bool help_reveal;               ///< the next frame scrolls to the marked link
     bool help_jump;                 ///< the next frame scrolls to help_jump_line
     size_t help_jump_line;
     menu_links_t help_links;        ///< the links the last frame showed
