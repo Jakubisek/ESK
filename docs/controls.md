@@ -8,8 +8,8 @@
 | `F` | bring the next tick forward, but no sooner than 50 ms after the last one (if held, it runs at the fast speed) |
 | `C` | centre the view on the player |
 | `Esc` | open the menu and freeze the world |
-| `Space` | open rewind (see last section **Rewinding and proofs**) |
-| `Ctrl+R` | jump to the end of the branch you rewound from (see below) |
+| `Space` | open rewind (see [Rewinding and proofs](#rewinding-and-proofs)) |
+| `Ctrl+R` | jump to the end of the branch you rewound from (see [below](#rewinding-and-proofs)) |
 | `Ctrl+S` | save the world you play |
 | `Ctrl+C` | save and quit ESK |
 
@@ -31,7 +31,7 @@
 While in the game, you control the player tile shown as ` @ `. Use `W A S D` or the arrow keys to attempt a step in the respective direction. Stepping into any tile will **push it**, but only if the cell behind it is empty (drawn black, with no tile at all).
 
 When your step succeeds, the tile is pushed in the same direction, while the player tile takes its previous position. You never push more than one tile, so a step fails when the cell behind the tile holds anything; when that happens you **grab** the tile you are pushing into. Your next move in any other direction **pulls** it with you: it moves one cell in the same direction you moved, if that cell is empty (or it is the one you just left). Moving towards the tile again only tries the push again.
-> the above is only true away from warp space and fusion, for more info check the rules
+> the above is only true away from [warp space](basics.md#warp) and [fusion](basics.md#fusion), for more info check the [rules](rules.md)
 
 To visually verify if a block is grabbed, toggle label view with `I`: a grabbed block is shown black on white like the player, as long as the grab lasts.
 
@@ -42,12 +42,12 @@ Accessed by pressing `Esc` from a loaded world.
 
 - **continue**: return back to the world
 - **rewind world**: the same as pressing `Space` in game
-- **upgrades**: spend score, only in freeplay and survival (section **Game modes and score**)
-- **new world**: create a new world (see section **Worlds**)
+- **upgrades**: spend score, only in freeplay and survival (see [Spending score](#spending-score-upgrades))
+- **new world**: create a new world (see [Worlds](#worlds))
 - **load world**: the worlds next to the game (only `*.eskw` or `*.txt` files)
-- **export as text**: the world's blocks as a text file (section **Worlds**), not for text worlds
-- **export proof**: the world's proof as a proof file (section **Rewinding and proofs**)
-- **help**: this help; left and right switch its three parts
+- **export as text**: the world's blocks as a text file (see [Worlds](#worlds)), not for text worlds
+- **export proof**: the world's proof as a proof file (see [Rewinding and proofs](#rewinding-and-proofs))
+- **help**: this help; left and right switch its three parts, `Tab` marks a link, `Enter` follows it and `Backspace` goes back
 - **save and quit**: same as pressing `Ctrl+C` in game
 
 
@@ -60,7 +60,7 @@ The game treats `world.eskw` as the default world file and will load it automati
 > `esk_base your_world.eskw`
 
 Every world has a name matching its filename (to rename a world, simply rename the file); there are also other settings:
-- **mode**:  freeplay, creative or survival (see below)
+- **mode**:  freeplay, creative or survival (see [Game modes and score](#game-modes-and-score))
 - **size**:  how many tiles the world holds, always a square: small (1024 x 1024), normal (65536 x 65536, the default) or large (2^32 x 2^32)
 - **background**:  empty, or filled with matter
 - **border**: on places a square wall of border tiles around the world
@@ -75,7 +75,7 @@ The format follows these rules:
 - the world may contain at most one `@` symbol (without one, the player starts just above the top left tile)
 
 > a loaded `*.txt` file is never written to: saving creates a new `.eskw` world beside it
-> the mode is forced into creative (see below), in a normal world without a border
+> the mode is forced into [creative](#creative), in a normal world without a border
 
 
 # Game modes and score
@@ -87,7 +87,7 @@ Every ` S ` (score block) destroyed, by you directly or by the world, gives 1000
 
 ## Survival
 Like freeplay but every step that actually changes your position costs 1 score. Reaching a score of 0 loses the world: you cannot continue playing, but it is still saved as it is.
-> you can rewind a lost world and play on from before, even after loading it again (see section **Rewinding and proofs** below).
+> you can rewind a lost world and play on from before, even after loading it again (see [Rewinding and proofs](#rewinding-and-proofs)).
 
 ## Creative
 Score cannot be gained or spent, its per tick gain is still measured but a sum is not kept. Additionally, a generator **you** pull directly away from any block leaves a copy of that block, the way it leaves matter when pulled away from matter.
