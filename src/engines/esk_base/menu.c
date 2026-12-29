@@ -317,15 +317,90 @@ static menu_action_t key_confirm(menu_t *menu, int key)
 }
 
 
-// the parts of the help, in the order left and right go through them
+// the parts of the help, in the order left and right go through them, and their files (links name them)
 static const doc_t *const HELP_DOCS[HELP_PARTS] = { &DOC_CONTROLS, &DOC_BASICS, &DOC_RULES };
 static const char *const HELP_NAMES[HELP_PARTS] = { "controls", "basics", "rules" };
+static const char *const HELP_FILES[HELP_PARTS] = { "controls.md", "basics.md", "rules.md" };
+
+
+// a part of the help, laid out the first time it is needed (nullptr if memory ran out)
+static const markdown_t *help_doc(menu_t *menu, size_t part)
+{
+    markdown_t *md = &menu->help[part];
+    if (md->count == 0 && !markdown_lines(md, HELP_DOCS[part]->lines, HELP_DOCS[part]->count)) return nullptr;
+    return md;
+}
+
+
+/*
+    Follows a link of the part shown: "#anchor" goes to a heading of the same part,
+    "file.md#anchor" to one of another part ("file.md" alone to its top). The place it leaves
+    is remembered for Backspace (the oldest one forgotten when there are too many). A target
+    that leads nowhere says so, and stays.
+*/
+static void follow_link(menu_t *menu, const char *target)
+{
+    const char *hash = strchr(target, '#');
+    size_t file_len = hash != nullptr ? (size_t)(hash - target) : strlen(target);
+    size_t part = menu->help_part;
+    if (file_len > 0) {
+        for (part = 0; part < HELP_PARTS; part++) {
+            if (strlen(HELP_FILES[part]) == file_len && strncmp(HELP_FILES[part], target, file_len) == 0) break;
+        }
+    }
+    const markdown_t *md = part < HELP_PARTS ? help_doc(menu, part) : nullptr;
+    size_t line = md == nullptr ? SIZE_MAX : hash == nullptr || hash[1] == '\0' ? 0 : markdown_find(md, hash + 1);
+    if (line == SIZE_MAX) {
+        char text[sizeof menu->message];
+        snprintf(text, sizeof text, "the link leads nowhere: %.400s", target);
+        menu_message(menu, text);
+        return;
+    }
+    if (menu->help_back_count == HELP_HISTORY) {
+        memmove(menu->help_back, menu->help_back + 1, (HELP_HISTORY - 1) * sizeof *menu->help_back);
+        menu->help_back_count--;
+    }
+    menu->help_back[menu->help_back_count++] = (help_place_t){ menu->help_part, menu->top, menu->help_link };
+    menu->help_part = part;
+    menu->help_link = 0;
+    menu->help_jump = true;
+    menu->help_jump_line = line;
+}
+
+
+/*
+    Tab marks the next link, Shift+Tab the previous one: the one after (before) the marked
+    link if that shows, otherwise the first (last) that shows, or failing that the nearest one
+    below (above) what shows; past the last (first) link it starts over. The text then scrolls
+    to show it.
+*/
+static void mark_link(menu_t *menu, bool forward)
+{
+    const markdown_t *md = help_doc(menu, menu->help_part);
+    if (md == nullptr || md->link_count == 0) return;
+    const menu_links_t *k = &menu->help_links;
+    uint16_t count = (uint16_t)md->link_count, mark = menu->help_link;
+    bool shows = mark != 0 && k->first_shown != 0 && mark >= k->first_shown && mark <= k->last_shown;
+    if (shows) {
+        mark = forward ? (mark == count ? 1 : mark + 1) : (mark == 1 ? count : mark - 1);
+    } else if (forward) {
+        mark = k->first_shown != 0 ? k->first_shown : k->below != 0 ? k->below : 1;
+    } else {
+        mark = k->last_shown != 0 ? k->last_shown : k->above != 0 ? k->above : count;
+    }
+    menu->help_link = mark;
+    menu->help_reveal = true;
+}
 
 /// how far PgUp and PgDn scroll the help, in rows
 constexpr size_t HELP_PAGE = 10;
 
 
-// the help: left and right switch its part (from its top), the rest scrolls it
+/*
+    The help: left and right switch its part (from its top), Tab and Shift+Tab mark its links,
+    Enter follows the marked one and Backspace goes back, the rest scrolls it (the mark stays,
+    even out of view).
+*/
 static void key_help(menu_t *menu, int key)
 {
     if (key == RKEY_ESC) {
@@ -336,6 +411,26 @@ static void key_help(menu_t *menu, int key)
         bool back = key == RKEY_LEFT || key == 'a' || key == 'A';
         menu->help_part = (menu->help_part + (back ? HELP_PARTS - 1 : 1)) % HELP_PARTS;
         menu->top = 0;
+        menu->help_link = 0;
+        return;
+    }
+    if (key == '\t' || key == RKEY_BACKTAB) {
+        mark_link(menu, key == '\t');
+        return;
+    }
+    if (key == RKEY_ENTER) {
+        const markdown_t *md = help_doc(menu, menu->help_part);
+        if (md != nullptr && menu->help_link != 0 && menu->help_link <= md->link_count) {
+            follow_link(menu, md->targets[menu->help_link - 1]);
+        }
+        return;
+    }
+    if (key == RKEY_BACKSPACE) {
+        if (menu->help_back_count == 0) return;
+        help_place_t place = menu->help_back[--menu->help_back_count];
+        menu->help_part = place.part;
+        menu->top = place.top;
+        menu->help_link = place.link;
         return;
     }
     // too far down is fine: the box keeps the last rows in view (and sets `top` back)
@@ -493,9 +588,11 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             break;
         case MENU_HELP: {
             // each part laid out once, when first shown
-            markdown_t *md = &menu->help[menu->help_part];
-            const doc_t *doc = HELP_DOCS[menu->help_part];
-            if (md->count == 0 && !markdown_lines(md, doc->lines, doc->count)) menu_message(menu, "not enough memory for the help");
+            const markdown_t *md = help_doc(menu, menu->help_part);
+            if (md == nullptr) {
+                menu_message(menu, "not enough memory for the help");
+                md = &menu->help[menu->help_part];      // empty
+            }
             view->title = "Help";
             view->subtitle = stash(text, "%s%s%s   %s%s%s   %s%s%s", menu->help_part == 0 ? "[" : " ", HELP_NAMES[0],
                                    menu->help_part == 0 ? "]" : " ", menu->help_part == 1 ? "[" : " ", HELP_NAMES[1],
@@ -506,7 +603,14 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             view->lines = md->lines;
             view->line_count = md->count;
             view->width = HELP_WIDTH;
-            keys = "left/right: the part   up/down, PgUp/PgDn, Home/End: scroll   esc: back";
+            view->link = menu->help_link;
+            view->reveal = menu->help_reveal;
+            view->jump = menu->help_jump;
+            view->jump_line = menu->help_jump_line;
+            view->links = &menu->help_links;
+            menu->help_reveal = menu->help_jump = false;        // once, in this frame
+            keys = md->link_count > 0 ? "left/right: part   up/down, PgUp/PgDn: scroll   tab: links   enter: follow   backspace: back"
+                                      : "left/right: the part   up/down, PgUp/PgDn, Home/End: scroll   esc: back";
             break;
         }
         default: break;

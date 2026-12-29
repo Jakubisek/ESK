@@ -33,6 +33,17 @@
 /// the parts of the help, and how wide its box is (it gets less on a narrow terminal)
 constexpr size_t HELP_PARTS = 3;
 constexpr int HELP_WIDTH = 100;
+/// how many links back Backspace can go in the help
+constexpr size_t HELP_HISTORY = 64;
+
+/**
+    A place in the help to go back to: a part, how far down it was, and the link marked there.
+*/
+typedef struct {
+    size_t part;
+    size_t top;
+    uint16_t link;
+} help_place_t;
 
 /// the longest name of a new world
 constexpr size_t MENU_NAME_MAX = 32;
@@ -108,6 +119,13 @@ typedef struct {
     char message[512];              ///< a message in place of the footer, until the next key
     size_t help_part;               ///< the part of the help shown
     markdown_t help[HELP_PARTS];    ///< each part's lines, once laid out
+    uint16_t help_link;             ///< the marked link of the part shown (0: none)
+    bool help_reveal;               ///< the next frame scrolls to the marked link
+    bool help_jump;                 ///< the next frame scrolls to help_jump_line
+    size_t help_jump_line;
+    menu_links_t help_links;        ///< the links the last frame showed
+    help_place_t help_back[HELP_HISTORY];   ///< where links were followed from, the last one last
+    size_t help_back_count;
     confirm_t confirm;              ///< the confirmation, while it is open
     menu_screen_t confirm_from;     ///< the screen it was opened over (MENU_CLOSED: the world)
 } menu_t;
