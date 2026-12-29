@@ -102,6 +102,8 @@ A bonding block ` B ` sticks to every *bondable* block next to it. The joined bl
 ```
 > it keeps moving right; with ` N ` and ` P ` swapped, it moves left
 
+The players push and pull ignore bonds, so you can separate blocks as if they were never bonded.
+
 
 # Corrosion
 
@@ -115,4 +117,9 @@ At the end of every tick, every *corrodible* block next to corrosion ` C ` turns
 
 The empty cells next to a warp block are **warp space**: for a moving *warpable* block it is as if they did not exist, so it crosses a whole corridor of them in one step. Blocks that are not *warpable* ignore warp space completely and move through it cell by cell. Since the player tile ` @ ` is *warpable*, you can use long lines of warp blocks to cover long distances instantly.
 > a *warpable* block is never pushed onto warp space: it jumps over it
-> to get one next to a ` W ` (for fusion, say), push the ` W ` up to it instead
+
+A few tips for working with warp blocks:
+- to get a *warpable* next to a ` W ` (for fusion, say), push ` W ` instead of the other block
+- you can also pull any block next to ` W ` regardless if it is *warpable* or not 
+
+Warp space can also tear apart bonds, in fact it is the only non-destructive way how to separate a body (without player involvement).
