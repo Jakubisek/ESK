@@ -135,7 +135,7 @@ static void details(const stats_t *stats, const game_t *game, status_t *status)
 {
     status_line(status);
     if (stats->count == 0) {
-        status_add(status, STYLE_DIM, "statistics after the first tick");
+        status_add(status, STYLE_DIM, "statistics are only available after the first tick");
         return;
     }
     uint64_t sorted[STATS_WINDOW], total = 0, gained = 0, phases[PHASE_COUNT] = { 0 }, all_phases = 0;

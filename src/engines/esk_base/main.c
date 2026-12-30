@@ -196,8 +196,8 @@ static void ask_truncate(session_t *s, menu_action_t after)
              (unsigned long long)(s->saved_steps - s->shared), s->file);
     snprintf(s->confirm_details, sizeof s->confirm_details,
              "The file holds the world after %llu steps, and this world shares only the first %llu of them (you rewound "
-             "and played on from there). The rest is lost once saved. If you rewound only to look back, Ctrl+R jumps to "
-             "the end of the proof you rewound from.%s",
+             "and continued from there). The rest is lost once saved. If you rewound only to look back, Ctrl+R switches "
+             "to the end of the proof you rewound from.%s",
              (unsigned long long)s->saved_steps, (unsigned long long)s->shared,
              after == ACTION_QUIT ? " Ctrl+C quits without saving (the file keeps its last save)." : "");
     confirm_t confirm = { .title = "Save", .question = s->confirm_question, .yes = "save anyway", .details = s->confirm_details,
@@ -248,7 +248,7 @@ static bool save_as_world(session_t *s)
 {
     char file[FILE_MAX], text[3 * FILE_MAX + 100];
     if (!save_as_name(s, file, sizeof file)) {
-        snprintf(text, sizeof text, "not saved: no free name for a world save beside %s (it is never saved over)", s->file);
+        snprintf(text, sizeof text, "not saved: no free name for a world save beside %s (it is read-only)", s->file);
         tell(s, text);
         return false;
     }
@@ -258,7 +258,7 @@ static bool save_as_world(session_t *s)
         tell(s, text);
         return false;
     }
-    snprintf(text, sizeof text, "saved as %s (the text world %s is never saved over: the world goes on in %s)", file,
+    snprintf(text, sizeof text, "saved as %s (the text world %s is read-only: continuing with %s)", file,
              s->file, file);
     tell(s, text);
     snprintf(s->file, sizeof s->file, "%s", file);
@@ -277,7 +277,7 @@ static bool save_for(session_t *s, menu_action_t after)
 {
     if (!s->loaded) return true;
     if (s->proof_only) {
-        tell(s, "a proof is only looked through: it is not saved");
+        tell(s, "a proof is read-only: it is not saved");
         return false;
     }
     if (s->broken) {
@@ -322,11 +322,11 @@ static void ask_text_world(session_t *s, menu_action_t leaving)
     char file[FILE_MAX];
     if (!save_as_name(s, file, sizeof file)) snprintf(file, sizeof file, "a world save");
     s->after_save = leaving;
-    snprintf(s->confirm_question, sizeof s->confirm_question, "%s is a text world: it is never saved over", s->file);
+    snprintf(s->confirm_question, sizeof s->confirm_question, "%s is a text world: it is read-only", s->file);
     snprintf(s->confirm_yes, sizeof s->confirm_yes, "save as %s", file);
-    snprintf(s->confirm_no, sizeof s->confirm_no, "discard the changes (%s stays as it was)", s->file);
+    snprintf(s->confirm_no, sizeof s->confirm_no, "discard the changes (%s is kept unchanged)", s->file);
     snprintf(s->confirm_details, sizeof s->confirm_details,
-             "A text file is only a template. Saved, the world goes on as %s: the text as its start, and everything "
+             "A text file is only a template. Saved, the world continues as %s: the text as its start, and everything "
              "done since as its proof, all of it rewindable.%s", file,
              leaving == ACTION_QUIT ? " Ctrl+C saves it so, and quits." : "");
     confirm_t confirm = { .title = "Text world", .question = s->confirm_question, .yes = s->confirm_yes,
@@ -479,7 +479,7 @@ static void stop_rewind(session_t *s)
 static void play_on(session_t *s)
 {
     if (s->seek.target != s->seek.at || s->seek.work != nullptr) {
-        note(s, "still replaying: wait until the world shown is the one asked for");
+        note(s, "still replaying: please wait");
         return;
     }
     if (s->seek.at == rewind_steps(&s->game)) {
@@ -489,7 +489,7 @@ static void play_on(session_t *s)
     timeline_t branch;
     uint64_t at = s->seek.at;
     if (!seek_resume(&s->seek, &s->game, &s->ladder, &branch.game, &branch.ladder)) {
-        note(s, "not enough memory to play on from there");
+        note(s, "not enough memory to continue from there");
         stop_rewind(s);
         return;
     }
@@ -504,7 +504,7 @@ static void play_on(session_t *s)
     restart_stats(s);
     stop_rewind(s);
     char text[200];
-    snprintf(text, sizeof text, "playing on from step %llu (Ctrl+R jumps to the end of the proof rewound from)",
+    snprintf(text, sizeof text, "continuing from step %llu (Ctrl+R switches back to the proof rewound from)",
              (unsigned long long)at);
     note(s, text);
 }
@@ -532,11 +532,11 @@ static void switch_timelines(session_t *s)
 
 static const confirm_t SWITCH_CONFIRM = {
     .title = "Back to the old proof",
-    .question = "jump to the end of the proof you rewound from?",
-    .yes = "jump to its end",
+    .question = "switch to the end of the proof you rewound from?",
+    .yes = "switch",
     .details = "This world is not lost: it is kept the same way, and Ctrl+R comes back to it. Only the two are kept, "
-               "and the file holds whichever is saved.",
-    .no = "stay here",
+               "and the saved file holds only one of them.",
+    .no = "cancel",
     .action = ACTION_SWITCH,
 };
 
@@ -549,7 +549,7 @@ static void rewind_key(session_t *s, int k)
         return;
     }
     if (s->proof_only && k == RKEY_ENTER) {
-        note(s, "a proof is only looked through: it cannot be played on");
+        note(s, "a proof is read-only: cannot continue into the world");
         return;
     }
     switch (k) {
@@ -596,10 +596,10 @@ static void rewind_status(const session_t *s, status_t *lines)
     if (k->at == rewind_steps(&s->game)) status_add(lines, STYLE_DIM, s->proof_only ? "    (the end)" : "    (the present)");
     status_line(lines);
     if (s->proof_only) {
-        status_add(lines, STYLE_DIM, "left/right: a step   up/down: 100   wheel: 10   Home/End: the start, the end   esc: quit");
+        status_add(lines, STYLE_DIM, "left/right: step 1   wheel: 10   up/down: 100   Home/End: start, end   Esc: quit");
     } else {
-        status_add(lines, STYLE_DIM, "left/right: a step   up/down: 100   wheel: 10   Home/End: the start, the present   "
-                                     "enter: play on from here   esc: back to the present");
+        status_add(lines, STYLE_DIM, "left/right: step 1   wheel: 10   up/down: 100   Home/End: start, present   "
+                                     "Enter: continue from here   Esc: discard rewind");
     }
 }
 
@@ -676,13 +676,18 @@ static void act(session_t *s, menu_action_t action)
             upgrade_t u = menu_chosen_upgrade(&s->menu);
             uint64_t price = economy_price(&s->game.state, u);
             bool bought = false;
-            if (s->broken || game_lost(&s->game)) {
-                tell(s, "nothing can be bought in a world that does not go on");
+            if (s->broken) {
+                tell(s, "unrecoverable failure: cannot continue (please reload)");
+                break;
+            }
+            if (game_lost(&s->game)) {
+                // the player's score should be 0 anyway
+                tell(s, "this world is lost: cannot purchase");
                 break;
             }
             if (game_buy(&s->game, u, &bought) != STEP_OK) {
                 s->broken = true;
-                tell(s, "out of memory: the world could not be calculated (quit, and load it again)");
+                tell(s, "out of memory: cannot continue (please reload)");
                 break;
             }
             if (bought) snprintf(text, sizeof text, "bought %s, level %u", economy_upgrade_name(u), s->game.state.levels[u]);
@@ -727,7 +732,7 @@ static void act(session_t *s, menu_action_t action)
             }
             switch_to(s, &game, file, false);
             s->menu.screen = MENU_CLOSED;
-            snprintf(text, sizeof text, "new world %s", file);
+            snprintf(text, sizeof text, "successfully created a new world: %s", file);
             note(s, text);
             break;
         }
@@ -737,17 +742,17 @@ static void act(session_t *s, menu_action_t action)
         case ACTION_EXPORT: {
             char file[FILE_MAX + 8];
             sibling(s->file, TEXT_EXTENSION, file, sizeof file);
-            const char *error = worlds_exists(file) ? "the file exists already (it is not overwritten)"
+            const char *error = worlds_exists(file) ? "a file with that name already exists (it was not overwritten)"
                                                     : game_save_text(&s->game, file);
             if (error) snprintf(text, sizeof text, "not exported: %s: %s", file, error);
-            else snprintf(text, sizeof text, "exported as %s (only the tiles: no size, border or background)", file);
+            else snprintf(text, sizeof text, "exported as %s (border and background excluded)", file);
             tell(s, text);
             break;
         }
         case ACTION_EXPORT_PROOF: {
             char file[FILE_MAX + 8];
             sibling(s->file, PROOF_EXTENSION, file, sizeof file);
-            const char *error = worlds_exists(file) ? "the file exists already (it is not overwritten)"
+            const char *error = worlds_exists(file) ? "a proof with that name already exists (it was not overwritten)"
                                                     : game_save_proof(&s->game, file);
             if (error) snprintf(text, sizeof text, "not exported: %s: %s", file, error);
             else snprintf(text, sizeof text, "the proof exported as %s (%llu steps)", file,
@@ -823,7 +828,7 @@ static void key(session_t *s, int k)
         case ' ': start_rewind(s); return;
         case KEY_CTRL_R:
             if (s->has_other) menu_confirm(&s->menu, &SWITCH_CONFIRM);
-            else note(s, "Ctrl+R: nothing to jump to (it jumps to the end of the proof rewound from, after playing on)");
+            else note(s, "Ctrl+R: nothing to switch to (no rewind has been played on yet)");
             s->pending = INPUT_NONE;
             return;
         case '\t': s->view = (s->view + 1) % VIEW_COUNT; return;
@@ -854,11 +859,11 @@ static void key(session_t *s, int k)
 
 static const confirm_t LOST_CONFIRM = {
     .title = "Lost",
-    .question = "the score reached 0: the world is lost",
-    .yes = "rewind the world",
-    .details = "A lost world takes no more steps. Rewind it and play on from before, now or after loading it again "
-               "(it is saved as it is, with all that led here), or load or start another world from the menu.",
-    .no = "look at it",
+    .question = "your score reached 0: the world is lost",
+    .yes = "rewind",
+    .details = "You cannot continue playing in this world. You can still rewind to any point in the past to recover it, "
+               "or start a new one from the menu (rewinding is still possible after you quit and load this world again).",
+    .no = "view world",
     .action = ACTION_REWIND,
 };
 
@@ -870,13 +875,15 @@ static void show_goal(session_t *s)
     uint64_t seconds = g->played_ms / 1000;
     snprintf(s->confirm_question, sizeof s->confirm_question, "a score of %llu: the goal is reached",
              (unsigned long long)g->state.score);
+
+    // TODO: nicer goal screen
     snprintf(s->confirm_details, sizeof s->confirm_details,
              "%llu moves, %llu ticks, played for %llu:%02u:%02u, %llu blocks in the world; upgrades: block capacity %u, "
-             "your reward %u, the machines' reward %u. Nothing changes: the world goes on.",
+             "your reward %u, the machines' reward %u.",
              (unsigned long long)g->log.actions, (unsigned long long)g->log.ticks, (unsigned long long)(seconds / 3600),
              (unsigned)(seconds / 60 % 60), (unsigned)(seconds % 60), (unsigned long long)economy_blocks(g->automata),
              g->state.levels[UPGRADE_CAPACITY], g->state.levels[UPGRADE_REWARD_PLAYER], g->state.levels[UPGRADE_REWARD_MACHINES]);
-    confirm_t confirm = { .title = "Goal", .question = s->confirm_question, .yes = "go on", .details = s->confirm_details,
+    confirm_t confirm = { .title = "Goal", .question = s->confirm_question, .yes = "continue", .details = s->confirm_details,
                           .action = ACTION_RESUME };
     menu_confirm(&s->menu, &confirm);
 }
@@ -896,7 +903,7 @@ static void slot(session_t *s)
     int64_t spent = clock_ns() - start;
     if (status != STEP_OK) {
         s->broken = true;
-        note(s, "out of memory: the world could not be calculated (quit, and load it again)");
+        note(s, "out of memory: cannot continue calculations (please reload)");
         s->note_until = INT64_MAX;
         return;
     }
@@ -950,7 +957,6 @@ static void read_world(const void *source, pos_t corner, size_t w, size_t h, til
 }
 
 
-// no world: nothing but empty cells
 static void read_nothing(const void *, pos_t, size_t w, size_t h, tile_t *out)
 {
     for (size_t i = 0; i < w * h; i++) out[i] = T_EMPTY;
@@ -1016,7 +1022,7 @@ static void draw(session_t *s)
 static bool open_world(session_t *s, const char *file)
 {
     if (strlen(file) >= FILE_MAX) {
-        fprintf(stderr, "esk_base: %s: the name is too long\n", file);
+        fprintf(stderr, "esk_base: %s: the name is too long (at most %zu characters)\n", file, FILE_MAX - 1);
         return false;
     }
     game_t game;

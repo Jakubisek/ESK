@@ -715,47 +715,74 @@ static void draw_menu_row(const menu_row_t *row, bool selected, bool cursor, int
 
 
 /*
-    A row's description: plain text wrapped at spaces to the width (a word longer than the
-    width is cut), drawn dimmed from row y on, but never at or past row `limit`.
-    Returns the rows it takes, drawn or not.
+    One line of a row's description, the `n` characters at `p`: wrapped at spaces to the width
+    (a word longer than the width is cut), drawn dimmed from row y on, but never at or past row
+    `limit`. Returns the rows it takes, drawn or not; an empty line still takes one.
+*/
+static int menu_detail_line(const char *p, int n, int y, int x, int width, int limit, bool draw)
+{
+    int rows = 0, at = 0;
+    while (at < n && p[at] == ' ') at++;
+    if (at == n) return 1;
+    while (at < n) {
+        int fit = 0;                    // the longest run of whole words within the width
+        while (at + fit < n) {
+            int end = fit;
+            while (at + end < n && p[at + end] == ' ') end++;
+            while (at + end < n && p[at + end] != ' ') end++;
+            if (end > width) break;
+            fit = end;
+        }
+        if (fit == 0) {                 // a word longer than the width: cut at the width
+            while (fit < width && at + fit < n) fit++;
+        }
+        if (draw && y + rows < limit) {
+            attron(COLOR_PAIR(PAIR_DIM));
+            mvaddnstr(y + rows, x, p + at, fit);
+            attroff(COLOR_PAIR(PAIR_DIM));
+        }
+        rows++;
+        at += fit;
+        while (at < n && p[at] == ' ') at++;
+    }
+    return rows;
+}
+
+
+/*
+    A row's description: plain text, where '\n' breaks a line and each line is wrapped to the
+    width (see menu_detail_line()). Returns the rows it takes, drawn or not.
 */
 static int menu_detail(const char *text, int y, int x, int width, int limit, bool draw)
 {
     if (width < 1) return 0;
     int rows = 0;
     const char *p = text;
-    while (*p == ' ') p++;
     while (*p != '\0') {
-        int fit = 0;                    // the longest run of whole words within the width
-        while (p[fit] != '\0') {
-            int end = fit;
-            while (p[end] == ' ') end++;
-            while (p[end] != '\0' && p[end] != ' ') end++;
-            if (end > width) break;
-            fit = end;
-        }
-        if (fit == 0) {                 // a word longer than the width: cut at the width
-            while (fit < width && p[fit] != '\0') fit++;
-        }
-        if (draw && y + rows < limit) {
-            attron(COLOR_PAIR(PAIR_DIM));
-            mvaddnstr(y + rows, x, p, fit);
-            attroff(COLOR_PAIR(PAIR_DIM));
-        }
-        rows++;
-        p += fit;
-        while (*p == ' ') p++;
+        int n = (int)strcspn(p, "\n");
+        rows += menu_detail_line(p, n, y + rows, x, width, limit, draw);
+        p += n;
+        if (*p == '\n') p++;
     }
     return rows;
 }
 
 
-// the rows of the box a menu row takes: itself, its description, and an empty row after that
-// unless it is the last
+/*
+    The rows of the box a menu row takes: itself, its description (or the room for the tallest
+    of the descriptions it can show), and an empty row after that unless it is the last.
+*/
 static int menu_row_height(const menu_view_t *m, size_t r, int inner)
 {
-    if (m->rows[r].detail == nullptr) return 1;
-    return 1 + menu_detail(m->rows[r].detail, 0, 0, inner - MENU_DETAIL_INDENT, 0, false) + (r + 1 < m->count);
+    const menu_row_t *row = &m->rows[r];
+    if (row->detail == nullptr && row->details == nullptr) return 1;
+    int width = inner - MENU_DETAIL_INDENT;
+    int detail = row->detail != nullptr ? menu_detail(row->detail, 0, 0, width, 0, false) : 0;
+    for (size_t i = 0; row->details != nullptr && i < row->detail_count; i++) {
+        int other = menu_detail(row->details[i], 0, 0, width, 0, false);
+        if (other > detail) detail = other;
+    }
+    return 1 + detail + (r + 1 < m->count);
 }
 
 

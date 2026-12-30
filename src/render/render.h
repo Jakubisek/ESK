@@ -131,7 +131,10 @@ typedef struct {
     const char *text;               ///< its label
     const char *right;              ///< a value shown at the right end ("on", "matter"), or nullptr
     const char *input;              ///< text being typed, shown after the label with a cursor, or nullptr
-    const char *detail;             ///< a dimmed description under the row, wrapped to the box, or nullptr
+    const char *detail;             ///< a dimmed description under the row, wrapped to the box ('\n' breaks a line), or nullptr
+    const char *const *details;     ///< every description the row can show, detail among them, or nullptr: the row keeps
+                                    ///< room for the tallest, so the rows below stay put when the description changes
+    size_t detail_count;            ///< how many details there are
     bool centered;                  ///< in the middle of the box (a button rather than a setting)
 } menu_row_t;
 

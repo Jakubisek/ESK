@@ -42,15 +42,25 @@ static const char *const ITEM_TEXT[ITEM_COUNT] = {
 };
 
 /*
-    What each mode is, under its row on the new world screen.
+    What each mode is, under its row on the new world screen, one line each: what it is for,
+    its constraints, and its goal last. The row keeps room for the longest, so the rows below
+    it stay put when the mode changes.
 */
 static const char *const MODE_DESCRIPTIONS[MODE_COUNT] = {
-    [MODE_FREEPLAY] = "The game: every score block destroyed, by you or by the world, scores 1000. Every matter a "
-                      "generator makes costs score, more the more blocks the world holds; score also buys upgrades. "
-                      "The goal is a score of 1 000 000.",
-    [MODE_SURVIVAL] = "Freeplay, and every move costs 1 score: a score of 0, reached any way, loses the world.",
-    [MODE_CREATIVE] = ("For building and testing machines: no score is kept, but the statistics (Tab) still measure "
-                      "the score the world makes. A generator you pull away from any tile leaves a copy of it."),
+    [MODE_FREEPLAY] = "Default: recommended for new players.\n"
+                      "Start with a score of 1000; every generated matter block costs score.\n"
+                      "Destroy or transform a score block to get 1000 score.\n"
+                      "Reach a score of 1 000 000.",
+    [MODE_SURVIVAL] = "Advanced: recommended for experienced players.\n"
+                      "Start with a score of 1000; every generated matter block costs score.\n"
+                      "Every move that changes your position costs 1 score.\n"
+                      "If your score ever reaches 0, the world is lost.\n"
+                      "Destroy or transform a score block to get 1000 score.\n"
+                      "Reach a score of 1 000 000.",
+    [MODE_CREATIVE] = "Default for imports: recommended for testing.\n"
+                      "Pull a generator away from any block to copy it, at no cost.\n"
+                      "Score is measured but not kept.\n"
+                      "No goal.",
 };
 
 // the mode names on the new world screen
@@ -59,7 +69,7 @@ static const char *const MODE_VALUES[MODE_COUNT] = { [MODE_FREEPLAY] = "freeplay
 
 // the sizes on the new world screen, in the order left and right go through them
 static const uint8_t SIZE_BITS[] = { WORLD_BITS_SMALL, WORLD_BITS_NORMAL, WORLD_BITS_LARGE };
-static const char *const SIZE_VALUES[] = { "small: 1024 x 1024", "normal: 65536 x 65536", "large: 2^32 x 2^32" };
+static const char *const SIZE_VALUES[] = { "small: 1024^2", "normal: 65536^2", "large: (2^32)^2" };
 constexpr size_t SIZE_COUNT = sizeof SIZE_BITS / sizeof SIZE_BITS[0];
 
 
@@ -193,7 +203,7 @@ static menu_action_t key_top(menu_t *menu, int key, const menu_session_t *sessio
             return ACTION_NONE;
         case ITEM_LOAD:
             if (!worlds_list(&menu->files)) menu_message(menu, "the game's directory could not be read");
-            else if (menu->files.count == 0) menu_message(menu, "no worlds here (.eskw or .txt files)");
+            else if (menu->files.count == 0) menu_message(menu, "no worlds (only showing .eskw or .txt files)");
             else go(menu, MENU_LOAD);
             return ACTION_NONE;
         case ITEM_EXPORT: return ACTION_EXPORT;
@@ -319,7 +329,7 @@ static menu_action_t key_confirm(menu_t *menu, int key)
 
 // the parts of the help, in the order left and right go through them, and their files (links name them)
 static const doc_t *const HELP_DOCS[HELP_PARTS] = { &DOC_CONTROLS, &DOC_BASICS, &DOC_RULES };
-static const char *const HELP_NAMES[HELP_PARTS] = { "controls", "basics", "rules" };
+static const char *const HELP_NAMES[HELP_PARTS] = { "controls", "esk basics", "full rules" };
 static const char *const HELP_FILES[HELP_PARTS] = { "controls.md", "basics.md", "rules.md" };
 
 
@@ -352,7 +362,7 @@ static void follow_link(menu_t *menu, const char *target)
     size_t line = md == nullptr ? SIZE_MAX : hash == nullptr || hash[1] == '\0' ? 0 : markdown_find(md, hash + 1);
     if (line == SIZE_MAX) {
         char text[sizeof menu->message];
-        snprintf(text, sizeof text, "the link leads nowhere: %.400s", target);
+        snprintf(text, sizeof text, "that link leads nowhere: %.400s", target);
         menu_message(menu, text);
         return;
     }
@@ -530,28 +540,29 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             }
             view->title = "ESK";
             view->subtitle = subtitle(session, text);
-            keys = session->loaded ? "enter: choose   esc: continue   ctrl+s: save   ctrl+c: save and quit"
-                                   : "enter: choose   ctrl+c: quit";
+            keys = session->loaded ? "Enter: choose   Esc: continue   Ctrl+S: save   Ctrl+C: save and quit"
+                                   : "Enter: choose   Ctrl+C: quit";
             break;
         }
         case MENU_NEW:
             view->title = "New world";
-            view->subtitle = "a world of its own, saved here as NAME.eskw";
+            view->subtitle = "saved as NAME.eskw, next to the esk_base executable";
             rows[FIELD_NAME] = (menu_row_t){ .text = "name", .input = menu->name };
             rows[FIELD_MODE] = (menu_row_t){ .text = "mode", .right = MODE_VALUES[menu->settings.mode],
-                                             .detail = MODE_DESCRIPTIONS[menu->settings.mode] };
+                                             .detail = MODE_DESCRIPTIONS[menu->settings.mode],
+                                             .details = MODE_DESCRIPTIONS, .detail_count = MODE_COUNT };
             rows[FIELD_SIZE] = (menu_row_t){ .text = "size", .right = SIZE_VALUES[size_index(menu->settings.side_bits)] };
             rows[FIELD_BACKGROUND] = (menu_row_t){ .text = "background", .right = menu->settings.background == T_MATTER ? "matter" : "empty" };
             rows[FIELD_BORDER] = (menu_row_t){ .text = "border", .right = menu->settings.border ? "on" : "off" };
             rows[FIELD_CREATE] = (menu_row_t){ .text = "create", .centered = true };
             view->count = FIELD_COUNT;
-            keys = menu->selected == FIELD_CREATE ? "enter: create the world   up/down: the settings   esc: back"
-                   : menu->selected == FIELD_NAME ? "type the name   up/down: other settings   enter: to create   esc: back"
-                                                  : "left/right: change   enter: to create   esc: back";
+            keys = menu->selected == FIELD_CREATE ? "Enter: create   up/down: settings   Esc: back"
+                   : menu->selected == FIELD_NAME ? "type the name   up/down: settings   Enter: to create   Esc: back"
+                                                  : "left/right: change   Enter: to create   Esc: back";
             break;
         case MENU_LOAD:
             view->title = "Load world";
-            status_add(text, STYLE_TEXT, "%zu world%s here (.txt: a text world, never saved over: saved as a new .eskw)", menu->files.count,
+            status_add(text, STYLE_TEXT, "%zu world%s here (.txt worlds are read-only: saved as .eskw)", menu->files.count,
                        menu->files.count == 1 ? "" : "s");
             view->subtitle = text->segments[text->segment_count - 1].text;
             view->count = menu->files.count < room ? menu->files.count : room;
@@ -559,16 +570,16 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
                 bool current = session->loaded && strcmp(menu->files.names[i], session->file) == 0;
                 rows[i] = (menu_row_t){ .text = menu->files.names[i], .right = current ? "(loaded)" : nullptr };
             }
-            keys = "enter: load   esc: back";
+            keys = "Enter: load   Esc: back";
             break;
         case MENU_UPGRADES: {
             char score[16];
             view->title = "Upgrades";
             number_short(session->game->state.score, score, sizeof score);
-            view->subtitle = stash(text, "score %s    upgrades change no rule, only what score things give and cost", score);
+            view->subtitle = stash(text, "score %s    upgrades improve what score things give and cost", score);
             upgrade_rows(&session->game->state, rows, text);
             view->count = UPGRADE_COUNT;
-            keys = "enter: buy   esc: back";
+            keys = "Enter: buy   Esc: back";
             break;
         }
         case MENU_CONFIRM:
@@ -577,13 +588,13 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             rows[0] = (menu_row_t){ .text = menu->confirm.yes, .detail = menu->confirm.details };
             rows[1] = (menu_row_t){ .text = menu->confirm.no };
             view->count = menu->confirm.no ? 2 : 1;
-            keys = menu->confirm.no ? "enter: choose   esc: no" : "enter: go on";
+            keys = menu->confirm.no ? "Enter: choose   Esc: no" : "Enter: continue";
             break;
         case MENU_HELP: {
             // each part laid out once, when first shown
             const markdown_t *md = help_doc(menu, menu->help_part);
             if (md == nullptr) {
-                menu_message(menu, "not enough memory for the help");
+                menu_message(menu, "not enough memory to load help");
                 md = &menu->help[menu->help_part];      // empty
             }
             view->title = "Help";
@@ -602,8 +613,8 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             view->links = &menu->help_links;
             view->position = true;
             menu->help_jump = false;        // once, in this frame
-            keys = md->link_count > 0 ? "left/right: part   up/down, PgUp/PgDn: scroll   tab: links   enter: follow   backspace: back"
-                                      : "left/right: the part   up/down, PgUp/PgDn, Home/End: scroll   esc: back";
+            keys = md->link_count > 0 ? "left/right: part   up/down, PgUp/PgDn: scroll   Tab: links   Enter: follow   Backspace: back"
+                                      : "left/right: part   up/down, PgUp/PgDn, Home/End: scroll   Esc: back";
             break;
         }
         default: break;
