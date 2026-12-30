@@ -12,6 +12,7 @@ Examples write every block as its [letter](basics.md#the-blocks), one per cell, 
 - [Bodies](#bodies)
 - [Steps](#steps)
 - [Forces](#forces)
+- [A tick](#a-tick)
 
 ---
 
@@ -27,7 +28,7 @@ Every term below is used in exactly this sense throughout the rules.
 
 ## Space
 - **real neighbourhood**: the four cells directly up, down, left and right of a cell, never the diagonals. It is what the screen shows: two blocks are **next to each other in real space** when they are in each other's real neighbourhood.
-- **warp space**: every empty cell in the real neighbourhood of a warp block ` W `, judged as the tick begins. A cell that holds a block is never warp space.
+- **warp space**: every empty cell in the real neighbourhood of a warp block ` W `. A cell that holds a block is never warp space.
 - **corridor**: cells of warp space one after another along a line.
 - **own space**: how a block counts the cells of a line. A *warpable* block skips warp space, as if it did not exist; any other block counts every cell, warp space included.
 - **next cell**: the first cell along a line from a block, in the block's own space. A *warpable* block's next cell lies beyond any corridor in its way; for any other block, it is a cell of its real neighbourhood.
@@ -155,7 +156,7 @@ Warp space can tear a body apart. A *warpable* block of a moving body whose next
 A step moves a body one move in one direction. What moves, where to, and what it costs follows from the body and the snapshot:
 1. Every block of the body moves to its next cell in that direction.
 2. A moving block whose next cell holds a block that is not moving yet carries that block, and the carried block moves too, together with its whole body. Every block that moves this way carries in turn, each looking at its own next cell, until no moving block has anything more to carry.
-3. A moving fusion block carries only blocks that are not *fusible*. A *fusible* block in its next cell is its **near victim** instead, and the block right behind that one (in real space) its **far victim**: the step carries nothing further there (see **Fusion**).
+3. A moving fusion block carries only blocks that are not *fusible*. A *fusible* block in its next cell is its **near victim** instead, and the block right behind that one (in real space) its **far victim**: the step carries nothing further there (see [Fusion](#fusion)).
 
 A step is **impossible** if it would carry a block that is not *movable*, or if two moving blocks would land in the same cell. Since a fusion block carries what it cannot destroy, a fusion block facing the border ` # ` cannot step.
 
@@ -255,3 +256,123 @@ So an interaction stalls only if neither side can step. Inside one body, both si
 ```
 
 The ` N ` keeps its arrow and the whole body steps left, and again every tick after. The partner never comes instead within a body: its step would be the same body stepping the other way.
+
+
+# A tick
+
+A tick goes through these phases, in this order:
+1. **Wishes**: every body works out its wish (see [Forces](#forces)).
+2. **[Contests](#contests)**: wishes that get in each other's way are decided, and the ones that fail do nothing this tick.
+3. **[Moving](#moving)**: every wish left takes its step, in two stages, and the fusion blocks that moved [fuse](#fusion).
+4. **[Generators](#generators)**: generators that moved away from matter leave new matter behind.
+5. **[Corrosion](#corrosion)**: corrosion spreads by one cell.
+
+Everything, warp space included, is decided from the snapshot, with two exceptions: fusion finds its victims after the first stage of moving, and corrosion looks at the world after moving and generators.
+
+## Claims
+A wish **claims** every block its step would move, and every cell those blocks would land on. Two checks decide which wishes fail, both from the claims of all wishes: rigid rows first, then contests.
+
+## Rigid rows
+A wish fails if its step would carry a block whose body wishes for a different direction: no body is ever carried against its own wish, however much the wish carrying it costs. A wish that fails this way claims nothing, so it never stands in the way of another wish.
+
+```
+. . . .          . . . P
+S N N P    ->    S N N .
+. . . P          . . . P
+. . . S          . . . S
+```
+
+The right ` N ` would carry the ` P ` next to it, but that ` P ` wishes up, away from the lower ` P `: the ` N ` fails, and the ` P ` steps up.
+
+## One motion
+Two wishes in the same direction, one of which would carry a block of the other's body, are **one motion**: they move the same blocks the same way, so they never contest each other.
+
+| start | what happens | end |
+|---|---|---|
+| ` S N N N . ` | the middle ` N ` carries the right one, which wishes right too | ` S N . N N ` |
+
+## Contests
+Two wishes that claim the same block or the same cell, and are not one motion, **contest** each other. The most expensive wish wins: a wish fails if any wish it contests costs as much or more. So on a tie, both fail.
+
+| start | what happens | end |
+|---|---|---|
+| ` S N N . P P S ` | the left ` P `'s step costs more: it wins the cell | ` S N N P . P S ` |
+| ` S N N . N N S ` | both steps cost the same: both fail | ` S N N . N N S ` |
+
+All contests are decided at once: a wish that loses a contest still makes every cheaper wish it contests fail.
+
+## Moving
+The wishes that won move in two stages:
+1. every wish whose step moves no fusion block, unless it is one motion with a wish whose step does;
+2. all the others, after which every fusion block that moved [fuses](#fusion).
+
+Within a stage, everything moves at once. The stages matter only for fusion: a fusion block's victims are the blocks in front of it after the first stage, so a victim that moves away in the first stage escapes.
+
+```
+S N N F N    ->    S N . N F
+. . . . .          . . . . N
+. . . . P          . . . . P
+```
+
+The right ` N ` steps down to the ` P ` in the first stage, so the ` F ` lands on an empty cell and destroys nothing.
+
+## Fusion
+Every fusion block that moved in the second stage fuses with its victims, as they are after its move: the *fusible* block in the cell it landed on, if any, is its near victim, and the *fusible* block behind that one (in real space) its far victim.
+- Every near victim is destroyed.
+- A far victim changes into the product of the recipe for the two victims, if there is one, and if no other fusion block has it as a victim too.
+- A fusion block whose near victim was a ` C ` turns into an ` S `.
+- An ` S ` that is destroyed or changed gives score (see [Game modes and score](controls.md#game-modes-and-score)).
+
+| start | what happens | end |
+|---|---|---|
+| ` S N N F C . ` | the ` F ` destroys the ` C ` and turns into an ` S ` | ` S N . N S . ` |
+
+```
+S N N F M M M F N N S    ->    S N . N F M F N . N S
+```
+
+The middle ` M ` is the far victim of both ` F `, so it stays an ` M `.
+
+The recipes work either way round, so ` M ` and ` N ` make a ` P ` whichever of them is the near victim:
+
+| victims | product |
+|---|---|
+| ` M ` and ` M ` | ` N ` |
+| ` M ` and ` N ` | ` P ` |
+| ` M ` and ` P ` | ` N ` |
+| ` P ` and ` N ` | ` G ` |
+| ` G ` and ` G ` | ` W ` |
+| ` W ` and ` N ` | ` B ` |
+| ` W ` and ` P ` | ` F ` |
+| ` B ` and ` B ` | ` S ` |
+| ` S ` and ` S ` | ` C ` |
+| ` G ` and ` C ` | ` W ` |
+
+> this table is part of the [legend] in-game view(controls.md#in-game-view)
+
+## Generators
+A generator ` G ` that moves directly away from an ` M ` it sees (in its own space, so across a corridor too), while that ` M ` stays put, leaves a new ` M ` in the cell it left. It does not if:
+- the generator is next to a warp block in real space: the cell it leaves becomes warp space, and it still sees the ` M ` across it;
+- a block lands in that cell during the tick.
+
+| start | what happens | end |
+|---|---|---|
+| ` M G B N . P ` | the body steps right, away from the left ` M ` | ` M M G B N P ` |
+
+How the generator moves does not matter: it may step on its own body's wish, or be carried. In some game modes, every new ` M ` costs score: all the new matter of a tick is paid for together, or none of it appears (see [Game modes and score](controls.md#game-modes-and-score)).
+> generators only check their condition before fusion happens so they can still
+> generate matter during their phase even if the checked ` M ` no longer exists
+
+## Corrosion
+Last, corrosion spreads, in the world as it is after moving and generators: every *corrodible* block that sees a ` C ` (in its own space) turns into a ` C `. They all turn at once, so a block that has just turned spreads nothing until the next tick.
+
+| start | what happens | end |
+|---|---|---|
+| ` S N N . C ` | the ` N ` lands next to the ` C `, and turns in the same tick | ` S N . C C ` |
+
+```
+M . C    ->    C . C
+. W .          . W .
+```
+
+The ` M ` sees the ` C ` across the warp space between them.
