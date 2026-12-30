@@ -50,6 +50,8 @@ static const char *const MODE_DESCRIPTIONS[MODE_COUNT] = {
     [MODE_FREEPLAY] = "Default: recommended for new players.\n"
                       "Start with a score of 1000; every generated matter block costs score.\n"
                       "Destroy or transform a score block to get 1000 score.\n"
+                      "-\n"
+                      "-\n"
                       "Reach a score of 1 000 000.",
     [MODE_SURVIVAL] = "Advanced: recommended for experienced players.\n"
                       "Start with a score of 1000; every generated matter block costs score.\n"
@@ -60,6 +62,8 @@ static const char *const MODE_DESCRIPTIONS[MODE_COUNT] = {
     [MODE_CREATIVE] = "Default for imports: recommended for testing.\n"
                       "Pull a generator away from any block to copy it, at no cost.\n"
                       "Score is measured but not kept.\n"
+                      "-\n"
+                      "-\n"
                       "No goal.",
 };
 
