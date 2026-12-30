@@ -348,10 +348,10 @@ The recipes work either way round, so ` M ` and ` N ` make a ` P ` whichever of 
 | ` S ` and ` S ` | ` C ` |
 | ` G ` and ` C ` | ` W ` |
 
-> this table is part of the [legend] in-game view(controls.md#in-game-view)
+> this table is also one of the [legends](controls.md#in-game-view) of the in-game view
 
 ## Generators
-A generator ` G ` that moves directly away from an ` M ` it sees (in its own space, so across a corridor too), while that ` M ` stays put, leaves a new ` M ` in the cell it left. It does not if:
+A generator ` G ` that moves directly away from an ` M ` it sees (in its own space, so across a corridor too), while that ` M ` does not move, leaves a new ` M ` in the cell it left. It does not if:
 - the generator is next to a warp block in real space: the cell it leaves becomes warp space, and it still sees the ` M ` across it;
 - a block lands in that cell during the tick.
 
@@ -360,8 +360,14 @@ A generator ` G ` that moves directly away from an ` M ` it sees (in its own spa
 | ` M G B N . P ` | the body steps right, away from the left ` M ` | ` M M G B N P ` |
 
 How the generator moves does not matter: it may step on its own body's wish, or be carried. In some game modes, every new ` M ` costs score: all the new matter of a tick is paid for together, or none of it appears (see [Game modes and score](controls.md#game-modes-and-score)).
-> generators only check their condition before fusion happens so they can still
-> generate matter during their phase even if the checked ` M ` no longer exists
+
+A generator looks at its ` M ` in the snapshot, so it leaves a new ` M ` even if fusion destroys or changes that ` M ` in the same tick. The new ` M ` appears only after fusion, so it is never a victim in the tick it appears.
+
+```
+P . N B G M F N N S    ->    P N B G M F N . N S
+```
+
+The ` F ` destroys the ` M ` the ` G ` moves away from, but the ` G ` still leaves a new one, which the ` F ` does not fuse.
 
 ## Corrosion
 Last, corrosion spreads, in the world as it is after moving and generators: every *corrodible* block that sees a ` C ` (in its own space) turns into a ` C `. They all turn at once, so a block that has just turned spreads nothing until the next tick.
