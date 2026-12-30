@@ -11,6 +11,7 @@ Examples write every block as its [letter](basics.md#the-blocks), one per cell, 
 - [Block properties](#block-properties)
 - [Bodies](#bodies)
 - [Steps](#steps)
+- [Forces](#forces)
 
 ---
 
@@ -97,8 +98,9 @@ Blocks share **properties** (also called tags), which the rules refer to by name
 ## Weight
 Every block is *light*, *heavy* or *weightless*. To compare two costs, the *heavy* blocks of each are counted first, and only if both have as many do the *light* blocks decide. *Weightless* blocks are never counted. So a single *heavy* block weighs more than any number of *light* ones.
 
-A *weightless* block adds nothing to a cost, but it still takes up its cell, so it can stand in the way. This can manifest in two ways:
-|what is blocked | blocked | resolution without ` @ ` in the way |
+A *weightless* block adds nothing to a cost, but it still takes up its cell, so it can stand in the way, in one of two ways:
+
+| what is blocked | blocked | resolution without ` @ ` in the way |
 |---|---|---|
 | step | ` S N N @ S ` is stable | ` S N N . S ` -> ` S N . N S ` |
 | interaction | ` P @ N ` is stable | ` P . N ` -> ` P N . ` |
@@ -129,20 +131,20 @@ A bonding block ` B ` bonds to every *bondable* block next to it in real space, 
 
 Bonds are found anew from the snapshot every tick, and nothing remembers them between ticks: blocks that end up next to each other in real space are bonded in the next tick, and blocks that end up apart are not.
 
-A body always takes one step as a whole: the forces of all its force blocks count for the body together (see **Forces**), and anything that stops one of its blocks stops all of them.
+A body always takes one step as a whole: the forces of all its force blocks count for the body together (see [Forces](#forces)), and anything that stops one of its blocks stops all of them.
 
 ```
 S N N    ->    S N . N
 . M B          . . M B
 ```
 
-The right ` N `, ` B `, and  ` M ` belong to one body. Its step to the left would carry the ` S `, so only the step to the right is possible, and the whole body takes it.
+The right ` N `, the ` B ` and the ` M ` belong to one body. Its step to the left would carry the ` S `, so only the step to the right is possible, and the whole body takes it.
 
 Warp space can tear a body apart. A *warpable* block of a moving body whose next cell lies across a corridor jumps it, while the rest of the body moves one cell: its bonds cannot follow, so it leaves the body. Blocks that are not *warpable* step into the corridor with their body.
 
 | start | what happens | end |
 |---|---|---|
-| ` S N N B B . W ` | the front ` B ` jumps, ` W ` is carried | ` S N . N B . B W ` | 
+| ` S N N B B . W ` | the front ` B ` jumps, carrying the ` W ` | ` S N . N B . B W ` |
 
 
 # Steps
@@ -156,7 +158,7 @@ A step is **impossible** if it would carry a block that is not *movable*, or if 
 
 The **cost** of a step counts every block that moves, and every victim of a moving fusion block that is *fusible* and not moving itself, each by its [weight](#weight).
 
-| start | what happens | end | 
+| start | what happens | end |
 |---|---|---|
 | ` S N N M M . ` | the right ` N ` carries both ` M ` | ` S N . N M M ` |
 | ` S N N M M S ` | both steps would carry an ` S ` | ` S N N M M S ` |
@@ -165,6 +167,73 @@ The **cost** of a step counts every block that moves, and every victim of a movi
 
 **Bonded first, then fusion.** A step that is impossible with all its bonds intact is tried once more, with every fusion block ignoring its bond to a bonding block right in front of it, in the direction of the step. That bonding block becomes the fusion block's near victim. Bonds behind and beside a fusion block always hold.
 
-| start | end | what happens |
+| start | what happens | end |
 |---|---|---|
-| ` S P P F B B S ` | the ` F ` cuts its bond, the ` B B ` are fused | ` S P . P F S S ` |
+| ` S P P F B B S ` | the ` F ` cuts its bond and fuses the ` B B ` | ` S P . P F S S ` |
+
+
+# Forces
+
+The positive force block ` P ` and the negative force block ` N ` are the only blocks that move on their own. They do it by **interactions**, in pairs.
+
+## Interactions
+Two force blocks interact if one sees the other, or sees an empty cell beyond which it sees the other (each in its own space):
+- two of the same kind that see each other **repel**: each wants to step away from the other;
+- two of opposite kinds with exactly one empty cell between them **attract**: each wants to step towards the other.
+
+Opposite kinds that see each other do not interact at all: attraction ends as soon as the two have pulled together. Force blocks see across corridors like any *warpable* block, so a corridor between two of them does not count as a cell.
+
+| start | what happens | end |
+|---|---|---|
+| ` . P P . ` | they repel | ` P . . P ` |
+| ` P . N ` | they attract | ` P N . ` |
+| ` P N ` | they see each other: no interaction | ` P N ` |
+
+If cell between them is warp space, the two also see each other, and do not attract:
+
+```
+P . N    ->    P . N
+. W .          . W .
+```
+
+Force blocks of the same body interact as well: what that does is described under [Wishes](#wishes).
+
+## Keeping arrows
+Each side of an interaction gets an **arrow**: the direction it wants to step in. Which arrows count is decided by the two sides' steps, the steps of their bodies in the arrows' directions:
+- a side whose step is impossible never keeps its arrow;
+- otherwise, the side whose step is cheaper keeps its arrow, and the other side drops it (a side keeps it too when the other side's step is impossible);
+- if both steps cost the same, both sides keep their arrows in a repulsion; in an attraction, only the side of the lighter kind keeps it: the ` N `.
+
+A kept arrow weighs as much as the other side's step costs: pulling a heavy partner towards you is hard, so stepping to it pulls hard. If the other side's step is impossible, the arrow outweighs every arrow that is not like it.
+
+| start | what happens | end |
+|---|---|---|
+| ` P . N ` | the ` N `'s step is cheaper: only it moves | ` P N . ` |
+| ` . P P M M ` | the left step is cheaper: only it happens | ` P . P M M ` |
+| ` S N N . ` | the left step is impossible: the right one keeps | ` S N . N ` |
+
+## Wishes
+A body's kept arrows add up to its **wish**, the one direction it steps in, if any:
+1. The weights of all its kept arrows are added up per direction.
+2. On each axis, the two opposite directions cancel out: what is left is the difference between them. Two arrows that outweigh everything cancel each other out on an axis too.
+3. The axis with more left wins, in the direction that is left. If both axes have nothing left, or exactly as much, the body has no wish.
+
+The body then wishes for its step in that direction. If that step is impossible, it has no wish.
+
+| start | what happens | end |
+|---|---|---|
+| ` P . N N . ` | the left ` N ` is pulled left harder than pushed right | ` P N . . N ` |
+
+**The partner comes instead.** If the side that kept an attraction's arrow ends up with no wish, because its arrows cancelled out, the arrow goes to its partner instead (if the partner's step is possible), weighing as much as the keeper's step costs. The partner's wish is then decided again, with that arrow added. This never happens between two force blocks of one body.
+
+| start | what happens | end |
+|---|---|---|
+| ` P . N . P ` | the ` N ` is pulled both ways equally, so both ` P ` come to it | ` . P N P . ` |
+
+```
+. . P          . . .
+. . .    ->    . . P
+P . N          . P N
+```
+
+The ` N ` is pulled up and left equally, so it has no wish, and both ` P ` come to it.
