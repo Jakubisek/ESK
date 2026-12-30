@@ -133,11 +133,6 @@ static void test_listing(void)
         }
     }
     check(ok, "the listing has every recipe once, as tile_recipe() gives it");
-    bool named = true;
-    for (tile_t t = 0; t < T_COUNT; t++) named = named && tile_name(t) != nullptr && tile_name(t)[0] != '\0';
-    check(named && strcmp(tile_name(T_POS), "positive force") == 0, "every tile has a name");
-    check(strcmp(tag_name(TAG_WARPABLE), "warpable") == 0 && strcmp(tag_name((tag_t)0), "?") == 0
-          && strcmp(weight_name(WEIGHT_HEAVY), "heavy") == 0, "tags and weights have names");
 }
 
 

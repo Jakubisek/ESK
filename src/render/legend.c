@@ -1,5 +1,6 @@
 #include "render/legend.h"
 #include "automata/tiles.h"
+#include "render/names.h"
 
 /// the widths the windows want, their boxes included
 enum { RECIPES_WIDTH = 19, BLOCKS_WIDTH = 30 };

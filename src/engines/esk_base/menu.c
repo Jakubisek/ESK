@@ -49,9 +49,9 @@ static const char *const ITEM_TEXT[ITEM_COUNT] = {
 static const char *const MODE_DESCRIPTIONS[MODE_COUNT] = {
     [MODE_FREEPLAY] = "Default: recommended for new players.\n"
                       "Start with a score of 1000; every generated matter block costs score.\n"
+                      "-\n"
+                      "-\n"
                       "Destroy or transform a score block to get 1000 score.\n"
-                      "-\n"
-                      "-\n"
                       "Reach a score of 1 000 000.",
     [MODE_SURVIVAL] = "Advanced: recommended for experienced players.\n"
                       "Start with a score of 1000; every generated matter block costs score.\n"
