@@ -47,6 +47,7 @@ Every term below is used in exactly this sense throughout the rules.
 
 ## Ticks
 - **tick**: one update of the world, decided entirely from the **snapshot**, the world as it was when the tick began.
+- **action**: one move of the player between ticks, alone or with a block it pushes or pulls.
 - **interaction**: two force blocks acting on each other: they either **repel** or **attract**.
 - **arrow**: what an interaction gives each of its two sides: a direction to step in, and a weight.
 - **keeping an arrow**: of an interaction's two arrows, usually only one is kept; the other is dropped.
@@ -66,14 +67,16 @@ A world may have a **border**: a band of border blocks ` # ` along the seam wher
 > the game does not show what lies beyond the border
 
 ## Time
-The world advances in ticks. Every block decides what it wants from the snapshot, and then everything happens at once: the order in which the blocks are looked at never matters.
+The world changes in two ways:
+- **ticks**: every block decides what it wants from the snapshot, and then everything happens at once, as the rest of these rules describe. The player takes part as a block: it stands in the way, and it can be carried, but it never moves on its own in a tick.
+- **actions**: the player's own moves, between ticks, as often as the player acts. An action moves only the player and the block it pushes or pulls, with what that causes directly (a fusion, a generator's new matter); nothing else acts during it.
 
-The player is no part of a tick: the player's moves happen between ticks, as often as the player acts. The player also chooses how often ticks come (every 10 s, 200 ms or 50 ms), but the world never stops while the player can act in it. Only the menu and rewinding freeze both.
+The player also chooses how often ticks come (every 10 s, 200 ms or 50 ms), but the world never stops while the player can act in it. Only the menu and rewinding freeze both.
 
 ## Principles
 The rules follow from these principles:
 - **Only the grid matters.** Blocks carry no hidden state: what a world does next follows from its cells alone. The one exception is the player's grab, which belongs to the player, not to the world.
-- **No order and no direction.** Nothing is ever processed in a particular order, and no direction is special. Rotating or mirroring a world rotates or mirrors everything it does, so a machine works the same whichever way it is built.
+- **No block goes first, and no direction is special.** A tick goes through its phases in a fixed order, and each phase looks at every block, but it treats them all alike: whatever order the blocks are looked at in, the result is the same. Rotating or mirroring a world rotates or mirrors everything it does, so a machine works the same whichever way it is built.
 - **Symmetric conflicts stall.** A perfectly symmetric conflict has no fair winner, so nothing in it moves. This follows from the principle above.
 
 
@@ -189,7 +192,7 @@ Opposite kinds that see each other do not interact at all: attraction ends as so
 | ` P . N ` | they attract | ` P N . ` |
 | ` P N ` | they see each other: no interaction | ` P N ` |
 
-If cell between them is warp space, the two also see each other, and do not attract:
+If the cell between them is warp space, the two also see each other, and do not attract:
 
 ```
 P . N    ->    P . N
@@ -237,3 +240,18 @@ P . N          . P N
 ```
 
 The ` N ` is pulled up and left equally, so it has no wish, and both ` P ` come to it.
+
+**Why it works this way.** An interaction always moves something if either side can step: arrows exist to decide which side moves, not to cancel each other out.
+- Two blocks that repel want to move apart, and never into each other, so both may move. Cost decides which one does; only on a tie, where nothing can decide, do both.
+- Two blocks that attract both want the one cell between them, so only one may move. Cost decides which; on a tie, the ` N `: an attraction is never symmetric, since its two blocks are of different kinds. If the side chosen ends up with no wish, the partner comes instead.
+
+So an interaction stalls only if neither side can step. Inside one body, both sides' steps are steps of that same body, which changes how the two kinds of interaction end:
+- an attraction keeps only one arrow, even on a tie, so the body walks;
+- a repulsion keeps both arrows on a tie, which cancel out, so the body stalls until something makes one of its steps cheaper or impossible.
+
+```
+. P . N    ->    P . N .
+. B B B          B B B .
+```
+
+The ` N ` keeps its arrow and the whole body steps left, and again every tick after. The partner never comes instead within a body: its step would be the same body stepping the other way.
