@@ -521,7 +521,7 @@ With two such pairs, a body reacts on both axes:
 ```
 . . . S .          . . . S .          . . . S .
 . . B N .          . . . . .          . . . . .
-. B B N .    ->    . . B N .    ->    . . . B N   
+. B B N .    ->    . . B N .    ->    . . . B N
 . N N . .          . B B N .          . . B B N
 S . . . .          S N N . .          S . N N .
 ```
@@ -540,9 +540,10 @@ The left step would carry the loose ` M ` at the tip of the arm, so it costs mor
 
 
 ## Oscillators
-
-The rules allow creation of infinitely periodically repeating structures, for example this is the simplest 2-tick oscillator:
+An **oscillator** is a group of blocks that comes back to the same state every few ticks, its **period**, and so repeats forever. The simplest one has a period of two ticks:
 
 ` P N . P ` -> ` P . N P ` -> ` P N . P `
 
-It is possible to construct an oscilator of any period, but finding those designs is left as an exercise to the player. 
+The ` N ` is always pulled to the ` P ` it does not touch.
+
+Oscillators of every period exist, but finding them is left as an exercise for the player.
