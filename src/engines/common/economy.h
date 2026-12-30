@@ -7,7 +7,8 @@
     @file
     The economy of the modes that keep a score (freeplay and survival). None of it changes the
     world's rules: it only decides how much score things give and cost, and whether generators
-    can pay.
+    can pay. The player's version is "Game modes and score" in docs/controls.md; this one has
+    the exact numbers.
 
     - The score starts at ECONOMY_START_SCORE. Every score block destroyed gives its reward:
       SCORE_PER_BLOCK, and ECONOMY_REWARD_STEP more per level of the reward upgrades (the
