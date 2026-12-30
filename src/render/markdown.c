@@ -376,13 +376,28 @@ static bool starts_with(const char *s, const char *prefix)
     emphasis left out, letters in lowercase, spaces as dashes, digits, dashes, underscores and
     anything beyond ASCII kept, other punctuation left out. A name the document already has
     gets "-1", "-2", ... after it (the first stays as it is).
+
+    GitHub works from the heading as rendered, where a code span drops one space on each side
+    of its content if it has both (so "Matter ` M `" gives "matter-m", not "matter--m-"):
+    those two spaces are skipped here too.
 */
 static void anchor(builder_t *b, const char *s, size_t n)
 {
     char name[256];
     size_t len = 0;
+    size_t skip_at = SIZE_MAX, skip_end = SIZE_MAX;   // the padding spaces of the code span at i
     for (size_t i = 0; i < n && len + 8 < sizeof name; i++) {
         unsigned char c = (unsigned char)s[i];
+        if (c == '`' && skip_at == SIZE_MAX) {
+            // a code span: its closing backtick, and whether its content is padded on both sides
+            size_t close = i + 1;
+            while (close < n && s[close] != '`') close++;
+            bool padded = close < n && close - i > 3 && s[i + 1] == ' ' && s[close - 1] == ' ';
+            if (padded) { skip_at = i + 1; skip_end = close - 1; }
+            continue;
+        }
+        if (c == '`') { skip_at = skip_end = SIZE_MAX; continue; }
+        if (i == skip_at || i == skip_end) continue;
         if (c == '_' && !(i > 0 && word_char(s[i - 1]) && i + 1 < n && word_char(s[i + 1]))) continue;   // emphasis
         if (c >= 'A' && c <= 'Z') name[len++] = (char)(c - 'A' + 'a');
         else if (c == ' ') name[len++] = '-';

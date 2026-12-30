@@ -128,8 +128,9 @@ int main(void)
         "|---|---|",
         "| `W` | [warp](#warp-space-1) |",
         "### The _first_ step: `P` and snake_case",
+        "## Force blocks (` N ` and ` P `)",
     };
-    check(markdown_lines(&md, linked, sizeof linked / sizeof linked[0]) && md.count == 8, "linked text laid out (the table with a line between its rows)");
+    check(markdown_lines(&md, linked, sizeof linked / sizeof linked[0]) && md.count == 9, "linked text laid out (the table with a line between its rows)");
     check(strcmp(flat(&md.lines[1]), "See the warp section or rules, [not a link] and [half](open.") == 0,
           "a link shows its text only; brackets that are no link are plain text");
     const segment_t *warp = segment_of(&md.lines[1], "warp"), *rules = segment_of(&md.lines[1], "rules");
@@ -139,7 +140,9 @@ int main(void)
     check(md.link_count == 3 && strcmp(md.targets[0], "#warp-space") == 0 && strcmp(md.targets[1], "rules.md#bonds") == 0
           && strcmp(md.targets[2], "#warp-space-1") == 0, "the targets kept as written");
     check(segment_of(&md.lines[6], "warp") != nullptr && segment_of(&md.lines[6], "warp")->link == 3, "a link in a table cell");
-    check(md.anchor_count == 4 && markdown_find(&md, "warp-space") == 0 && markdown_find(&md, "bonds--bodies") == 2
+    check(md.anchor_count == 5 && markdown_find(&md, "force-blocks-n-and-p") == 8,
+          "code spans padded with a space on each side lose those spaces, as GitHub renders them");
+    check(markdown_find(&md, "warp-space") == 0 && markdown_find(&md, "bonds--bodies") == 2
           && markdown_find(&md, "warp-space-1") == 3 && markdown_find(&md, "the-first-step-p-and-snake_case") == 7
           && markdown_find(&md, "nowhere") == SIZE_MAX,
           "anchors as GitHub makes them: lowercase, dashes, punctuation out, repeats numbered");
