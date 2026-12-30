@@ -15,6 +15,7 @@ Examples write every block as its [letter](basics.md#the-blocks), one per cell, 
 - [A tick](#a-tick)
 - [The blocks](#the-blocks)
 - [The player](#the-player)
+- [Good to know](#good-to-know)
 
 ---
 
@@ -499,3 +500,49 @@ A generator pulled directly away from an ` M ` it sees leaves a new ` M ` behind
 | ` . @ G M ` | with the ` G ` grabbed, moving left pulls it away from the ` M ` | ` @ G M M ` |
 
 In creative mode, a pulled generator copies whatever block it sees behind it, under the same conditions, except the player and the border, and at no cost (see [Creative](controls.md#creative)).
+
+
+# Good to know
+
+Nothing in this section is a new rule: it collects consequences of the rules above that are easy to miss.
+
+## Reactive units
+A body with two force blocks of the same kind that see each other does nothing on its own: both of its steps cost the same, so both arrows are kept, and they cancel out (see [Wishes](#wishes)). But as soon as something makes one of the two steps cost more, or makes it impossible, only the other side keeps its arrow, and the body steps away. One cell further on, it stalls again, unless whatever it reacted to follows it.
+
+```
+S B B .    ->    S . B B
+. N N .          . . N N
+```
+
+The left step would carry the ` S `, so the body steps right, away from it.
+
+With two such pairs, a body reacts on both axes:
+
+```
+. . . S .          . . . S .          . . . S .
+. . B N .          . . . . .          . . . . .
+. B B N .    ->    . . B N .    ->    . . . B N   
+. N N . .          . B B N .          . . B B N
+S . . . .          S N N . .          S . N N .
+```
+
+What the body reacts to does not have to touch its force blocks: anything that makes a step cost more counts, however far along the body it is.
+
+```
+M M B . .    ->    M . M B .
+. . B . .          . . . B .
+. . B . .          . . . B .
+. . B B .          . . . B B
+. . N N .          . . . N N
+```
+
+The left step would carry the loose ` M ` at the tip of the arm, so it costs more, and the body steps right.
+
+
+## Oscillators
+
+The rules allow creation of infinitely periodically repeating structures, for example this is the simplest 2-tick oscillator:
+
+` P N . P ` -> ` P . N P ` -> ` P N . P `
+
+It is possible to construct an oscilator of any period, but finding those designs is left as an exercise to the player. 
