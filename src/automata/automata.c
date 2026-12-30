@@ -120,7 +120,9 @@ void automata_free(automata_t *a)
     most once: no replayed region spawns any more).
 
     The grab ends when its tile moved or changed during the tick, so a grabbed tile pushed away,
-    fused or corroded is no longer held. The cache observes the finished tick, grab included.
+    fused or corroded is no longer held. It also ends when the player moved (was carried): the
+    tile is then no longer next to the player, and a pull would move it from afar. The cache
+    observes the finished tick, grab included.
 */
 // tells the hook (if any) that a phase begins, or with PHASE_COUNT that the tick has ended
 static void phase(const automata_t *a, phase_t next)
@@ -132,6 +134,7 @@ static void phase(const automata_t *a, phase_t next)
 static bool tick(automata_t *a, uint64_t max_spawns, events_t *events)
 {
     tile_t grabbed = a->grabbing ? world_get(&a->world, a->grab) : T_EMPTY;
+    pos_t player = a->world.player;
 
     bool again = true;
     while (again) {
@@ -158,7 +161,8 @@ static bool tick(automata_t *a, uint64_t max_spawns, events_t *events)
 
     phase(a, PHASE_CACHE);
     if (a->grabbing && (hmap_get(&a->spawning.moved, pos_key(a->grab), nullptr)
-                        || world_get(&a->world, a->grab) != grabbed)) a->grabbing = false;
+                        || world_get(&a->world, a->grab) != grabbed
+                        || !pos_equal(a->world.player, player))) a->grabbing = false;
     if (!cache_observe(a, true)) return false;
     phase(a, PHASE_COUNT);
     assert(world_total(&a->world, T_PLAYER) == 1);

@@ -462,7 +462,7 @@ A push that fails **grabs** the block instead, if that block is *movable* and ne
 |---|---|---|
 | ` @ M M . ` | the push would move two blocks: it fails, and grabs the first ` M ` | ` @ M M . ` |
 
-The grab ends with the next action, whatever that action does. In a tick, it also ends if the grabbed block moves or changes.
+The grab ends with the next action, whatever that action does. In a tick, it also ends if the player or the grabbed block moves, or if the grabbed block changes.
 
 ## Pulling
 While the player grabs a block, an action in any direction but towards it is a **pull**: the player and the grabbed block both move one real cell in that direction. An action towards the block tries the push again. A pull needs:

@@ -418,6 +418,16 @@ static void test_grab_and_failure(void)
     a->grabbing = true;
     a->grab = o;
     check(automata_step_world(a, UINT64_MAX, &e) == STEP_OK && !a->grabbing, "the grab ends when its tile changes");
+    automata_free(a);
+
+    // the lower N steps down, away from the upper one, and carries the player (placed at the
+    // origin) away from the M
+    a = create(EMPTY_16, "N.\nN.\n@M\n");
+    if (a == nullptr) return;
+    a->grabbing = true;
+    a->grab = at(o, 1, 0);
+    check(automata_step_world(a, UINT64_MAX, &e) == STEP_OK && world_get(&a->world, at(o, 1, 0)) == T_MATTER
+          && pos_equal(a->world.player, at(o, 0, 1)) && !a->grabbing, "the grab ends when the player is carried");
 
     // there is no way to run out of memory on purpose, so the failure is set by hand
     a->failed = true;
