@@ -109,9 +109,10 @@ void automata_free(automata_t *a)
 
 
 /*
-    One tick, phase after phase. Every phase but the last three only reads the world and builds
-    its working memory from the phases before it; moving, spawning and corrosion change the
-    world. Spawning needs the world before moving, so its candidates are found first.
+    One tick, phase after phase (see "A tick" in docs/rules.md; the code splits the wishes into
+    bodies, interactions and wishes). Every phase but the last three only reads the world and
+    builds its working memory from the phases before it; moving, spawning and corrosion change
+    the world. Spawning needs the world before moving, so its candidates are found first.
 
     The cache replays the periodic regions it confirmed: their tiles are hidden from the phases
     (cache_hide(), right after the bodies), and replayed after corrosion (cache_replay()). If
@@ -119,10 +120,8 @@ void automata_free(automata_t *a)
     regions that spawn are given back to the phases, which then run again from the start (at
     most once: no replayed region spawns any more).
 
-    The grab ends when its tile moved or changed during the tick, so a grabbed tile pushed away,
-    fused or corroded is no longer held. It also ends when the player moved (was carried): the
-    tile is then no longer next to the player, and a pull would move it from afar. The cache
-    observes the finished tick, grab included.
+    The grab ends as "Grabbing" in docs/rules.md says. The cache observes the finished tick,
+    grab included.
 */
 // tells the hook (if any) that a phase begins, or with PHASE_COUNT that the tick has ended
 static void phase(const automata_t *a, phase_t next)

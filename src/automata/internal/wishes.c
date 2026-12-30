@@ -9,7 +9,7 @@
 #include <stdlib.h>
 
 
-// see rules in file overview of wishes.h
+// whether a side keeps its arrow (see "Keeping arrows" in docs/rules.md)
 static bool keeps(force_t force, step_t mine, tile_t my_kind, step_t partners, tile_t partner_kind)
 {
     if (!mine.possible) return false;
@@ -66,12 +66,9 @@ static bool add_fallback(wishes_t *wishes, fallback_t fallback)
 
 /*
     Gating of one interaction: finds both movers and their steps (in the directions the
-    interaction gives them), and adds the arrow of each side that keeps it.
-
-    An attraction that only one side kept, between two different movers, is remembered for the
-    fallback, unless the partner cannot step (it would have nowhere to go with the extra
-    arrow). The keeper's step is then always possible (it kept the arrow), so the extra arrow's
-    weight is finite.
+    interaction gives them), and adds the arrow of each side that keeps it. An attraction that
+    may fall back is remembered; the keeper's step is then always possible (it kept the
+    arrow), so the extra arrow's weight is finite.
 
     The steps are copied out of the cache, because asking for the second step may grow the
     cache's array and move the first one.

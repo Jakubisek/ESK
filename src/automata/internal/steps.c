@@ -73,10 +73,9 @@ static bool add_group(steps_t *steps, size_t step, const movers_t *m, pos_t pos)
 
 
 /*
-    The cost of a moving fusion block's victims: the tile it moves onto, if that is not moving,
-    and the next real cell, if it holds a fusible tile that is not moving. Tiles ahead of a
-    fusion block that are not fusible were either pushed (so they are moving) or made the step
-    impossible, so a near victim is always fusible.
+    The cost of a moving fusion block's victims (see "Steps" in docs/rules.md). Tiles ahead of
+    a fusion block that are not fusible were either carried (so they are moving) or made the
+    step impossible, so a near victim is always fusible.
 */
 static cost_t victims_cost(const world_t *world, const steps_t *steps, size_t step, const move_t *move, dir_t dir)
 {
@@ -138,8 +137,7 @@ bool steps_build(const world_t *world, const bodies_t *bodies, cut_bodies_t *cut
         tile_t tile = world_get(world, pos);
 
         pos_t ahead;
-        // a warpable tile always looks through warp space, bonded or not (a member that jumps
-        // a corridor leaves its body behind, see above)
+        // a warpable tile looks through warp space, bonded or not (see "Bodies" in docs/rules.md)
         bool sees = tile_is(tile, TAG_WARPABLE);
         if (!line_ahead(world, pos, dir, sees, &ahead)) {
             s->possible = false;   // the corridor leads back to the tile itself
@@ -151,7 +149,7 @@ bool steps_build(const world_t *world, const bodies_t *bodies, cut_bodies_t *cut
         if (ahead_tile == T_EMPTY || is_member(steps, step, ahead)) continue;
         if (tile == T_FUSION && tile_is(ahead_tile, TAG_FUSIBLE)) continue;   // a victim
         if (!tile_is(ahead_tile, TAG_MOVABLE)) {
-            s->possible = false;   // score and border stop the push
+            s->possible = false;   // not movable
             break;
         }
         if (!add_group(steps, step, &m, ahead)) return false;

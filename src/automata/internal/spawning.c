@@ -19,13 +19,7 @@ static const move_t *winner_moves(const automata_t *a, size_t wish, size_t *coun
 }
 
 
-/*
-    Whether a moving tile is a spawn candidate: a generator with matter next to it behind (opposite
-    to its move) that no winner moves, so that its move opens a gap between the two, to be filled
-    with new matter. A generator sees through warp space like any warpable tile, so the matter
-    may lie across warp space. And a generator that touches a warp block opens no gap: the cell
-    it leaves becomes warp space, across which it still sees the matter.
-*/
+// whether a moving tile is a spawn candidate (see "Generators" in docs/rules.md)
 static bool is_candidate(const automata_t *a, pos_t pos, dir_t dir)
 {
     const world_t *world = &a->world;

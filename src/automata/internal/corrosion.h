@@ -6,11 +6,8 @@
 
 /**
     @file
-    The eighth and last phase of a tick: corrosion spreading.
-
-    Every corrodible tile whose neighbour along a line is corrosion becomes corrosion, counting
-    across warp space (an empty cell that warp space skips is no obstacle). All of them change
-    at once, so corrosion created this tick only spreads on the next one.
+    The eighth and last phase of a tick: corrosion spreading (see "Corrosion" in
+    docs/rules.md).
 
     The search starts from every corrosion tile rather than from every corrodible one: in a
     world filled with matter, the untouched background cells are corrodible matter that is not

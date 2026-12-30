@@ -58,8 +58,8 @@ tile_t tile_from_letter(char letter)
 
 
 /*
-    The recipes of the standard ruleset, each written once, as an unordered pair and its
-    product. There are few enough that searching the list is simpler than a table.
+    The recipes (see "Fusion" in docs/rules.md), each written once, as an unordered pair and
+    its product. There are few enough that searching the list is simpler than a table.
 */
 typedef struct {
     tile_t a, b;

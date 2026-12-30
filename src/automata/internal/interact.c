@@ -24,22 +24,18 @@ static bool look(automata_t *a, pos_t pos, tile_t tile, dir_t dir)
     bool warpable = tile_is(tile, TAG_WARPABLE);
 
     pos_t next;
-    // considers warp space: tiles can touch through a large warp space gap
     if (!line_ahead(world, pos, dir, warpable, &next)) return true;
     tile_t next_tile = world_get(world, next);
 
-    // same kind repel
     if (next_tile == tile) {
         interaction_t found = { FORCE_REPULSION, pos, next, dir_opposite(dir), dir };
         return add(&a->interactions, found);
     }
 
+    // attraction: one empty cell between them, in own space
     pos_t far;
-    // considers warp space: the gap between T_POS and T_NEG must be exactly one in real space
     if (next_tile != T_EMPTY || !line_ahead(world, next, dir, warpable, &far)) return true;
-    tile_t far_tile = world_get(world, far); // so make another step
-
-    // opposites attract
+    tile_t far_tile = world_get(world, far);
     if ((far_tile == T_POS || far_tile == T_NEG) && far_tile != tile) {
         interaction_t found = { FORCE_ATTRACTION, pos, far, dir, dir_opposite(dir) };
         return add(&a->interactions, found);

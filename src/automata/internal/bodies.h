@@ -7,17 +7,11 @@
 
 /**
     @file
-    The second phase of a tick: finding the bodies, the bonded structures that move as one.
+    The second phase of a tick: finding the bodies (see "Bodies" in docs/rules.md). A loose
+    tile is its own body of one tile, and is not stored as a body at all.
 
-    A bonding block bonds to each of its four real neighbours that is bondable (warp space
-    plays no part in bonds). Bonds only ever involve a bonding block: two matter blocks side
-    by side do not bond, but a matter block between two bonding blocks bonds to both and so
-    joins them. A body is everything connected by bonds. A tile with no bond is loose: it is
-    its own body of one tile, and is not stored as a body at all.
-
-    When a step is impossible with all bonds intact, the rules retry it with every fusion
-    block ignoring its bond to the bonding block directly ahead of it ("bonded first, then
-    fusion"). Cutting bonds can only split a body, never join two, so the bodies of a retry
+    For the retry with bonds cut ("Bonded first, then fusion" under "Steps" in
+    docs/rules.md): cutting bonds can only split a body, never join two, so the bodies of a retry
     are found only where a retry looks: each tick body is split the first time one of its
     tiles is asked for (cut_bodies_find()). bodies_build() can still build them for the whole
     world at once, which the tests compare against.

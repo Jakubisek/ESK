@@ -196,10 +196,8 @@ static bool convert(automata_t *a, pos_t pos, tile_t tile, events_t *events)
 
 
 /*
-    Fuses, once the victims are known: every near victim is destroyed, then every far victim
-    reached by a single block, that is not a near victim itself, turns into its recipe product
-    (a pair without a recipe leaves it as it is). The near victims are all found before any is
-    destroyed, so it does not matter which block is looked at first.
+    Fuses, once the victims are known (see "Fusion" in docs/rules.md). The near victims are all
+    found before any is destroyed, so it does not matter which block is looked at first.
 */
 static bool fuse(automata_t *a, events_t *events)
 {

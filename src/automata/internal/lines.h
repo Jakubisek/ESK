@@ -5,20 +5,15 @@
 
 /**
     @file
-    Every interaction except bonds sees across warp space.
-    Forces act on contact or across one gap, but a corridor of warp blocks can stretch that
-    to any length in real cells.
-
-    The world may wrap around, so a search can run all the way around it and lead a tile back
-    to itself. A search through warp space that comes back to where it started finds nothing.
-    Check the rules for more details about warp space.
+    Lines through warp space: own space, next cells and corridors (see "Space" in
+    docs/rules.md, and "Warp block" for a corridor that leads all the way around the world).
 */
 
 
 /**
  * Says whether a cell touches a warp block: a warp block is on one of its four sides. A tile
- * in such a cell stands where an empty cell would be warp space (a generator there that moves
- * leaves warp space behind, and so opens no gap to its matter, see spawning.c).
+ * in such a cell stands where an empty cell would be warp space (see "Generators" in
+ * docs/rules.md).
  *
  * @param world the world
  * @param pos any position

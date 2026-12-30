@@ -5,34 +5,16 @@
 
 /**
     @file
-    The properties (tags) of every tile.
-    Public: the engines show this table to the
-    player, but only the automata uses it to decide what really happens.
-
-    Every tag is an adjective that says what can happen to a tile, so a tile with more
-    tags takes part in more of the interactions.
-    `active` is the one tag about what a tile does instead: it may change the
-    world on its own, without any involvement of the player.
-
-    fusible         a fusion block can destroy it or merge it
-    bondable        a bonding block bonds to it
-    movable         the world can move it (the player can push any tile)
-    warpable        it jumps warp corridors: along a line, warp space does not exist for it
-    corrodible      corrosion spreads into it
-    active          it may act on its own
+    The properties (tags) and weights of every tile (see "Block properties" in docs/rules.md).
+    Public: the engines show this table to the player, but only the automata uses it to decide
+    what really happens.
 */
 
-/**
-    Weight decides costs: heavy tiles are compared first, light tiles only on a tie,
-    and tiles of no weight are not counted at all.
-*/
+/// the weight of a tile (see "Weight" in docs/rules.md)
 typedef enum weight : uint8_t {
     /**
-        No weight means different things for different tiles. In the standard ruleset the
-        player has none so that it never tips a cost: carried along in a pushed row, it adds
-        nothing, and a machine decides the same way with or without it. It can still block
-        by taking up a cell. For empty cells and the border, which are never part of anything
-        that moves, it means "does not apply": the value is arbitrary and never read.
+        Weightless for the player; for empty cells and the border, whose weight is undefined,
+        the value is arbitrary and never read.
     */
     WEIGHT_NONE,
     WEIGHT_LIGHT,
@@ -116,7 +98,7 @@ static inline const char *tile_name(tile_t tile)
 
 
 /**
- * The name of a tag, for the player: the adjective of the list above.
+ * The name of a tag, for the player.
  *
  * @param tag one tag
  * @return its name ("fusible"), or "?" for anything else
@@ -143,9 +125,8 @@ tile_t tile_from_letter(char letter);
 
 
 /**
- * A recipe of fusion: what the far victim turns into when a fusion block destroys the near
- * victim in front of it (see the moving phase). The pair is unordered, so the two arguments
- * may be swapped.
+ * A recipe of fusion (see "Fusion" in docs/rules.md). The pair is unordered, so the two
+ * arguments may be swapped.
  *
  * @param near the tile the fusion block destroys
  * @param far the tile right behind it

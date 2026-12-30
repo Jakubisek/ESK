@@ -10,9 +10,13 @@
 #include <stdlib.h>
 
 
-// answers if two tiles bond together
+/*
+    Answers if two tiles bond together (see "Bodies" in docs/rules.md). With `cut`, a fusion
+    block's bond to the bonding block directly ahead of it in that direction does not count.
+*/
 static bool bonded(const world_t *world, pos_t a, tile_t ta, pos_t b, tile_t tb, const dir_t *cut)
 {
+    // the bonding block goes first
     if (ta != T_BOND) {
         pos_t p = a;
         tile_t t = ta;
@@ -21,12 +25,8 @@ static bool bonded(const world_t *world, pos_t a, tile_t ta, pos_t b, tile_t tb,
         b = p;
         tb = t;
     }
-    // the ability to create bonds inherently comes from the bonding block the other simply needs to be bondable
-    // so two bondable blocks do not bond while touching unless at least one of them is a bonding block 
     if (ta != T_BOND || !tile_is(tb, TAG_BONDABLE)) return false;
-    // a bond can only be cut when the bondable tile is a fusion block
     if (cut != nullptr && tb == T_FUSION) {
-        // only for those directly ahead of the fusion by cut direction
         pos_t ahead = world_step(world, b, *cut);
         if (ahead.x == a.x && ahead.y == a.y) return false;
     }

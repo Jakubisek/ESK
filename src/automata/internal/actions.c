@@ -74,17 +74,9 @@ static bool step_or_push(automata_t *a, dir_t dir, events_t *events)
 
 
 /*
-    A pull: the player and the grabbed tile both move one real cell, rigidly. Both cells they
-    move to must be empty, except that the tile may move into the cell the player leaves, so a
-    pull never pushes anything. Bonds and weight do not matter. If the player's own next cell is
-    across warp space, the pull breaks and the action is an ordinary step or push instead.
-
-    A generator pulled directly away from matter leaves matter behind, by the generator rule of
-    a tick: the conditions are judged before the pull, and the spawn must fit the budget.
-
-    Under the creative rules the player's generator copies whatever regular tile it is pulled
-    away from (anything but empty, the player and the border), matter included, with the same
-    conditions but no budget: it is a copy, not a spawn, so it is counted only as created.
+    A pull (see "Pulling" and "Pulling a generator" in docs/rules.md). A generator's conditions
+    are judged before the pull. A creative copy is not a spawn: it needs no budget, and is
+    counted only as created.
 */
 static bool pull(automata_t *a, pos_t cell, dir_t dir, rules_t rules, uint64_t max_spawns, events_t *events)
 {

@@ -9,43 +9,16 @@
 
 /**
     @file
-    Steps: what would happen if a mover (a body, or a loose tile) moved one cell. A step lists
-    every tile that would move and where it would land, and has a cost, or it is impossible.
-    The later phases only ever read steps: gating and wishes compare their costs, contests
-    their tiles, and moving applies them.
+    Steps: what would happen if a mover (a body, or a loose tile) moved one cell (see "Steps"
+    in docs/rules.md, and "Bodies" for how warp space tears a body). The later phases only ever
+    read steps: gating and wishes compare their costs, contests their tiles, and moving applies
+    them.
 
-    A step starts with the mover's tiles, and every moving tile looks for the cell ahead of it:
-    - a tile that is not warpable sees its real neighbour (it moves through warp space cell by
-        cell),
-    - a warpable tile looks through warp space, whether it is loose or a body member. A member
-        whose real neighbour is warp space so jumps the corridor, while the rest of its body
-        moves one real cell: its bonds cannot follow, and it leaves the body (bonds form anew
-        each tick, between tiles that really touch). Anywhere else, the cell beyond warp space
-        is the real neighbour, and the body moves as one.
-
-    What it finds there decides what happens:
-    - an empty cell, or a tile that is already moving: nothing more,
-    - ahead of a moving fusion block, a fusible tile: that tile is the fusion block's victim,
-        and the push ends there; a tile that is not fusible but movable is pushed; a tile that
-        is neither makes the step impossible,
-    - ahead of any other tile, a tile that is not movable makes the step impossible (score and
-        border stop every push but the player's); any other tile is pushed, and if it belongs to
-        a body, the whole body is pushed with it.
-    A step is also impossible if a search through warp space comes back to where it started
-    (a corridor around the whole world).
-
-    During one tick, every tile moves at most one cell in its own space: its real neighbour, or
-    the first cell beyond warp space, which can be several real cells away. Tiles may pass
-    through the same warp space in one tick (two corridors crossing), but no two tiles ever land
-    on the same cell. Within one step that cannot happen: all its tiles move the same way, each
+    No two tiles of one step ever land on the same cell: all its tiles move the same way, each
     along its own line, and on a line every tile lands at or before the next tile ahead of it,
     because warp space ends at the first tile. Debug builds check it anyway, as an assertion: if
     it ever fails, the rules need correcting, not this code. Tiles of different steps can want
     the same cell; that is a contest between the steps, decided by a later phase.
-
-    Every moving fusion block has a near victim (the tile it moves onto, if that is not moving)
-    and may have a far victim (the next real cell, if it holds a fusible tile that is not
-    moving). The cost of a step is the weight of every moving tile and every victim.
 */
 
 

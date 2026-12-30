@@ -5,9 +5,8 @@
 
 /**
     @file
-    The cost of a step: the weights of everything it moves and destroys. Heavy and light tiles
-    are counted separately, and two costs compare heavy tiles first: light tiles only decide
-    when the heavy counts are equal, so no number of light tiles ever outweighs a heavy tile.
+    The cost of a step (see "Steps" and "Weight" in docs/rules.md), with heavy and light tiles
+    counted separately.
 
     A count can only reach the end of its range by counting more tiles than any world can
     hold, so in practice every cost is exact. The addition still stays at the largest value

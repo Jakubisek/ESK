@@ -5,22 +5,15 @@
 
 /**
     @file
-    The first phase of a tick: finding every pair of force blocks that act on each other.
-
-    Two force blocks interact along a line, in their own space (across warp space):
-    - repulsion: two of the same kind touching,
-    - attraction: two of opposite kinds with exactly one empty cell between them
-    In all other cases, there is no interaction.
+    The first phase of a tick: finding every pair of force blocks that act on each other (see
+    "Interactions" in docs/rules.md).
 
     The canonical orientation of a pair of interacting force blocks is left-right or top-bottom.
     In a warp space corridor that wraps around the whole world, two blocks alone in it are next to
     each other across both of their gaps, which means interaction in both directions.
 */
 
-/**
-    The two kinds of interaction, neither is stronger. The kind only matters for ties in gating
-    and for the attraction fallback, which repulsion does not have.
-*/
+/// the two kinds of interaction (they differ in keeping arrows on a tie, and in the fallback)
 typedef enum {
     FORCE_REPULSION,
     FORCE_ATTRACTION,

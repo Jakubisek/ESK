@@ -199,7 +199,7 @@ const char *automata_phase_name(phase_t phase);
  */
 bool automata_encode(const automata_t *a, uint8_t **out, size_t *len);
 /**
- * Creates a world from a snapshot of any format version described in src/automata/FORMAT.md.
+ * Creates a world from a snapshot in the format described in src/automata/FORMAT.md.
  * @param cache how periodic regions may be cached (see cache_setup_t), CACHE_OFF for none
  * @return the world, or NULL if the snapshot is invalid (it is never trusted) or memory ran out
  */

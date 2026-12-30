@@ -6,28 +6,16 @@
 
 /**
     @file
-    The sixth phase of a tick: moving the tiles of every wish that won its contests.
-
-    The winners move in two stages. Stage 2 holds every winner whose step moves a fusion block,
-    and every winner that is one motion with one of those (a motion always moves in one stage);
-    stage 1 holds all the others. Winners only share tiles when they are one motion, so the
-    motions are found from the carries the contests noted, without any search.
+    The sixth phase of a tick: moving the tiles of every wish that won its contests, in two
+    stages, and fusing (see "Moving" and "Fusion" in docs/rules.md). Winners only share tiles
+    when they are one motion, so the motions are found from the carries the contests noted,
+    without any search.
 
     Each stage moves all its tiles at once: every tile is first lifted (read, and its cell
     emptied), and only then placed on its landing cell, so the order of the moves never
-    matters. A tile that several winners of one motion move is moved once.
-
-    Fusion happens in stage 2, between lifting and placing, so it sees the world after stage 1,
-    with the tiles of stage 2 lifted: a tile that stage 1 moved in front of a fusion block is a
-    victim, and a tile moving away in stage 2 is not. For every moving fusion block:
-    - its near victim is the cell it lands on, if that holds a fusible tile,
-    - its far victim is the next cell in the same direction, if the block has a near victim
-        and that cell holds a fusible tile too.
-    Every near victim is destroyed. A far victim of exactly one fusion block, that is not a
-    near victim itself, turns into the recipe product of the pair (near, far), if the pair has
-    a recipe (tile_recipe()); otherwise it stays. A fusion block that destroyed corrosion
-    becomes a score block once placed. Every destroyed, created and converted tile is counted
-    in the tick's events.
+    matters. A tile that several winners of one motion move is moved once. Fusion happens in
+    stage 2, between lifting and placing, so it sees the world after stage 1, with the tiles of
+    stage 2 lifted. Every destroyed, created and converted tile is counted in the tick's events.
 */
 
 /**

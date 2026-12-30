@@ -35,9 +35,9 @@ static bool carries(const contests_t *c, size_t carrier, size_t carried)
 
 
 /*
-    Two wishes are one motion, and never conflict, when they go the same way and one of them
-    carries the other's mover. A carrier pushing a row moves everything ahead of it, so a mover
-    further along the row is carried directly, not only through the movers between them.
+    Whether two wishes are one motion (see "One motion" in docs/rules.md). A carrier moves
+    everything ahead of it, so a mover further along the row is carried directly, not only
+    through the movers between them.
 */
 static bool one_motion(const automata_t *a, size_t w, size_t v)
 {
@@ -47,10 +47,11 @@ static bool one_motion(const automata_t *a, size_t w, size_t v)
 
 
 /*
-    Pass 1, the rigid rows. The owner map knows, for every tile some wish's mover consists of,
-    which wish that is. Then every tile a step carries (its moves after the own ones) is looked
-    up: a carried tile owned by a wish in a different direction blocks the row, and one owned
-    by a wish in the same direction makes the two one motion, which is noted as a carry.
+    Pass 1, the rigid rows (see "Rigid rows" in docs/rules.md). The owner map knows, for every
+    tile some wish's mover consists of, which wish that is. Then every tile a step carries (its
+    moves after the own ones) is looked up: a carried tile owned by a wish in a different
+    direction blocks the row, and one owned by a wish in the same direction makes the two one
+    motion, which is noted as a carry.
 */
 static bool find_rows(automata_t *a)
 {
@@ -121,9 +122,8 @@ static bool add_claims(automata_t *a)
 
 
 /*
-    Whether some wish in a cell's list of claims beats the wish `w`: a rival that is not one
-    motion with it and costs as much or more. Rivals are judged by their cost alone, whatever
-    their own outcome, which keeps every decision on the same snapshot.
+    Whether some wish in a cell's list of claims beats the wish `w` (see "Contests" in
+    docs/rules.md). Rivals are judged by their cost alone, whatever their own outcome.
 */
 static bool beaten_on(const automata_t *a, const hmap_t *lists, pos_t cell, size_t w)
 {

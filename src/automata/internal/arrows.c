@@ -17,12 +17,8 @@ void arrows_add(arrows_t *arrows, dir_t dir, arrow_weight_t weight)
 
 /*
     The net pull along one axis: the total of one direction minus the total of the opposite
-    one. An immovable total on only one side makes the net infinite toward that side;
-    immovable totals on both sides cancel, and the net is zero.
-
-    A finite net is kept as two signed differences, one per field, and like a cost it is read
-    heavy field first: its sign is the sign of the heavy difference, or of the light difference
-    when the heavy one is zero. So "one heavy minus a thousand light" is positive.
+    one, infinite toward an immovable total on only one side. A finite net keeps one signed
+    difference per field, read heavy field first like a cost.
 */
 typedef struct {
     int infinite;                   // +1 or -1 toward that side, 0 for a finite net

@@ -6,21 +6,14 @@
 
 /**
     @file
-    The seventh phase of a tick: generators spawning matter.
+    The seventh phase of a tick: generators spawning matter (see "Generators" in
+    docs/rules.md).
 
-    A generator that a winner moves directly away from matter which stays put leaves new matter
-    in the cell it vacated, unless it stood in warp space (next to a warp block: the cell it
-    leaves becomes warp space, so it opens no gap), or the cell is refilled during the tick (by
-    a tile landing there). The matter behind is the one the generator sees, across warp space
-    like every warpable tile (rules 3).
+    Most of the rule is about the snapshot, so the phase is split in two: the candidates are
+    found from the snapshot, before moving (find_spawns()), and spawned after it (spawn()).
 
-    Most of this is about the world before anything moves, so it is split in two: the candidates
-    are found from the snapshot, before moving (find_spawns()), and spawned after it (spawn()).
-
-    All or nothing: if a tick has more spawns than the engine's budget allows, none of them
-    happen. Spawning only some would need an order among the generators, which no rule gives
-    (and any order, such as by position, would depend on where the machine stands); this way a
-    machine can be built to survive a tick without spawns.
+    All or nothing: spawning only some of a tick's matter would need an order among the
+    generators, which no rule gives.
 */
 
 /**

@@ -6,20 +6,9 @@
 
 /**
     @file
-    The fifth phase of a tick: deciding which wishes come true. Everything is decided from the
-    same snapshot, so the outcome never depends on the order the wishes are looked at.
-
-    Rigid rows: a step may carry tiles of another mover along (a row it pushes may hold a P,
-    for example). If that mover wishes a different direction, the wish fails as row blocked.
-    A carried mover that wishes the same direction, or nothing, is fine.
-
-    Claims: every other wish claims every tile it moves and every cell those tiles land on. Two
-    wishes conflict when they claim the same tile or the same landing cell (one wish leaving a
-    cell that another one lands on is no conflict), unless they are one motion: the same
-    direction, with one of them carrying the other's mover. A wish loses if any wish it
-    conflicts with costs as much as it or more, so the cheaper side wins and on an equal cost
-    both lose (a symmetric pair has no way to pick a side). A row blocked wish claims nothing,
-    but a wish that loses still counts as a rival for every other wish.
+    The fifth phase of a tick: deciding which wishes come true (see "Claims", "Rigid rows",
+    "One motion" and "Contests" in docs/rules.md). The claims on a tile and on a landing cell
+    are kept apart: one wish leaving a cell that another one lands on is no contest.
 
     TODO: optimize situations where every pair of wishes claiming one cell is compared,
     which is O(n^3) on a long row such as `SP.PPP...PPP.PS`
