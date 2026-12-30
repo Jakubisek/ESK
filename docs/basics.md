@@ -13,17 +13,17 @@ Block properties (or tags) are always marked in *italics*; see [Block properties
 
 | letter | block | what it does |
 |---|---|---|
-| ` M ` | [matter](rules.md#matter-m) | does nothing on its own |
-| ` N ` | [negative force](rules.md#force-blocks-n-and-p) | pushes away an ` N ` it touches, pulls a ` P ` across one empty cell |
-| ` P ` | [positive force](rules.md#force-blocks-n-and-p) | pushes away a ` P ` it touches, pulls an ` N ` across one empty cell |
-| ` G ` | [generator](rules.md#generator-g) | creates new matter when it moves directly away from matter |
-| ` W ` | [warp](rules.md#warp-block-w) | compresses space for *warpable* blocks next to it (see [Warp](#warp)) |
-| ` B ` | [bonding](rules.md#bonding-block-b) | sticks to any of its *bondable* neighbours, forming one solid body |
-| ` F ` | [fusion](rules.md#fusion-block-f) | destroys the *fusible* block it is pushed into, may change the one behind |
-| ` S ` | [score](rules.md#score-block-s) | gives score whenever fusion destroys or transforms it |
-| ` C ` | [corrosion](rules.md#corrosion-c) | converts its *corrodible* neighbours into corrosion |
-| ` # ` | [border](rules.md#border-) | the edge of the world: nothing moves it |
-| ` @ ` | [player (you)](rules.md#player-) | you can move this block freely between ticks |
+| ` M ` | [matter block](rules.md#matter-m) | does nothing on its own |
+| ` N ` | [negative force block](rules.md#force-blocks-n-and-p) | repels ` N ` it touches, attracts ` P ` over a gap of one block |
+| ` P ` | [positive force block](rules.md#force-blocks-n-and-p) | repels ` P ` it touches, attracts ` N ` over a gap of one block |
+| ` G ` | [generator block](rules.md#generator-g) | creates new ` M ` when it moves directly away from it |
+| ` W ` | [warp block](rules.md#warp-block-w) | compresses space for *warpable* blocks next to it (see [Warp](#warp)) |
+| ` B ` | [bonding block](rules.md#bonding-block-b) | sticks to any of its *bondable* neighbours, forming one solid body |
+| ` F ` | [fusion block](rules.md#fusion-block-f) | destroys or transforms *fusible* blocks |
+| ` S ` | [score block](rules.md#score-block-s) | gives score whenever ` F ` destroys or transforms it |
+| ` C ` | [corrosion block](rules.md#corrosion-c) | converts its *corrodible* neighbours into ` C ` |
+| ` # ` | [border block](rules.md#border-) | the edge of the world: nothing moves it |
+| ` @ ` | [player block (you)](rules.md#player-) | you can move this block freely between ticks |
 > in the text notation, empty cells are written as dots: ` . ` (because spaces are ignored)
 > the game never draws empty cells with a symbol, not even in the label view
 

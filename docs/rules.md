@@ -1,6 +1,6 @@
 # ESK Rules
 
-These are all the rules of ESK, exactly as the game follows them: what the blocks are, how they move and how they act on each other. Unlike the [basics](basics.md), this document is not meant to be read in full: it documents every interaction in detail, for reference and to clarify specific scenarios.
+These are all the rules of ESK, exactly as the game follows them: what the blocks are, how they move and how they act on each other. Unlike the [basics](basics.md), this document is not meant to be read in full. It documents every interaction in detail, for reference and to clarify specific scenarios.
 
 Examples write every block as its [letter](basics.md#the-blocks), one per cell, with ` . ` for an empty cell:
 ` P . N ` -> ` P N . ` shows a world before and after one tick. The examples are never shifted: the cells of both states line up.
@@ -540,10 +540,10 @@ The left step would carry the loose ` M ` at the tip of the arm, so it costs mor
 
 
 ## Oscillators
-An **oscillator** is a group of blocks that comes back to the same state every few ticks, its **period**, and so repeats forever. The simplest one has a period of two ticks:
+An **oscillator** is a group of blocks that cycle through a finite set of states forever, where this number of states is its **period**. The simplest one has a period of two ticks:
 
-` P N . P ` -> ` P . N P ` -> ` P N . P `
+` P N . P `   ->   ` P . N P `   ->   ` P N . P `
 
-The ` N ` is always pulled to the ` P ` it does not touch.
+It works because the ` N ` is always pulled to the ` P ` it does not touch.
 
-Oscillators of every period exist, but finding them is left as an exercise for the player.
+Oscillators of every period exist in ESK, but designing and constructing them is left as an exercise for the player.
