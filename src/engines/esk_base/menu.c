@@ -49,8 +49,8 @@ static const char *const MODE_DESCRIPTIONS[MODE_COUNT] = {
                       "generator makes costs score, more the more blocks the world holds; score also buys upgrades. "
                       "The goal is a score of 1 000 000.",
     [MODE_SURVIVAL] = "Freeplay, and every move costs 1 score: a score of 0, reached any way, loses the world.",
-    [MODE_CREATIVE] = "For building and testing machines: no score is kept, but the statistics (Tab) still measure "
-                      "the score the world makes. A generator you pull away from any tile leaves a copy of it.",
+    [MODE_CREATIVE] = ("For building and testing machines: no score is kept, but the statistics (Tab) still measure "
+                      "the score the world makes. A generator you pull away from any tile leaves a copy of it."),
 };
 
 // the mode names on the new world screen
