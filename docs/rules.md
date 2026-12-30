@@ -1,14 +1,16 @@
 # ESK Rules
 
-These are all the rules of ESK, exactly as the game follows them: what the blocks are, how they move and how they act on each other. Unlike [basics](basics.md), this section is not meant to be read in full, it is meant to document all interaction in detail for reference and for helping to clarify specific scenarios.
+These are all the rules of ESK, exactly as the game follows them: what the blocks are, how they move and how they act on each other. Unlike the [basics](basics.md), this document is not meant to be read in full: it documents every interaction in detail, for reference and to clarify specific scenarios.
 
 Examples write every block as its [letter](basics.md#the-blocks), one per cell, with ` . ` for an empty cell:
-` P . N ` -> ` P N . ` shows a world before and after one tick. The examples are also never shifted, the cell positions between both states match.
+` P . N ` -> ` P N . ` shows a world before and after one tick. The examples are never shifted: the cells of both states line up.
 
 ## Contents
 - [Terms](#terms)
 - [The world](#the-world)
 - [Block properties](#block-properties)
+- [Bodies](#bodies)
+- [Steps](#steps)
 
 ---
 
@@ -60,7 +62,7 @@ Every term below is used in exactly this sense throughout the rules.
 The world is a square grid of cells, with a side of a power of two (see [Worlds](controls.md#worlds) for the sizes the game offers). It wraps around: a line that leaves one edge comes back in at the opposite one, so the surface of the world is a torus. Two blocks never share a cell.
 
 A world may have a **border**: a band of border blocks ` # ` along the seam where it wraps, one block wide on each side of the seam, so two blocks wide in all. Nothing crosses the band.
-> the world does not show its state beyond the border
+> the game does not show what lies beyond the border
 
 ## Time
 The world advances in ticks. Every block decides what it wants from the snapshot, and then everything happens at once: the order in which the blocks are looked at never matters.
@@ -95,9 +97,12 @@ Blocks share **properties** (also called tags), which the rules refer to by name
 ## Weight
 Every block is *light*, *heavy* or *weightless*. To compare two costs, the *heavy* blocks of each are counted first, and only if both have as many do the *light* blocks decide. *Weightless* blocks are never counted. So a single *heavy* block weighs more than any number of *light* ones.
 
-A *weightless* block can still decide a contest by standing in the way.
-> for example: ` P @ N . P ` -> ` P @ . N P `
-> but without the player in the way ` N ` does not move: ` P . N . P ` -> ` . P N P . `
+A *weightless* block adds nothing to a cost, but it still takes up its cell, so it can stand in the way. This can manifest in two ways:
+|what is blocked | blocked | resolution without ` @ ` in the way |
+|---|---|---|
+| step | ` S N N @ S ` is stable | ` S N N . S ` -> ` S N . N S ` |
+| interaction | ` P @ N ` is stable | ` P . N ` -> ` P N . ` |
+
 
 ## Movable
 The world can carry the block. A block that is not *movable* stops every step that would carry it. The player can push any block, *movable* or not, but can only grab and pull a *movable* one.
@@ -116,3 +121,50 @@ Corrosion spreads into the block. A block that is not *corrodible* is safe next 
 
 ## Active
 The block acts on its own: every change in the world starts at an *active* block. No rule depends on this property; it helps when reading a world, since blocks that are not *active* never change by themselves.
+
+
+# Bodies
+
+A bonding block ` B ` bonds to every *bondable* block next to it in real space, other bonding blocks included. No other blocks ever bond to each other directly: two blocks of matter that touch only belong together through a bonding block.
+
+Bonds are found anew from the snapshot every tick, and nothing remembers them between ticks: blocks that end up next to each other in real space are bonded in the next tick, and blocks that end up apart are not.
+
+A body always takes one step as a whole: the forces of all its force blocks count for the body together (see **Forces**), and anything that stops one of its blocks stops all of them.
+
+```
+S N N    ->    S N . N
+. M B          . . M B
+```
+
+The right ` N `, ` B `, and  ` M ` belong to one body. Its step to the left would carry the ` S `, so only the step to the right is possible, and the whole body takes it.
+
+Warp space can tear a body apart. A *warpable* block of a moving body whose next cell lies across a corridor jumps it, while the rest of the body moves one cell: its bonds cannot follow, so it leaves the body. Blocks that are not *warpable* step into the corridor with their body.
+
+| start | what happens | end |
+|---|---|---|
+| ` S N N B B . W ` | the front ` B ` jumps, ` W ` is carried | ` S N . N B . B W ` | 
+
+
+# Steps
+
+A step moves a body one move in one direction. What moves, where to, and what it costs follows from the body and the snapshot:
+1. Every block of the body moves to its next cell in that direction.
+2. A moving block whose next cell holds a block that is not moving yet carries that block, and the carried block moves too, together with its whole body. Every block that moves this way carries in turn, each looking at its own next cell, until no moving block has anything more to carry.
+3. A moving fusion block carries only blocks that are not *fusible*. A *fusible* block in its next cell is its **near victim** instead, and the block right behind that one (in real space) its **far victim**: the step carries nothing further there (see **Fusion**).
+
+A step is **impossible** if it would carry a block that is not *movable*, or if two moving blocks would land in the same cell. Since a fusion block carries what it cannot destroy, a fusion block facing the border ` # ` cannot step.
+
+The **cost** of a step counts every block that moves, and every victim of a moving fusion block that is *fusible* and not moving itself, each by its [weight](#weight).
+
+| start | what happens | end | 
+|---|---|---|
+| ` S N N M M . ` | the right ` N ` carries both ` M ` | ` S N . N M M ` |
+| ` S N N M M S ` | both steps would carry an ` S ` | ` S N N M M S ` |
+| ` S N N F F M ` | the front ` F ` destroys the ` M ` | ` S N . N F F ` |
+| ` S N N F M M ` | destroys one ` M `, turns the other into ` N ` | ` S N . N F N ` |
+
+**Bonded first, then fusion.** A step that is impossible with all its bonds intact is tried once more, with every fusion block ignoring its bond to a bonding block right in front of it, in the direction of the step. That bonding block becomes the fusion block's near victim. Bonds behind and beside a fusion block always hold.
+
+| start | end | what happens |
+|---|---|---|
+| ` S P P F B B S ` | the ` F ` cuts its bond, the ` B B ` are fused | ` S P . P F S S ` |
