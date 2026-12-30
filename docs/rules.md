@@ -13,6 +13,7 @@ Examples write every block as its [letter](basics.md#the-blocks), one per cell, 
 - [Steps](#steps)
 - [Forces](#forces)
 - [A tick](#a-tick)
+- [The blocks](#the-blocks)
 
 ---
 
@@ -96,7 +97,7 @@ Blocks share **properties** (also called tags), which the rules refer to by name
 | ` F ` | heavy | x | | x | | | |
 | ` S ` | heavy | | x | | | | |
 | ` C ` | light | x | x | | x | | x |
-| ` # ` | weightless | | | | | | |
+| ` # ` | undefined | | | | | | |
 | ` @ ` | weightless | x | | | x | | x |
 
 ## Weight
@@ -382,3 +383,47 @@ M . C    ->    C . C
 ```
 
 The ` M ` sees the ` C ` across the warp space between them.
+
+
+# The blocks
+
+Every block in short: what it does, which of its properties matter most, and where its rules are. The properties of every block are in the [table](#block-properties) above.
+
+## Matter ` M `
+Does nothing on its own. It is the raw material of the world: generators copy it, and fusion turns it into other blocks (see [Fusion](#fusion)). Matter has every property but *active*, so anything that moves, bonds, fuses or corrodes blocks can act on it.
+
+## Force blocks (` N ` and ` P `)
+The only blocks in the world that move on their own: they repel blocks of their own kind and attract the other kind (see [Forces](#forces)). The negative ` N ` and the positive ` P ` differ only in their kind and weight: the ` N ` is *light* and the ` P ` *heavy*.
+
+## Generator ` G `
+Leaves a new ` M ` behind when it moves directly away from one (see [Generators](#generators)). It is not *active*: it moves only when it is carried, as part of a moving body, or by the player. It is not *corrodible*, so it stops corrosion.
+
+## Warp block ` W `
+Turns every empty cell next to it in real space into warp space, which *warpable* blocks skip (see [Terms](#space)). Warp space is part of the world like any cell, so it moves with its warp block, and a block that stands in it makes that cell ordinary again.
+
+A warp block is not *warpable* itself, and it is neither *bondable* nor *active*: it only moves when it is carried, and it never belongs to a bonded body.
+
+A corridor can lead all the way around the world, back to the block looking along it. That block then sees nothing in that direction, and cannot step in it.
+
+## Bonding block ` B `
+Bonds to every *bondable* block next to it in real space, other bonding blocks included, which makes bodies (see [Bodies](#bodies)). It is *warpable*, so warp space can tear it from its body. A fusion block can cut its bond to a bonding block in front of it (see [Steps](#steps)).
+
+## Fusion block ` F `
+Destroys its near victim, and may change its far victim by a recipe (see [Fusion](#fusion)). Like a generator, it is not *active*, so it moves only when it is carried, as part of a moving body, or by the player. It is not *fusible*, so a fusion block carries another fusion block instead of fusing it, and it is not *warpable*, so it moves through warp space cell by cell. A fusion block whose near victim is a ` C ` turns into an ` S `.
+
+## Score block ` S `
+Gives score when fusion destroys or changes it (see [Game modes and score](controls.md#game-modes-and-score)). It is not *movable*, so it stops every step that would carry it: the examples use it as a wall. Only fusion and the player can change where it stands or what it is.
+
+## Corrosion ` C `
+Spreads into every *corrodible* block it sees (see [Corrosion](#corrosion)). It is *active*, since it changes the world on its own, but it never moves on its own.
+
+## Border ` # `
+The edge of a world with a border: nothing moves, changes or crosses it (see [The grid](#the-grid)). It has no properties, so it stops every step and every fusion block that runs into it.
+> since it never moves and cannot take part in fusion, its weight is not defined.
+
+## Player ` @ `
+The player's own block, which moves only by the player's actions, between ticks. In a tick, it is an ordinary block: *movable*, so the world can carry it, and *warpable*, but *weightless*, so it never makes a step cost more. It is not *fusible*, so a fusion block carries the player instead of destroying it.
+
+| start | what happens | end |
+|---|---|---|
+| ` S N N F @ . ` | the ` F ` carries the ` @ ` | ` S N . N F @ ` |
