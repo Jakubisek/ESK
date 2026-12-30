@@ -14,6 +14,7 @@ Examples write every block as its [letter](basics.md#the-blocks), one per cell, 
 - [Forces](#forces)
 - [A tick](#a-tick)
 - [The blocks](#the-blocks)
+- [The player](#the-player)
 
 ---
 
@@ -101,7 +102,7 @@ Blocks share **properties** (also called tags), which the rules refer to by name
 | ` @ ` | weightless | x | | | x | | x |
 
 ## Weight
-Every block is *light*, *heavy* or *weightless*. To compare two costs, the *heavy* blocks of each are counted first, and only if both have as many do the *light* blocks decide. *Weightless* blocks are never counted. So a single *heavy* block weighs more than any number of *light* ones.
+Every block that can count in a cost is *light*, *heavy* or *weightless*. A block that never can, being neither *movable* nor *fusible*, has no weight at all: its weight is undefined. To compare two costs, the *heavy* blocks of each are counted first, and only if both have as many do the *light* blocks decide. *Weightless* blocks are never counted. So a single *heavy* block weighs more than any number of *light* ones.
 
 A *weightless* block adds nothing to a cost, but it still takes up its cell, so it can stand in the way, in one of two ways:
 
@@ -419,7 +420,7 @@ Spreads into every *corrodible* block it sees (see [Corrosion](#corrosion)). It 
 
 ## Border ` # `
 The edge of a world with a border: nothing moves, changes or crosses it (see [The grid](#the-grid)). It has no properties, so it stops every step and every fusion block that runs into it.
-> since it never moves and cannot take part in fusion, its weight is not defined.
+> since it never moves and cannot take part in fusion, its weight is not defined
 
 ## Player ` @ `
 The player's own block, which moves only by the player's actions, between ticks. In a tick, it is an ordinary block: *movable*, so the world can carry it, and *warpable*, but *weightless*, so it never makes a step cost more. It is not *fusible*, so a fusion block carries the player instead of destroying it.
@@ -427,3 +428,74 @@ The player's own block, which moves only by the player's actions, between ticks.
 | start | what happens | end |
 |---|---|---|
 | ` S N N F @ . ` | the ` F ` carries the ` @ ` | ` S N . N F @ ` |
+
+
+# The player
+
+The player acts between ticks: every move key pressed is one action, in its direction (see [Moving](controls.md#moving)). An action moves the player at most one move, and at most one other block with it.
+
+## Moving and pushing
+An action looks at the player's next cell, in the player's own space: the player is *warpable*, so it looks across a corridor, and moves across it in one move.
+- If the next cell is empty, the player moves there.
+- If it holds a block, the player pushes that block: the block moves to its own next cell, which must be empty, and the player takes its place. So a push never moves more than one block.
+- A fusion block pushed onto a *fusible* block fuses with it instead, as in a tick: that block is its near victim, and the block behind it its far victim (see [Fusion](#fusion)).
+
+A push ignores bonds and weight, and it can move any block, *movable* or not, out of its body too. Since the border is two blocks wide, a push into it always fails.
+
+| start | what happens | end |
+|---|---|---|
+| ` @ M . ` | moving right pushes the ` M ` | ` . @ M ` |
+| ` @ S . ` | a block that is not *movable* is pushed too | ` . @ S ` |
+| ` @ F M M ` | the ` F ` fuses as in a tick | ` . @ F N ` |
+
+```
+@ . M .    ->    . . @ M
+. W . .          . W . .
+```
+
+The player sees the ` M ` across the warp space, pushes it, and takes its place.
+
+## Grabbing
+A push that fails **grabs** the block instead, if that block is *movable* and next to the player in real space. Nothing moves: the grab only decides what the next action does.
+
+| start | what happens | end |
+|---|---|---|
+| ` @ M M . ` | the push would move two blocks: it fails, and grabs the first ` M ` | ` @ M M . ` |
+
+The grab ends with the next action, whatever that action does. In a tick, it also ends if the grabbed block moves or changes.
+
+## Pulling
+While the player grabs a block, an action in any direction but towards it is a **pull**: the player and the grabbed block both move one real cell in that direction. An action towards the block tries the push again. A pull needs:
+- the player's next cell in real space to be empty;
+- the block's next cell in real space to be empty, or to be the cell the player leaves.
+
+If either cell is not, nothing happens, though the grab still ends. If the player's next cell lies across a corridor, the pull breaks: the action is an ordinary move or push instead. Like a push, a pull ignores bonds and weight.
+
+| start | what happens | end |
+|---|---|---|
+| ` . @ M M ` | with the first ` M ` grabbed, moving left pulls it | ` @ M . M ` |
+
+```
+@ M S    ->    . . S
+. . .          @ M .
+```
+
+With the ` M ` grabbed, the player moves down, and the ` M ` moves down with it.
+
+**The pull exception.** A pulled block always moves one real cell, even a *warpable* one.
+
+```
+S M @ .    ->    S . M @
+. . W .          . . W .
+```
+
+With the ` M ` grabbed, the player moves right, and the ` M ` lands next to the ` W `, in a cell it would otherwise skip.
+
+## Pulling a generator
+A generator pulled directly away from an ` M ` it sees leaves a new ` M ` behind, under the same conditions as in a tick, and at the same price in score (see [Generators](#generators)).
+
+| start | what happens | end |
+|---|---|---|
+| ` . @ G M ` | with the ` G ` grabbed, moving left pulls it away from the ` M ` | ` @ G M M ` |
+
+In creative mode, a pulled generator copies whatever block it sees behind it, under the same conditions, except the player and the border, and at no cost (see [Creative](controls.md#creative)).
