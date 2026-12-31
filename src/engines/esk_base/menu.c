@@ -331,6 +331,24 @@ static menu_action_t key_confirm(menu_t *menu, int key)
 }
 
 
+/*
+    The goal screen: its rows are the numbers of the game (GOAL_STATS of them) and the proof,
+    shown but never selected, then its one choice, to continue playing.
+*/
+enum { GOAL_STATS = 4 + UPGRADE_COUNT, GOAL_PROOF = GOAL_STATS, GOAL_CONTINUE, GOAL_ROWS };
+
+
+void menu_goal(menu_t *menu, const char *proof, const char *note)
+{
+    menu_open(menu);
+    go(menu, MENU_GOAL);
+    menu->selected = GOAL_CONTINUE;
+    menu->message[0] = '\0';
+    snprintf(menu->goal_proof, sizeof menu->goal_proof, "%s", proof);
+    snprintf(menu->goal_note, sizeof menu->goal_note, "%s", note);
+}
+
+
 // the parts of the help, in the order left and right go through them, and their files (links name them)
 static const doc_t *const HELP_DOCS[HELP_PARTS] = { &DOC_CONTROLS, &DOC_BASICS, &DOC_RULES };
 static const char *const HELP_NAMES[HELP_PARTS] = { "controls", "esk basics", "full rules" };
@@ -464,6 +482,10 @@ menu_action_t menu_key(menu_t *menu, int key, const menu_session_t *session)
             if (is_down(key) || key == 's' || key == 'S') move(menu, 1, UPGRADE_COUNT);
             return key == RKEY_ENTER ? ACTION_BUY : ACTION_NONE;
         case MENU_HELP: key_help(menu, key); return ACTION_NONE;
+        case MENU_GOAL:
+            if (key != RKEY_ENTER && key != RKEY_ESC) return ACTION_NONE;
+            go(menu, MENU_CLOSED);
+            return ACTION_RESUME;
         default: return ACTION_NONE;
     }
 }
@@ -584,6 +606,26 @@ void menu_view(menu_t *menu, const menu_session_t *session, menu_view_t *view, m
             upgrade_rows(&session->game->state, rows, text);
             view->count = UPGRADE_COUNT;
             keys = "Enter: buy   Esc: back";
+            break;
+        }
+        case MENU_GOAL: {
+            const game_t *g = session->game;
+            uint64_t seconds = g->played_ms / 1000;
+            view->title = "Goal";
+            view->subtitle = stash(text, "a score of %llu: the goal is reached", (unsigned long long)g->state.score);
+            rows[0] = (menu_row_t){ .text = "time played", .right = stash(text, "%llu:%02u:%02u", (unsigned long long)(seconds / 3600),
+                                                                          (unsigned)(seconds / 60 % 60), (unsigned)(seconds % 60)) };
+            rows[1] = (menu_row_t){ .text = "moves", .right = stash(text, "%llu", (unsigned long long)g->log.actions) };
+            rows[2] = (menu_row_t){ .text = "ticks", .right = stash(text, "%llu", (unsigned long long)g->log.ticks) };
+            rows[3] = (menu_row_t){ .text = "blocks in the world",
+                                    .right = stash(text, "%llu", (unsigned long long)economy_blocks(g->automata)) };
+            for (upgrade_t u = 0; u < UPGRADE_COUNT; u++) {
+                rows[4 + u] = (menu_row_t){ .text = economy_upgrade_name(u), .right = stash(text, "level %u", g->state.levels[u]) };
+            }
+            rows[GOAL_PROOF] = (menu_row_t){ .text = "proof", .right = menu->goal_proof, .detail = menu->goal_note };
+            rows[GOAL_CONTINUE] = (menu_row_t){ .text = "continue playing", .centered = true };
+            view->count = GOAL_ROWS;
+            keys = "Enter, Esc: continue playing";
             break;
         }
         case MENU_CONFIRM:

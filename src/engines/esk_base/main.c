@@ -218,23 +218,34 @@ static void sibling(const char *file, const char *extension, char *out, size_t s
 }
 
 
-/// the most names save_as_world() tries for a text world's world save (NAME.eskw, then NAME-2.eskw up to this)
+/// the most names free_name() tries (NAME.eskw, then NAME-2.eskw up to this)
 constexpr int SAVE_AS_TRIES = 999;
 
 /*
+    A name for a new file that overwrites nothing: STEM plus the extension, or the first of
+    STEM-2, STEM-3, ... (plus the extension) that does not exist. False if every name is taken,
+    or too long.
+*/
+static bool free_name(const char *stem, const char *extension, char *out, size_t size)
+{
+    int written = snprintf(out, size, "%s%s", stem, extension);
+    for (int n = 2; n <= SAVE_AS_TRIES && written >= 0 && (size_t)written < size && worlds_exists(out); n++) {
+        written = snprintf(out, size, "%s-%d%s", stem, n, extension);
+    }
+    return written >= 0 && (size_t)written < FILE_MAX && !worlds_exists(out);
+}
+
+
+/*
     The world save a text world is saved as: beside it, of the same name (machine.txt ->
-    machine.eskw), or the first of machine-2.eskw, machine-3.eskw, ... that does not exist, so
-    no file is ever overwritten. False if every name is taken, or too long.
+    machine.eskw), or the first free one of machine-2.eskw, machine-3.eskw, ... (see
+    free_name()).
 */
 static bool save_as_name(const session_t *s, char *out, size_t size)
 {
     char stem[FILE_MAX];
     sibling(s->file, "", stem, sizeof stem);
-    int written = snprintf(out, size, "%s%s", stem, WORLD_EXTENSION);
-    for (int n = 2; n <= SAVE_AS_TRIES && written >= 0 && (size_t)written < size && worlds_exists(out); n++) {
-        written = snprintf(out, size, "%s-%d%s", stem, n, WORLD_EXTENSION);
-    }
-    return written >= 0 && (size_t)written < FILE_MAX && !worlds_exists(out);
+    return free_name(stem, WORLD_EXTENSION, out, size);
 }
 
 
@@ -871,23 +882,23 @@ static const confirm_t LOST_CONFIRM = {
 
 
 // the goal's summary: what it took to get there
+/*
+    The goal is reached: its proof is exported at once, as NAME-goal.eskp next to the game (or
+    the first free NAME-goal-2.eskp, ...), and the goal screen tells where it went, or why it
+    could not be written (it can still be exported from the menu).
+*/
 static void show_goal(session_t *s)
 {
-    const game_t *g = &s->game;
-    uint64_t seconds = g->played_ms / 1000;
-    snprintf(s->confirm_question, sizeof s->confirm_question, "a score of %llu: the goal is reached",
-             (unsigned long long)g->state.score);
-
-    // TODO: nicer goal screen
-    snprintf(s->confirm_details, sizeof s->confirm_details,
-             "%llu moves, %llu ticks, played for %llu:%02u:%02u, %llu blocks in the world; upgrades: block capacity %u, "
-             "your reward %u, the machines' reward %u.",
-             (unsigned long long)g->log.actions, (unsigned long long)g->log.ticks, (unsigned long long)(seconds / 3600),
-             (unsigned)(seconds / 60 % 60), (unsigned)(seconds % 60), (unsigned long long)economy_blocks(g->automata),
-             g->state.levels[UPGRADE_CAPACITY], g->state.levels[UPGRADE_REWARD_PLAYER], g->state.levels[UPGRADE_REWARD_MACHINES]);
-    confirm_t confirm = { .title = "Goal", .question = s->confirm_question, .yes = "continue", .details = s->confirm_details,
-                          .action = ACTION_RESUME };
-    menu_confirm(&s->menu, &confirm);
+    char stem[FILE_MAX + 8], file[FILE_MAX + 16];
+    sibling(s->file, "", stem, sizeof stem);
+    strncat(stem, "-goal", sizeof stem - strlen(stem) - 1);
+    const char *error = free_name(stem, PROOF_EXTENSION, file, sizeof file) ? game_save_proof(&s->game, file)
+                                                                           : "no free name for it";
+    char note[200];
+    if (error) snprintf(note, sizeof note, "It could not be saved (%s): export it from the menu.", error);
+    else snprintf(note, sizeof note, "The proof with the name shown above was saved next to game executable. "
+            "I would love to see how you did it, especially in survival: please send it to jakubisek555@seznam.cz.");
+    menu_goal(&s->menu, error ? "not saved" : file, note);
 }
 
 

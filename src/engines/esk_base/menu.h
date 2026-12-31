@@ -59,6 +59,7 @@ typedef enum {
     MENU_HELP,
     MENU_CONFIRM,
     MENU_UPGRADES,
+    MENU_GOAL,
 } menu_screen_t;
 
 /**
@@ -127,6 +128,8 @@ typedef struct {
     size_t help_back_count;
     confirm_t confirm;              ///< the confirmation, while it is open
     menu_screen_t confirm_from;     ///< the screen it was opened over (MENU_CLOSED: the world)
+    char goal_proof[300];           ///< the goal screen's proof: its file, or that it is not saved
+    char goal_note[300];            ///< what the goal screen says about the proof
 } menu_t;
 
 
@@ -176,6 +179,17 @@ void menu_open_new(menu_t *menu);
  * @param confirm the confirmation
  */
 void menu_confirm(menu_t *menu, const confirm_t *confirm);
+
+
+/**
+ * Opens the goal screen over the world: the numbers of the game, its proof, and one choice, to
+ * continue playing (as Esc does).
+ *
+ * @param menu the menu
+ * @param proof the proof's file, or why there is none, shown at the right (copied)
+ * @param note what is said about the proof, under it (copied)
+ */
+void menu_goal(menu_t *menu, const char *proof, const char *note);
 
 
 /**
