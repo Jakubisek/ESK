@@ -4,6 +4,7 @@
         esk_base [WORLD | PROOF]
         esk_base --verify PROOF
         esk_base --verify-full PROOF
+        esk_base --version
 
     WORLD is a world save (.eskw; a missing one is a new world with the default settings, saved
     there on the first save) or a text world (.txt, in the standard notation: played as
@@ -19,7 +20,8 @@
     shown as a rewind that cannot be played on: only looked through, from its start to its
     end; Esc quits. --verify replays it without showing anything and prints its final score;
     --verify-full prints everything the replay tells (the steps, the state of play, the world).
-    A proof that does not replay is refused, with the exit status 1.
+    A proof that does not replay is refused, with the exit status 1. --version prints the build's
+    version and every version number its files and rules must match (see version.h).
 
     Keys: w a s d or the arrows move (step, push, pull), f fast-forward, 1 2 3 the speed (slow,
     normal, fast; also the mouse wheel), Tab cycles the status lines (the game line, the game
@@ -71,6 +73,7 @@
 #include "engines/common/rewind.h"
 #include "engines/common/save.h"
 #include "engines/common/text.h"
+#include "engines/common/version.h"
 #include "engines/esk_base/menu.h"
 #include "engines/esk_base/stats.h"
 #include "render/legend.h"
@@ -1139,11 +1142,16 @@ static void catch_end_signals(void)
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && strcmp(argv[1], "--version") == 0) {
+        version_print(stdout, "esk_base");
+        return EXIT_SUCCESS;
+    }
     if (argc == 3 && (strcmp(argv[1], "--verify") == 0 || strcmp(argv[1], "--verify-full") == 0)) {
         return verify(argv[2], strcmp(argv[1], "--verify-full") == 0);
     }
     if (argc > 2 || (argc == 2 && argv[1][0] == '-')) {
-        fprintf(stderr, "usage: esk_base [WORLD | PROOF]\n       esk_base --verify PROOF\n       esk_base --verify-full PROOF\n");
+        fprintf(stderr, "usage: esk_base [WORLD | PROOF]\n       esk_base --verify PROOF\n       esk_base --verify-full PROOF\n"
+                        "       esk_base --version\n");
         return EXIT_FAILURE;
     }
     static session_t s;

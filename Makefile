@@ -88,7 +88,23 @@ $(AUTOMATA_LIB): $(AUTOMATA_OBJ)
 # ---- the engines' common library ---------------------------------------------
 
 COMMON_SRC := $(wildcard src/engines/common/*.c)
-COMMON_OBJ := $(COMMON_SRC:src/%.c=$(BUILD)/%.o) $(BUILD)/generated/docs.o
+COMMON_OBJ := $(COMMON_SRC:src/%.c=$(BUILD)/%.o) $(BUILD)/generated/docs.o $(BUILD)/generated/version.o
+
+# the version the package is named for and the game reports (--version): the last tag and the
+# commits since, or the commit
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
+
+# written on every build, but replaced only when the version changed, so nothing is rebuilt
+# otherwise (FORCE: a target that never exists, so this rule always runs)
+$(BUILD)/generated/version.c: FORCE
+	@mkdir -p $(@D)
+	@printf '#include "engines/common/version.h"\nconst char ESK_VERSION[] = "%s";\n' '$(VERSION)' > $@.new
+	@cmp -s $@.new $@ && rm $@.new || mv $@.new $@
+
+$(BUILD)/generated/version.o: $(BUILD)/generated/version.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+FORCE:
 COMMON_LIB := $(BUILD)/libesk_common.a
 
 # the help documents, built in as C arrays of their lines (see src/engines/common/docs.h)
@@ -173,15 +189,13 @@ $(BUILD)/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-.PHONY: all engines release release-local docs test crosscheck fuzz bench clean check-includes compile_commands.json
+.PHONY: FORCE all engines release release-local docs test crosscheck fuzz bench clean check-includes compile_commands.json
 .DEFAULT_GOAL := all
 
 all: check-includes $(AUTOMATA_LIB) $(COMMON_LIB) $(RENDER_LIB) $(ENGINE_BINS) $(AUTOMATA_TESTS) $(COMMON_TESTS) $(RENDER_TESTS) $(RUN_WORLD) $(BENCH)
 
 engines: check-includes $(ENGINE_BINS)
 
-# the version the package is named for: the last tag and the commits since, or the commit
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo unknown)
 PACKAGE := build/esk-$(VERSION)
 
 release:

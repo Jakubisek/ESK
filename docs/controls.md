@@ -132,3 +132,4 @@ For simple facts like the amount of score obtained, a proof may be verified auto
 
 - `esk_base --verify your.proof.eskp` replays the entire proof and prints its final score (or an error if the replay did not succeed).
 - `esk_base --verify-full your.proof.eskp` also adds other useful information on top of the score (rule versions, world settings, upgrades, block counts, and more).
+- `esk_base --version` prints the game's version, and the versions of the rules and files it accepts.

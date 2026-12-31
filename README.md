@@ -60,6 +60,7 @@ esk_base WORLD                load a world save (*.eskw) or a text world (*.txt)
 esk_base PROOF                open a proof (*.eskp) as a read-only rewind
 esk_base --verify PROOF       replay a proof without the screen and print its final score
 esk_base --verify-full PROOF  the same, and print everything the replay tells
+esk_base --version            print the game's version and the versions of its rules and files
 ```
 
 ## Building it
