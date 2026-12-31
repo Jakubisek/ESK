@@ -32,7 +32,8 @@ constexpr uint8_t TEXT_WORLD_BITS = 16;
  * @param w receives the width of the start
  * @param h receives its height
  * @param tiles receives its tiles, row by row, which the caller frees
- * @return nullptr on success, otherwise why the text was refused (a message for the player)
+ * @return nullptr on success, otherwise why the text was refused (a message for the player,
+ *         valid until the next call)
  */
 const char *text_parse(const char *text, size_t len, size_t *w, size_t *h, tile_t **tiles);
 

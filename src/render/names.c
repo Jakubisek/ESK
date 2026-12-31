@@ -1,22 +1,22 @@
 #include "render/names.h"
 
 /*
-    The tiles' names, in the words of docs/rules.md: the blocks whose name alone would be the
-    name of a rule (fusion, warp space, bonds, score) are called "... block".
+    The tiles' names, as the docs use them: every block's name says "block" (sections named after
+    what a block does, such as Fusion, keep the bare word).
 */
 static const char *const TILE_NAMES[T_COUNT] = {
     [T_EMPTY]  = "empty",
-    [T_BORDER] = "border",
-    [T_POS]    = "positive force",
-    [T_NEG]    = "negative force",
-    [T_MATTER] = "matter",
+    [T_BORDER] = "border block",
+    [T_POS]    = "positive force block",
+    [T_NEG]    = "negative force block",
+    [T_MATTER] = "matter block",
     [T_FUSION] = "fusion block",
     [T_WARP]   = "warp block",
     [T_BOND]   = "bonding block",
-    [T_GEN]    = "generator",
+    [T_GEN]    = "generator block",
     [T_SCORE]  = "score block",
-    [T_CORR]   = "corrosion",
-    [T_PLAYER] = "player",
+    [T_CORR]   = "corrosion block",
+    [T_PLAYER] = "player block",
 };
 
 

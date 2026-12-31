@@ -2,6 +2,8 @@
 #include "automata/tiles.h"
 #include "engines/common/save.h"
 
+#include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 // characters that are not part of the notation, only of its layout
@@ -34,9 +36,13 @@ const char *text_parse(const char *text, size_t len, size_t *w, size_t *h, tile_
         }
         if (spacing(c)) continue;
         tile_t t = tile_from_letter(c);
-        // TODO: not sure what is the best way how to get that into the string
-        // without allocating all of it on the heap
-        if (t >= T_COUNT) return "a world constains an unrecognized tile (c)";
+        if (t >= T_COUNT) {
+            // a static buffer holds the letter: the message is read before the next parse
+            static char error[64];
+            if (isprint((unsigned char)c)) snprintf(error, sizeof error, "the text contains an unknown letter (%c)", c);
+            else snprintf(error, sizeof error, "the text contains an unknown character (byte %u)", (unsigned)(unsigned char)c);
+            return error;
+        }
         if (t == T_BORDER) return "a text world cannot contain border tiles (#)";
         players += t == T_PLAYER;
         col++;

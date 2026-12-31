@@ -306,12 +306,13 @@ static const char *get_frame(reader_t *file, const uint8_t *in, size_t len, cons
     *file = (reader_t){ .bytes = in, .len = len - 8, .at = 8 };
     uint64_t file_version = get_le(file, 4);
     if (file_version != version) {
-        snprintf(error, sizeof error, "%s has unsupported version (%zu expecting %u)", what, file_version, version);
+        snprintf(error, sizeof error, "the %s file has an unsupported version (%llu, expected %u)", what,
+                 (unsigned long long)file_version, version);
         return error;
     }
     reader_t sum = { .bytes = in + len - 8, .len = 8 };
     if (get_le(&sum, 8) != checksum(in, len - 8)) {
-        snprintf(error, sizeof error, "%s is invalid (checksum mismatch)", what);
+        snprintf(error, sizeof error, "the %s file is invalid (checksum mismatch)", what);
         return error;
     }
     return nullptr;
@@ -372,7 +373,7 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
         bool refused = check == nullptr || game->automata == nullptr;
         bool older = start_len > 0 && start[0] != AUTOMATA_SNAPSHOT_VERSION;     // a snapshot's first byte is its version
         game_free(game);
-        if (older) return "a world file with unsupported version";
+        if (older) return "a world file with an unsupported version";
         return refused ? "the world file is damaged" : "not enough memory to load the world";
     }
     memcpy(game->start, start, (size_t)start_len);
@@ -451,7 +452,7 @@ const char *game_from_proof_bytes(game_t *game, const uint8_t *in, size_t len)
     uint64_t game_rules = get_varint(&header), automata_rules = get_varint(&header);
     uint8_t mode = get_byte(&header);
     if (file.failed || header.failed || header.at != header.len || mode >= MODE_COUNT) return "the proof file is damaged";
-    if (game_rules != GAME_RULES ) return "this proof version is not supported (game rules differ)";
+    if (game_rules != GAME_RULES) return "this proof version is not supported (game rules differ)";
     if (automata_rules != AUTOMATA_RULES) return "this proof version is not supported (automata rules differ)";
 
     step_log_t log = { 0 };
@@ -459,7 +460,7 @@ const char *game_from_proof_bytes(game_t *game, const uint8_t *in, size_t len)
     size_t start_len;
     const char *bad_proof = get_proof(proof, &log, &start, &start_len);
     if (bad_proof != nullptr) return strcmp(bad_proof, "memory") == 0 ? "not enough memory to load the proof" : "the proof file is damaged";
-    if (!game_from_proof(game, start, start_len, mode, &log)) return "failed to replay proof (invalid start, step, or ran out of memory)";
+    if (!game_from_proof(game, start, start_len, mode, &log)) return "failed to replay the proof (an invalid start or step, or out of memory)";
     return nullptr;
 }
 

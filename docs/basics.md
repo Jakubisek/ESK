@@ -13,17 +13,17 @@ Block properties (or tags) are always marked in *italics*; see [Block properties
 
 | letter | block | what it does |
 |---|---|---|
-| ` M ` | [matter block](rules.md#matter-m) | does nothing on its own |
-| ` N ` | [negative force block](rules.md#force-blocks-n-and-p) | repels ` N ` it touches, attracts ` P ` over a gap of one block |
-| ` P ` | [positive force block](rules.md#force-blocks-n-and-p) | repels ` P ` it touches, attracts ` N ` over a gap of one block |
-| ` G ` | [generator block](rules.md#generator-g) | creates new ` M ` when it moves directly away from it |
+| ` M ` | [matter block](rules.md#matter-block-m) | does nothing on its own |
+| ` N ` | [negative force block](rules.md#force-blocks-n-and-p) | repels ` N ` it touches, attracts ` P ` over an empty gap |
+| ` P ` | [positive force block](rules.md#force-blocks-n-and-p) | repels ` P ` it touches, attracts ` N ` over an empty gap |
+| ` G ` | [generator block](rules.md#generator-block-g) | creates new ` M ` when it moves directly away from it |
 | ` W ` | [warp block](rules.md#warp-block-w) | compresses space for *warpable* blocks next to it (see [Warp](#warp)) |
 | ` B ` | [bonding block](rules.md#bonding-block-b) | sticks to any of its *bondable* neighbours, forming one solid body |
 | ` F ` | [fusion block](rules.md#fusion-block-f) | destroys or transforms *fusible* blocks |
 | ` S ` | [score block](rules.md#score-block-s) | gives score whenever ` F ` destroys or transforms it |
-| ` C ` | [corrosion block](rules.md#corrosion-c) | converts its *corrodible* neighbours into ` C ` |
-| ` # ` | [border block](rules.md#border-) | the edge of the world: nothing moves it |
-| ` @ ` | [player block (you)](rules.md#player-) | you can move this block freely between ticks |
+| ` C ` | [corrosion block](rules.md#corrosion-block-c) | converts its *corrodible* neighbours into ` C ` |
+| ` # ` | [border block](rules.md#border-block-) | the edge of the world: nothing moves it |
+| ` @ ` | [player block (you)](rules.md#player-block-) | you can move this block freely between ticks |
 > in the text notation, empty cells are written as dots: ` . ` (because spaces are ignored)
 > the game never draws empty cells with a symbol, not even in the label view
 

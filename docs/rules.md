@@ -391,13 +391,13 @@ The ` M ` sees the ` C ` across the warp space between them.
 
 Every block in short: what it does, which of its properties matter most, and where its rules are. The properties of every block are in the [table](#block-properties) above.
 
-## Matter ` M `
+## Matter block ` M `
 Does nothing on its own. It is the raw material of the world: generators copy it, and fusion turns it into other blocks (see [Fusion](#fusion)). Matter has every property but *active*, so anything that moves, bonds, fuses or corrodes blocks can act on it.
 
 ## Force blocks (` N ` and ` P `)
 The only blocks in the world that move on their own: they repel blocks of their own kind and attract the other kind (see [Forces](#forces)). The negative ` N ` and the positive ` P ` differ only in their kind and weight: the ` N ` is *light* and the ` P ` *heavy*.
 
-## Generator ` G `
+## Generator block ` G `
 Leaves a new ` M ` behind when it moves directly away from one (see [Generators](#generators)). It is not *active*: it moves only when it is carried, as part of a moving body, or by the player. It is not *corrodible*, so it stops corrosion.
 
 ## Warp block ` W `
@@ -416,14 +416,14 @@ Destroys its near victim, and may change its far victim by a recipe (see [Fusion
 ## Score block ` S `
 Gives score when fusion destroys or changes it (see [Game modes and score](controls.md#game-modes-and-score)). It is not *movable*, so it stops every step that would carry it: the examples use it as a wall. Only fusion and the player can change where it stands or what it is.
 
-## Corrosion ` C `
+## Corrosion block ` C `
 Spreads into every *corrodible* block it sees (see [Corrosion](#corrosion)). It is *active*, since it changes the world on its own, but it never moves on its own.
 
-## Border ` # `
+## Border block ` # `
 The edge of a world with a border: nothing moves, changes or crosses it (see [The grid](#the-grid)). It has no properties, so it stops every step and every fusion block that runs into it.
 > since it never moves and cannot take part in fusion, its weight is not defined
 
-## Player ` @ `
+## Player block ` @ `
 The player's own block, which moves only by the player's actions, between ticks. In a tick, it is an ordinary block: *movable*, so the world can carry it, and *warpable*, but *weightless*, so it never makes a step cost more. It is not *fusible*, so a fusion block carries the player instead of destroying it.
 
 | start | what happens | end |
@@ -540,7 +540,7 @@ The left step would carry the loose ` M ` at the tip of the arm, so it costs mor
 
 
 ## Oscillators
-An **oscillator** is a group of blocks that cycle through a finite set of states forever, where this number of states is its **period**. The simplest one has a period of two ticks:
+An **oscillator** is a group of blocks that cycles through a finite set of states forever, where this number of states is its **period**. The simplest one has a period of two ticks:
 
 ` P N . P `   ->   ` P . N P `   ->   ` P N . P `
 

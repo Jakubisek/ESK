@@ -46,7 +46,7 @@ static void test_parse(void)
     if (error == nullptr) free(t);
 
     static const struct { const char *text, *why; } BAD[] = {
-        { "M?M", "no tile" }, { "@#", "border" }, { "@.@", "more than one player" }, { " \n\n", "no world" },
+        { "M?M", "unknown letter (?)" }, { "@#", "border" }, { "@.@", "more than one player" }, { " \n\n", "any tiles" },
     };
     for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
         error = text_parse(BAD[i].text, strlen(BAD[i].text), &w, &h, &t);

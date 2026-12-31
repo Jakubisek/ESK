@@ -26,7 +26,7 @@ int main(void)
     bool named = true;
     for (tile_t t = 0; t < T_COUNT; t++) named = named && strcmp(tile_name(t), "?") != 0 && tile_name(t)[0] != '\0';
     check(named, "every tile has a name");
-    check(strcmp(tile_name(T_POS), "positive force") == 0 && strcmp(tile_name(T_FUSION), "fusion block") == 0
+    check(strcmp(tile_name(T_POS), "positive force block") == 0 && strcmp(tile_name(T_FUSION), "fusion block") == 0
           && strcmp(tile_name(T_COUNT), "?") == 0, "tiles have the names of the docs");
     check(strcmp(tag_name(TAG_WARPABLE), "warpable") == 0 && strcmp(tag_name((tag_t)0), "?") == 0
           && strcmp(weight_name(WEIGHT_HEAVY), "heavy") == 0, "tags and weights have names");

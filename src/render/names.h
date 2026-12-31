@@ -14,7 +14,7 @@
  * The name of a tile, for the player.
  *
  * @param tile any tile
- * @return its name ("positive force", "fusion block"), or "?" for anything else
+ * @return its name ("positive force block", "fusion block"), or "?" for anything else
  */
 const char *tile_name(tile_t tile);
 

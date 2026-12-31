@@ -102,7 +102,8 @@ const char *render_open(void)
 #endif
     if (!has_colors() || (start_color(), COLORS < 256 || COLOR_PAIRS < PAIR_COUNT)) {
         endwin();
-        return "this terminal does not support 256 colours\n(set 'TERM=xterm-256' to override this check)";
+        return "this terminal does not report 256 colours\n(if it supports them, run with TERM=xterm-256color; "
+               "if it does not, forcing it garbles the screen)";
     }
     for (tile_t t = 0; t < T_COUNT; t++) {
         init_pair((short)(PAIR_TILE + t), PALETTE[t], PALETTE[t]);
