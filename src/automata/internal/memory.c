@@ -16,8 +16,8 @@
     automata_memory(): the bytes every part of the automata holds, part by part. Each array is
     counted by its capacity (what was allocated), not by how much of it is in use.
 
-    TODO: every new allocation in the automata must be added here, or the count falls short;
-    debug builds cannot check this (only a counting allocator could)
+    Every new allocation in the automata must be added here, or the count falls short; debug
+    builds cannot check this (only a counting allocator could).
 */
 
 static size_t world_memory(const world_t *w)

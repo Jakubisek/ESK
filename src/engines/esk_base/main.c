@@ -25,17 +25,18 @@
     normal, fast; also the mouse wheel), Tab cycles the status lines (the game line, the game
     line with statistics, none), L cycles the legend (recipes, blocks, both, none; PgUp and
     PgDn scroll it), i switches the label view (every tile's letter, the held tile in the
-    player's colours), c centres the view, Esc opens the menu (the world stands still while it is open, see
-    menu.h), Space rewinds (see below), Ctrl+R jumps to the end of the proof rewound from,
-    Ctrl+S saves, Ctrl+C saves and quits (see below).
+    player's colours), c centres the view, Esc opens the menu (the world stands still while it
+    is open, see menu.h), Space rewinds (see below), Ctrl+R jumps to the end of the proof
+    rewound from, Ctrl+S saves, Ctrl+C saves and quits (see below).
 
     Rewinding (Space, or "rewind world" in the menu) stops the world and shows its past states,
     from its proof (see engines/common/rewind.h): left and right (or a and d) a step back and
     forth, up and down (or w and s) 100 steps, the mouse wheel 10 steps, Home the start and End
-    the present; PgUp and PgDn still scroll the legend. Esc (or Space) goes back to the present; Enter plays on from the state shown, as a
-    new branch of the world. The world rewound from is kept, at its present: Ctrl+R switches to
-    it, after a confirmation (the branch is kept the same way, so Ctrl+R switches back). Only
-    the last world rewound from is kept, and the file holds whichever was saved last.
+    the present; PgUp and PgDn still scroll the legend. Esc (or Space) goes back to the present;
+    Enter plays on from the state shown, as a new branch of the world. The world rewound from is
+    kept, at its present: Ctrl+R switches to it, after a confirmation (the branch is kept the
+    same way, so Ctrl+R switches back). Only the last world rewound from is kept, and the file
+    holds whichever was saved last.
 
     A save that would drop TRUNCATE_WARN_STEPS steps or more of the proof in the file (after
     rewinding further back than that and playing on) asks first, whatever it was saving for
@@ -49,9 +50,10 @@
 
     The loop runs in slots of SLOT_MS (see game.h): it waits out each slot reading keys, then
     gives the game the slot's input and draws the frame. The time played counts the slots run,
-    by the clock (so the time in the menu, or in a world that could not go on, does not count). At most one move waits for the next
-    slot; keys beyond it are dropped, so holding a key never queues up moves. A slot that ends
-    late (a slow tick, a slow terminal) is not made up for: the next one starts from now.
+    by the clock (so the time in the menu, or in a world that could not go on, does not count).
+    At most one move waits for the next slot; keys beyond it are dropped, so holding a key never
+    queues up moves. A slot that ends late (a slow tick, a slow terminal) is not made up for:
+    the next one starts from now.
 */
 #define _POSIX_C_SOURCE 200809L     // sigaction()
 
@@ -106,7 +108,7 @@ constexpr int64_t CURSOR_BLINK_MS = 500;
 constexpr int KEY_CTRL_R = 'R' & 0x1f;
 
 /// a save that would drop this many steps of the file's proof, or more, asks first
-// TODO: a first guess: a few undone moves stay well below it, a minute or two of play goes over
+// a first guess: a few undone moves stay well below it, a minute or two of play goes over
 constexpr uint64_t TRUNCATE_WARN_STEPS = 500;
 
 /**
@@ -934,8 +936,9 @@ static bool within_band(int64_t u, int64_t side, int64_t border)
     from the player: its coordinates unwrapped around the player's (the corner is always up and
     to the left of the player, less than the screen away), it is shown while it lies in the
     world or in the band (the band straddles the seam: its cells on both sides are shown).
-    TODO: exact while the screen is smaller than the world (every world the menu makes, the
-    smallest 1024 cells across); in a smaller one, part of it may be hidden or shown twice.
+    Note: this is exact only while the screen is smaller than the world, which holds for every
+    world the menu makes (the smallest is 1024 cells across); in a smaller one, part of it may be
+    hidden or shown twice.
 */
 static void read_world(const void *source, pos_t corner, size_t w, size_t h, tile_t *out)
 {

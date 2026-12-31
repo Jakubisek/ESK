@@ -38,8 +38,8 @@ bool find_spawns(automata_t *a)
     s->count = 0;
 
     // first pass: note every moving tile (of the winners' moves)
-    // TODO: spawning only needs the moving matter; the grab check in tick() (automata.c) reads
-    //       this set too, so narrowing it needs a separate check for the grab
+    // every moving tile, though spawning only needs the moving matter: the grab check in tick()
+    // (automata.c) reads this set too
     for (size_t w = 0; w < a->wishes.count; w++) {
         if (a->contests.outcomes[w] != OUTCOME_WON) continue;
         size_t count;
