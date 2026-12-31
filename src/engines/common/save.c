@@ -1,5 +1,6 @@
 #include "engines/common/save.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -189,7 +190,7 @@ const char *game_save(const game_t *game, const char *path)
     if (!game_to_bytes(game, &bytes, &len)) return "not enough memory to save";
     bool written = file_write(path, bytes, len);
     free(bytes);
-    return written ? nullptr : "the world could not be written";
+    return written ? nullptr : "failed to write world";
 }
 
 
@@ -303,13 +304,14 @@ static const char *get_frame(reader_t *file, const uint8_t *in, size_t len, cons
         return error;
     }
     *file = (reader_t){ .bytes = in, .len = len - 8, .at = 8 };
-    if (get_le(file, 4) != version) {
-        snprintf(error, sizeof error, "a %s file of another version (convert it with the tools)", what);
+    uint64_t file_version = get_le(file, 4);
+    if (file_version != version) {
+        snprintf(error, sizeof error, "%s has unsupported version (%zu expecting %u)", what, file_version, version);
         return error;
     }
     reader_t sum = { .bytes = in + len - 8, .len = 8 };
     if (get_le(&sum, 8) != checksum(in, len - 8)) {
-        snprintf(error, sizeof error, "the %s file is damaged (its checksum does not match)", what);
+        snprintf(error, sizeof error, "%s is invalid (checksum mismatch)", what);
         return error;
     }
     return nullptr;
@@ -349,7 +351,7 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
         return "the world file is damaged";
     }
     state.won = won;
-    if (game_rules != GAME_RULES || automata_rules != AUTOMATA_RULES) return "a world made under other rules";
+    if (game_rules != GAME_RULES || automata_rules != AUTOMATA_RULES) return "a world with unsupported rules";
 
     const uint8_t *start;
     size_t start_len;
@@ -370,7 +372,7 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
         bool refused = check == nullptr || game->automata == nullptr;
         bool older = start_len > 0 && start[0] != AUTOMATA_SNAPSHOT_VERSION;     // a snapshot's first byte is its version
         game_free(game);
-        if (older) return "a world file of another version (its world format is no longer read)";
+        if (older) return "a world file with unsupported version";
         return refused ? "the world file is damaged" : "not enough memory to load the world";
     }
     memcpy(game->start, start, (size_t)start_len);
@@ -426,7 +428,7 @@ const char *game_load(game_t *game, const char *path)
     *game = (game_t){ 0 };
     uint8_t *bytes;
     size_t len;
-    if (!file_read(path, &bytes, &len)) return "the world file could not be read";
+    if (!file_read(path, &bytes, &len)) return "failed to read world file";
     const char *error = game_from_bytes(game, bytes, len);
     free(bytes);
     return error;
@@ -449,14 +451,15 @@ const char *game_from_proof_bytes(game_t *game, const uint8_t *in, size_t len)
     uint64_t game_rules = get_varint(&header), automata_rules = get_varint(&header);
     uint8_t mode = get_byte(&header);
     if (file.failed || header.failed || header.at != header.len || mode >= MODE_COUNT) return "the proof file is damaged";
-    if (game_rules != GAME_RULES || automata_rules != AUTOMATA_RULES) return "a proof made under other rules";
+    if (game_rules != GAME_RULES ) return "this proof version is not supported (game rules differ)";
+    if (automata_rules != AUTOMATA_RULES) return "this proof version is not supported (automata rules differ)";
 
     step_log_t log = { 0 };
     const uint8_t *start;
     size_t start_len;
     const char *bad_proof = get_proof(proof, &log, &start, &start_len);
     if (bad_proof != nullptr) return strcmp(bad_proof, "memory") == 0 ? "not enough memory to load the proof" : "the proof file is damaged";
-    if (!game_from_proof(game, start, start_len, mode, &log)) return "the proof does not replay (its start is refused, a step failed, or memory ran out)";
+    if (!game_from_proof(game, start, start_len, mode, &log)) return "failed to replay proof (invalid start, step, or ran out of memory)";
     return nullptr;
 }
 

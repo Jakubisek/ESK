@@ -34,14 +34,16 @@ const char *text_parse(const char *text, size_t len, size_t *w, size_t *h, tile_
         }
         if (spacing(c)) continue;
         tile_t t = tile_from_letter(c);
-        if (t >= T_COUNT) return "the text has a letter that is no tile";
-        if (t == T_BORDER) return "a text world cannot hold border tiles (#)";
+        // TODO: not sure what is the best way how to get that into the string
+        // without allocating all of it on the heap
+        if (t >= T_COUNT) return "a world constains an unrecognized tile (c)";
+        if (t == T_BORDER) return "a text world cannot contain border tiles (#)";
         players += t == T_PLAYER;
         col++;
         if (col > width) width = col;
         height = row + 1;
     }
-    if (width == 0) return "the text holds no world";
+    if (width == 0) return "the text does not contain any tiles";
     if (players > 1) return "the text has more than one player (@)";
 
     size_t top = players == 0 ? 1 : 0;      // the row for a missing player
