@@ -1088,7 +1088,7 @@ static int verify(const char *file, bool full)
     setup_t setup = automata_setup(game.automata);
     pos_t p = automata_player(game.automata);
     printf("proof        %s\n", file);
-    printf("rules        game %u, automata %u\n", (unsigned)GAME_RULES, (unsigned)AUTOMATA_RULES);
+    printf("rules        game v%u, automata v%u\n", (unsigned)GAME_RULES, (unsigned)AUTOMATA_RULES);
     printf("mode         %s\n", MODES[game.mode]);
     printf("world        2^%u x 2^%u, border %u, background %s\n", (unsigned)setup.side_bits, (unsigned)setup.side_bits,
            (unsigned)setup.border, setup.background == T_MATTER ? "matter" : "empty");

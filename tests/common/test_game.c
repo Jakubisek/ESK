@@ -422,6 +422,9 @@ static void test_save_load(void)
     for (int i = 0; i < 8; i++) bytes[len - 8 + i] = (uint8_t)(h >> (8 * i));
     const char *why = game_from_bytes(&loaded, bytes, len);
     check(why != nullptr && strstr(why, "rules") != nullptr, "a file made under other rules is refused, and says so");
+    char expected[64];
+    snprintf(expected, sizeof expected, "game v%u", GAME_RULES + 1);
+    check(why != nullptr && strstr(why, expected) != nullptr, "the refusal names the versions, written as v3");
     free(bytes);
     game_free(&game);
 }

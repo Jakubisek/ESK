@@ -1,5 +1,6 @@
 #include "engines/common/save.h"
 
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -295,6 +296,22 @@ static const char *get_proof(reader_t proof, step_log_t *log, const uint8_t **st
 }
 
 
+/*
+    A message about versions that do not match, with the numbers in it (each written as v3, as
+    everywhere the player sees one). It lives in a static buffer, valid until the next such
+    message.
+*/
+static const char *mismatch(const char *format, ...)
+{
+    static char message[160];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(message, sizeof message, format, args);
+    va_end(args);
+    return message;
+}
+
+
 // the frame: the magic, the version and the checksum; the sections are left in the reader
 static const char *get_frame(reader_t *file, const uint8_t *in, size_t len, const char magic[8], uint32_t version, const char *what)
 {
@@ -306,9 +323,8 @@ static const char *get_frame(reader_t *file, const uint8_t *in, size_t len, cons
     *file = (reader_t){ .bytes = in, .len = len - 8, .at = 8 };
     uint64_t file_version = get_le(file, 4);
     if (file_version != version) {
-        snprintf(error, sizeof error, "the %s file has an unsupported version (%llu, expected %u)", what,
-                 (unsigned long long)file_version, version);
-        return error;
+        return mismatch("the %s file has an unsupported version (v%llu, expected v%u)", what,
+                        (unsigned long long)file_version, version);
     }
     reader_t sum = { .bytes = in + len - 8, .len = 8 };
     if (get_le(&sum, 8) != checksum(in, len - 8)) {
@@ -352,7 +368,10 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
         return "the world file is damaged";
     }
     state.won = won;
-    if (game_rules != GAME_RULES || automata_rules != AUTOMATA_RULES) return "a world with unsupported rules";
+    if (game_rules != GAME_RULES || automata_rules != AUTOMATA_RULES) {
+        return mismatch("a world with unsupported rules (game v%llu and automata v%llu, expected v%u and v%u)",
+                        (unsigned long long)game_rules, (unsigned long long)automata_rules, GAME_RULES, AUTOMATA_RULES);
+    }
 
     const uint8_t *start;
     size_t start_len;
@@ -372,8 +391,12 @@ const char *game_from_bytes(game_t *game, const uint8_t *in, size_t len)
     if (check == nullptr || game->automata == nullptr || game->start == nullptr || game->checkpoint == nullptr) {
         bool refused = check == nullptr || game->automata == nullptr;
         bool older = start_len > 0 && start[0] != AUTOMATA_SNAPSHOT_VERSION;     // a snapshot's first byte is its version
+        unsigned found = start_len > 0 ? start[0] : 0;
         game_free(game);
-        if (older) return "a world file with an unsupported version";
+        if (older) {
+            return mismatch("a world file with an unsupported version (snapshot v%u, expected v%u)", found,
+                            (unsigned)AUTOMATA_SNAPSHOT_VERSION);
+        }
         return refused ? "the world file is damaged" : "not enough memory to load the world";
     }
     memcpy(game->start, start, (size_t)start_len);
@@ -452,8 +475,14 @@ const char *game_from_proof_bytes(game_t *game, const uint8_t *in, size_t len)
     uint64_t game_rules = get_varint(&header), automata_rules = get_varint(&header);
     uint8_t mode = get_byte(&header);
     if (file.failed || header.failed || header.at != header.len || mode >= MODE_COUNT) return "the proof file is damaged";
-    if (game_rules != GAME_RULES) return "this proof version is not supported (game rules differ)";
-    if (automata_rules != AUTOMATA_RULES) return "this proof version is not supported (automata rules differ)";
+    if (game_rules != GAME_RULES) {
+        return mismatch("this proof version is not supported (game rules v%llu, expected v%u)",
+                        (unsigned long long)game_rules, GAME_RULES);
+    }
+    if (automata_rules != AUTOMATA_RULES) {
+        return mismatch("this proof version is not supported (automata rules v%llu, expected v%u)",
+                        (unsigned long long)automata_rules, AUTOMATA_RULES);
+    }
 
     step_log_t log = { 0 };
     const uint8_t *start;
