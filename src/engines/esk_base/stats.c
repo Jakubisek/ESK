@@ -85,7 +85,7 @@ static const char *const SPEED_NAMES[SPEED_COUNT] = { [SPEED_SLOW] = "slow", [SP
 */
 static void game_line(const stats_t *stats, const game_t *game, bool exact, status_t *status)
 {
-    char a[32], b[32], c[32];
+    char a[32];
     status_line(status);
     status_add(status, STYLE_BOLD, "%s", MODE_NAMES[game->mode]);
     if (game->mode != MODE_CREATIVE) {
@@ -106,12 +106,10 @@ static void game_line(const stats_t *stats, const game_t *game, bool exact, stat
     number(tiles, exact, a, sizeof a);
     status_add(status, STYLE_TEXT, "    blocks %s", a);
     if (economy_on(game->mode)) {
-        uint64_t cost = economy_matter_cost(&game->state, tiles);
-        number(cost, exact, a, sizeof a);
-        number(cost + 1, exact, b, sizeof b);
-        number(economy_next_cost_at(&game->state, tiles), exact, c, sizeof c);
-        status_add(status, STYLE_TEXT, "    matter %s", a);
-        status_add(status, STYLE_DIM, " (%s from %s)", b, c);
+        uint64_t left = economy_blocks_to_dearer(&game->state, tiles);
+        number(economy_matter_cost(&game->state, tiles), exact, a, sizeof a);
+        status_add(status, STYLE_TEXT, "    matter costs %s", a);
+        status_add(status, STYLE_DIM, " (+1 after %llu more block%s)", (unsigned long long)left, left == 1 ? "" : "s");
     }
     status_add(status, STYLE_TEXT, "    %s", SPEED_NAMES[game->speed]);
 

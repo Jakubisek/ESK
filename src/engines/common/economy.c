@@ -60,12 +60,17 @@ uint64_t economy_matter_cost(const play_state_t *state, uint64_t blocks)
 }
 
 
-// saturating: in a large world of matter the count would not fit
-uint64_t economy_next_cost_at(const play_state_t *state, uint64_t blocks)
+/*
+    The cost rises by one each time (blocks - 1) reaches a multiple of the capacity, so what is
+    left is the capacity minus the remainder; an empty world rises at capacity + 1 blocks, like
+    a world of one block at the capacity's end. Nothing here can overflow, however large the
+    world.
+*/
+uint64_t economy_blocks_to_dearer(const play_state_t *state, uint64_t blocks)
 {
-    uint64_t cost = economy_matter_cost(state, blocks), capacity = economy_capacity(state);
-    if (cost > (UINT64_MAX - 1) / capacity) return UINT64_MAX;
-    return cost * capacity + 1;
+    uint64_t capacity = economy_capacity(state);
+    if (blocks == 0) return capacity + 1;
+    return capacity - (blocks - 1) % capacity;
 }
 
 

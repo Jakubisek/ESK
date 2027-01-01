@@ -112,13 +112,14 @@ uint64_t economy_matter_cost(const play_state_t *state, uint64_t blocks);
 
 
 /**
- * The block count at which matter next gets dearer.
+ * How many more blocks the world can gain before matter costs one more: always small (at
+ * most the capacity, one more for an empty world), however many blocks the world holds.
  *
  * @param state the state of play
  * @param blocks the blocks in the world
- * @return the count
+ * @return the blocks to gain until the cost rises by one
  */
-uint64_t economy_next_cost_at(const play_state_t *state, uint64_t blocks);
+uint64_t economy_blocks_to_dearer(const play_state_t *state, uint64_t blocks);
 
 
 /**
