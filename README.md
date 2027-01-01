@@ -28,8 +28,8 @@ The game saves and loads its files in the folder the executable is in.
 It needs:
 
 - **Linux on x86-64**, or Windows through WSL.
-- **glibc**, at least the version the release says (`make release` prints it; releases are built
-  on Ubuntu 24.04 LTS, so any distribution at least that new will do).
+- **glibc**, at least the version the release says (`make release` prints it): 2.34 for 1.0.0, so
+  Ubuntu 22.04, Debian 12, RHEL 9, Fedora 35 or anything newer will do.
 - **The terminfo database** (in `/usr/share/terminfo`), which every distribution has: a release
   carries ncurses inside, so the system's ncurses library is not needed.
 - **A terminal with 256 colours**: Konsole, GNOME Terminal, kitty, Windows Terminal, or xterm with
@@ -51,6 +51,12 @@ same versions of the rules (`AUTOMATA_RULES` and `GAME_RULES` in the code). Olde
 never converted: a proof made under other rules could replay differently without anyone noticing.
 To carry a world over to a new version, export it as text first: it then loads as a text world, in
 creative, without its proof, score or history.
+
+The version number says what carries over. A new major version (2.0.0) changes the rules or a file
+format, so saves and proofs do not carry over between it and older ones, or adds a new engine. A
+minor version (1.1.0) adds features or significant optimizations, and a patch (1.0.1) fixes bugs: both
+keep every save and proof working. `esk_base --version` lists the versions of the rules and files a
+build accepts.
 
 ### Command line
 
@@ -97,8 +103,9 @@ Use `CC=gcc-14` (or another compiler) with any of them when the default `gcc` is
 
 ### Releases
 
-The executable runs with the glibc it was built against or any newer one, never an older one.
-So releases are built on an older distribution than the ones they should run on: Ubuntu 24.04 LTS
+An executable needs the newest glibc version among the functions it uses, which is often older than
+the glibc it was built with (1.0.0, built with glibc 2.39, needs 2.34). So releases are built on
+an older distribution than the ones they should run on: Ubuntu 24.04 LTS
 (`wsl --install Ubuntu-24.04` on Windows). `make release` prints the oldest glibc the engines run
 with; to check any executable by hand:
 
