@@ -758,7 +758,7 @@ static void act(session_t *s, menu_action_t action)
         case ACTION_EXPORT: {
             char file[FILE_MAX + 8];
             sibling(s->file, TEXT_EXTENSION, file, sizeof file);
-            const char *error = worlds_exists(file) ? "a file with that name already exists (it was not overwritten)"
+            const char *error = worlds_exists(file) ? "a file with that name already exists"
                                                     : game_save_text(&s->game, file);
             if (error) snprintf(text, sizeof text, "not exported: %s: %s", file, error);
             else snprintf(text, sizeof text, "exported as %s (border and background excluded)", file);
@@ -768,7 +768,7 @@ static void act(session_t *s, menu_action_t action)
         case ACTION_EXPORT_PROOF: {
             char file[FILE_MAX + 8];
             sibling(s->file, PROOF_EXTENSION, file, sizeof file);
-            const char *error = worlds_exists(file) ? "a proof with that name already exists (it was not overwritten)"
+            const char *error = worlds_exists(file) ? "a proof with that name already exists"
                                                     : game_save_proof(&s->game, file);
             if (error) snprintf(text, sizeof text, "not exported: %s: %s", file, error);
             else snprintf(text, sizeof text, "the proof exported as %s (%llu steps)", file,

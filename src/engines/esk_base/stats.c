@@ -104,7 +104,7 @@ static void game_line(const stats_t *stats, const game_t *game, bool exact, stat
     uint64_t tiles = 0;
     for (tile_t t = T_EMPTY + 1; t < T_COUNT; t++) tiles += t == T_BORDER || t == T_PLAYER ? 0 : automata_count(game->automata, t);
     number(tiles, exact, a, sizeof a);
-    status_add(status, STYLE_TEXT, "    tiles %s", a);
+    status_add(status, STYLE_TEXT, "    blocks %s", a);
     if (economy_on(game->mode)) {
         uint64_t cost = economy_matter_cost(&game->state, tiles);
         number(cost, exact, a, sizeof a);
@@ -171,7 +171,7 @@ static void details(const stats_t *stats, const game_t *game, status_t *status)
 
     const automata_stats_t *a = &stats->last;
     status_line(status);
-    status_add(status, STYLE_TEXT, "cache: %zu regions replayed (%zu entries), %.0f%% of the tiles", a->replayed, a->entries,
+    status_add(status, STYLE_TEXT, "cache: %zu regions replayed (%zu entries), %.0f%% of the blocks", a->replayed, a->entries,
                a->tiles ? 100.0 * (double)a->replayed_tiles / (double)(a->tiles + 1): 0.0);
     status_add(status, STYLE_DIM, ", %zu recording, %llu dropped", a->recording, (unsigned long long)a->dropped);
     status_add(status, STYLE_TEXT, "    memory %.2f MB (cache %.2f MB), at most %.2f MB", (double)a->memory / 1048576.0,
